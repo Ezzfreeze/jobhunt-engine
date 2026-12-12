@@ -83,6 +83,9 @@ def conn():
 
 
 # ------------------------------------------------------------------ which AI
+_detect_cache: dict = {}
+
+
 def worker_key(prefs=None, tools=None) -> str | None:
     """The AI that takes hand-offs: preferences ``ai.worker`` if set, else the first one found."""
     try:
@@ -97,7 +100,14 @@ def worker_key(prefs=None, tools=None) -> str | None:
     except Exception:
         pass
     from . import ai_detect
-    tools = tools if tools is not None else ai_detect.detect(check_versions=False)
+    if tools is None:
+        import time
+        hit = _detect_cache.get("tools")
+        if hit and time.monotonic() - hit[0] < 300:   # detection on every upload/remap was slow
+            tools = hit[1]
+        else:
+            tools = ai_detect.detect(check_versions=False)
+            _detect_cache["tools"] = (time.monotonic(), tools)
     found = {t.key for t in tools if t.found}
     return next((k for k in WORKERS if k in found), None)
 
