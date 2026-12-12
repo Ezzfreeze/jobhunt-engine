@@ -51,6 +51,11 @@ h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin
 /* primitives */
 .trustbn{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 16px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}
 .trustbn .tx{flex:1;min-width:0}.trustbn b{font-weight:600}
+.trustbn .steps{margin:6px 0 0;padding-left:20px}.trustbn .steps li{margin:2px 0}.trustbn code{font-family:var(--mono,monospace);padding:0 4px;border-radius:4px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.trustbn.wait{border-color:var(--blue-700,#2563eb);background:color-mix(in srgb,var(--blue-700,#2563eb) 10%,transparent)}
+.trustbn.ok{border-color:var(--green-700,#15803d);background:color-mix(in srgb,var(--green-700,#15803d) 14%,transparent)}
+.trustbn .big{font-size:15px}.trustbn .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:8px;animation:jhp 1.2s ease-in-out infinite}
+@keyframes jhp{0%,100%{opacity:.25}50%{opacity:1}}
 @media (max-width:640px){.trustbn{flex-wrap:wrap}}
 .btn{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border-radius:6px;border:1px solid var(--gray-300);background:transparent;color:var(--gray-1000);font:500 13px var(--sans);cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
 .btn:hover{background:var(--gray-100);border-color:var(--gray-400)}
@@ -261,7 +266,24 @@ document.querySelectorAll('[data-run]').forEach(b=>b.addEventListener('click',as
 document.querySelectorAll('[data-openai]').forEach(b=>b.addEventListener('click',async()=>{{
  b.disabled=true;const r=await fetch('/action',{{method:'POST',headers:{{'Content-Type':'application/json'}},
  body:JSON.stringify({{action:'open_ai_session'}})}}).then(r=>r.json()).catch(()=>({{ok:false,error:'no response'}}));
- toast(r.ok?(r.message||'Opened'):(r.error||'Could not open a terminal'));b.disabled=false}}));
+ toast(r.ok?(r.message||'Opened'):(r.error||'Could not open a terminal'));b.disabled=false;
+ if(r.ok&&r.needs_trust)jhWatchTrust()}}));
+function jhBanner(){{let bn=document.getElementById('trustbanner');if(!bn){{bn=document.createElement('div');bn.id='trustbanner';
+ bn.className='trustbn';bn.setAttribute('role','status');const m=document.querySelector('main.content');if(m)m.prepend(bn)}}return bn}}
+function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.dataset.sig='';
+ bn.innerHTML='<div class="tx"><span class="pulse"></span><b>Waiting for you in the Claude window&hellip;</b>'+
+ '<ol class="steps"><li>&#10003; Claude window opened.</li><li>Answer <b>Yes</b> when it asks to trust this folder.</li>'+
+ '<li>Then <b>close that window</b> &mdash; type <code>/exit</code> and press Enter, or click its X.</li></ol></div>';
+ let n=0;const t=setInterval(async()=>{{n++;if(n>300){{clearInterval(t);return}}
+  const s=await fetch('/trust',{{cache:'no-store'}}).then(r=>r.json()).catch(()=>({{}}));
+  if(s.trusted===true){{clearInterval(t);
+   bn.className='trustbn ok';bn.innerHTML='<div class="tx"><b class="big">&#10003; Thanks &mdash; Claude can now work in your JobHunt folder.</b>'+
+   '<div style="margin-top:6px"><b>Please close the Claude window now</b> (type <code>/exit</code>, or click its X). '+
+   'You won&rsquo;t need to do this again. Your queued Apply and sweeps are starting &mdash; watch them on the Automations page.</div></div>'+
+   '<button class="btn xs icon ghost" title="Done">&times;</button>';
+   bn.querySelector('button').addEventListener('click',()=>bn.remove());
+   fetch('/action',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{action:'kick'}})}}).catch(()=>{{}});
+   toast('Claude is set up - thanks!')}}}},2000)}}
 (function(){{const bn=document.getElementById('trustbanner');if(!bn)return;let k='jh-trust-dismissed';
  try{{if(sessionStorage.getItem(k)===bn.dataset.sig){{bn.remove();return}}}}catch(e){{}}
  const x=bn.querySelector('[data-dismiss]');if(x)x.addEventListener('click',()=>{{try{{sessionStorage.setItem(k,bn.dataset.sig)}}catch(e){{}}bn.remove()}});}})();

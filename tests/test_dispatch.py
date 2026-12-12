@@ -203,13 +203,19 @@ def test_launcher_builds_visible_terminal_per_os(tmp_path):
     from jobhunt import ai_session
     home = tmp_path / "h"
     w = ai_session.launch_command("claude", "C:/bin/claude.exe", home, platform="win32")
-    assert w["new_console"] and w["argv"][:2] == ["cmd.exe", "/k"] and w["argv"][-1] == "C:/bin/claude.exe"
+    # /c: the window closes itself when the person exits Claude
+    assert w["new_console"] and w["argv"][:2] == ["cmd.exe", "/c"] and w["argv"][-1] == "C:/bin/claude.exe"
+    t = ai_session.launch_command("claude", "C:/bin/claude.exe", home, platform="win32", needs_trust=True)
+    shown = " ".join(t["argv"])
+    assert "trust this folder" in shown and "CLOSE this window" in shown
+    for ln in ai_session.intro_lines("claude", True) + ai_session.intro_lines("claude", False):
+        assert not any(ch in ln for ch in "&|<>^%()")   # nothing cmd.exe would misread
     assert w["cwd"] == str(home)
     m = ai_session.launch_command("claude", "/usr/local/bin/claude", home, platform="darwin")
     assert m["argv"][0] == "osascript" and "Terminal" in m["argv"][2] and str(home) in m["argv"][2]
     lx = ai_session.launch_command("claude", "/usr/bin/claude", home, platform="linux",
                                    which=lambda n: "/usr/bin/gnome-terminal" if n == "gnome-terminal" else None)
-    assert lx["argv"][:3] == ["gnome-terminal", "--working-directory", str(home)]
+    assert lx["argv"][:3] == ["gnome-terminal", "--working-directory", str(home)] and lx["argv"][-3:-1] == ["sh", "-c"]
     assert ai_session.launch_command("claude", "/usr/bin/claude", home, platform="linux", which=lambda n: None) is None
     for spec in (w, m, lx):   # never skips trust or permissions
         assert not any("dangerously" in x or "skip-permissions" in x or "bypass" in x for x in spec["argv"])
@@ -302,3 +308,26 @@ def test_cv_extra_sections_and_skills(home):
     assert a.index("AI & automation") < a.index("Professional experience")
     p.cv_content_path().unlink()
     importlib.reload(cvbuild)
+
+
+def test_trust_endpoint_and_kick_action(tmp_path, monkeypatch):
+    """Banner polls /trust after 'Open Claude here'; 'kick' starts queued hand-offs right away."""
+    import json, threading, urllib.request
+    from http.server import ThreadingHTTPServer
+    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path / "home"))
+    from jobhunt import app, ai_session, dispatch
+    monkeypatch.setattr(ai_session, "trust_state", lambda *a, **k: True)
+    kicked = []
+    monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(1))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    port = srv.server_address[1]
+    monkeypatch.setattr(app, "PORT", port, raising=False)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        got = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/trust").read())
+        assert got == {"trusted": True}
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/action", data=b'{"action":"kick"}',
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        assert json.loads(urllib.request.urlopen(req).read())["ok"] is True and kicked
+    finally:
+        srv.shutdown()

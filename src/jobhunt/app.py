@@ -115,7 +115,9 @@ def trust_banner() -> str:
     return (f'<div class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status"><div class="tx">'
             f'<b>One-time step: let Claude work in your JobHunt folder.</b> Claude Code asks you to trust a folder '
             f'before it can work there on its own - until then, Apply and AI sweeps wait in the queue '
-            f'({ui.e(need["reason"])}). Open Claude, answer <b>Yes</b> to the trust question, and close it.</div>'
+            f'({ui.e(need["reason"])}).<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
+            f'<li>Answer <b>Yes</b> when it asks to trust this folder.</li>'
+            f'<li><b>Close that window</b> (type <code>/exit</code>, or click its X).</li></ol></div>'
             f'<button class="btn sm" data-openai>Open Claude here</button>'
             f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></div>')
 
@@ -232,6 +234,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(state_html(scored, build_state(conn, scored)), ensure_ascii=False),
                        "application/json")
             return
+        if self.path.startswith("/trust"):
+            # Polled by the banner after "Open Claude here": flips it to the green confirmation.
+            from . import ai_session
+            try:
+                st = ai_session.trust_state("claude")
+            except Exception:
+                st = None
+            self._send(200, json.dumps({"trusted": st}), "application/json")
+            return
         if self.path.startswith("/tasks"):
             rows = dbmod.list_tasks(conn, "all")
             self._send(200, json.dumps([dict(r) for r in rows], ensure_ascii=False), "application/json")
@@ -279,6 +290,12 @@ class Handler(BaseHTTPRequestHandler):
         if action == "open_ai_session":
             from . import ai_session
             self._send(200, json.dumps(ai_session.open_session(data.get("ai"))), "application/json")
+            return
+        if action == "kick":
+            # Trust just confirmed: start queued hand-offs now instead of waiting for the next poll.
+            from . import dispatch
+            dispatch.kick_async()
+            self._send(200, json.dumps({"ok": True}), "application/json")
             return
         if action == "run":
             from . import automation
