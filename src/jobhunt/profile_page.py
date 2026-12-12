@@ -245,7 +245,8 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")
     body = (f'<style>{CSS}</style>'
             f'<div class="head"><div><h1>Profile</h1><p class="lede">Keep your CV facts, what you want and your search '
-            f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div></div>'
+            f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div>'
+            f'<div><a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
             f'{_strip(s, len(hist))}{_nudges(ns)}'
             f'<div class="pf-g"><div>{_cv_card(s, content)}</div><div>{_interview_card(qa)}</div></div>'
             f'{_settings_card(sv, tpls)}{_history_card(hist)}'

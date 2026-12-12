@@ -193,7 +193,15 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False):
         age_fade = f' style="opacity:{max(.5, 1 - max(0, k - len(live)) * .05):.2f}"' if kind == "wait" else ""
         quiet_row = (' class="closedrow" hidden' if kind == "closed" else
                      ' class="olderrow" hidden' if kind == "wait" and k >= len(live) + 8 else "")
-        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span></td>'
+        pr = a.get("prep") or {}
+        prep = ""
+        if a.get("app_id") and (kind == "live" or pr):
+            lbl = {"ready": "Prep ✓", "building": "Prep…", "failed": "Prep !"}.get(pr.get("status"), "Prep")
+            prep = (f' <a class="lnk" style="font-size:12px" href="/prep/{int(a["app_id"])}" '
+                    f'title="Interview prep pack: likely questions, your stories, questions to ask">{lbl}</a>')
+        if pr.get("follow_up") and kind != "closed":
+            prep += f' <span class="dimmer" style="font-size:12px" title="From your post-interview notes">follow up {e(pr["follow_up"][5:])}</span>'
+        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}</td>'
                      f'<td class="r mono dimmer">{e(str(a.get("applied_at") or "")[:10])}</td>'
                      f'<td class="r mono dimmer">{f"{d}d" if d is not None else "—"}</td></tr>')
     apps_panel = f"""<section class="panel">

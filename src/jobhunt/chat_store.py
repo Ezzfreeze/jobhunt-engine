@@ -165,6 +165,15 @@ def viewer_set(c, key, value):
     c.commit()
 
 
+def set_conv_mode(c, cid, mode):
+    """Per-conversation mode, e.g. "mock:app-12" (a mock interview: the chat refuses every change)."""
+    viewer_set(c, f"convmode:{cid}", mode)
+
+
+def conv_mode(c, cid) -> str:
+    return viewer_get(c, f"convmode:{cid}", "") or "" if cid else ""
+
+
 def audit(c, action, proposal_id, result):
     c.execute("INSERT INTO audit (at, action, proposal_id, result) VALUES (?,?,?,?)", (now(), action, proposal_id, result))
     c.commit()

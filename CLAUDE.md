@@ -8,4 +8,5 @@ Quick reference:
 - Try it safely: `jobhunt demo --no-serve`, then `JOBHUNT_HOME=~/.jobhunt-demo jobhunt board`.
 - Hand-offs: dashboard Apply / AI sweeps go to the user's AI via `jobhunt.dispatch` (`jobhunt dispatch status|kick|finish`); `jobhunt open-ai` opens a visible session (one-time folder trust). Tests must fake the runner/Popen - never launch a real CLI or window.
 - Profile page (/profile) and `jobhunt profile`: every change is a diff the person confirms; every save snapshots profile/ to profile/history/ first. Never write cv_content.json/preferences.json behind the person's back.
+- Interview prep (`interview_prep`, `stories`, /prep/<app_id>, /stories): story bank facts must stay grounded (cited CV lines, no new numbers); the post-check enforces banned phrases from profile/notes.md. Never send email, never let mock mode change anything. Tests: fake providers, JOBHUNT_AUTO_PREP=0 by default.
 - MCP server: `jobhunt mcp` (register with `claude mcp add jobhunt -- jobhunt mcp`).

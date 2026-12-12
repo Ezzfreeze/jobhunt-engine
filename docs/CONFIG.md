@@ -160,3 +160,18 @@ After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the f
 | `essential_cap` | `35` | Likelihood ceiling when an essential requirement is missing (10 lower with two or more) |
 
 The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
+
+## `interview_prep` (optional): interview prep packs
+
+Packs are built when an application reaches screening, assessment or interview. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | Build a pack automatically when an outcome moves an application to screening/assessment/interview |
+| `provider` | (your advert-reading AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (template, no AI) |
+| `daily_cap` | `6` | Automatic packs per day. Building one yourself isn't capped |
+| `max_rounds` | `2` | Draft + review/revision rounds (2 = draft, review, one revision) |
+| `follow_up_days` | `7` | Days after the interview for the follow-up reminder on the Jobs page |
+| `banned_phrases` | `[]` | Extra phrases never to use, on top of any your `profile/notes.md` bans (e.g. "never say 'made redundant'") |
+
+`candidate.notice` (if set) is used for the notice/availability line. `JOBHUNT_AUTO_PREP=0` turns automatic packs off for one shell.

@@ -262,6 +262,8 @@ def cmd_outcome(a):
     if "error" in res:
         return _err(res["error"])
     print(f"#{res['app_id']} {res['title']} @ {res['company']} -> {res['stage']}")
+    if res.get("prep") == "building":
+        print(f"  building an interview prep pack in the background - `jobhunt prep {res['app_id']}` or /prep/{res['app_id']}")
     return 0
 
 
@@ -651,6 +653,8 @@ def build_parser():
     add("where", cmd_where, "Show where your files live")
     from . import portals_cli
     portals_cli.add_parser(add)
+    from . import prep_cli
+    prep_cli.add_parser(add)
     return ap
 
 

@@ -30,6 +30,7 @@ AUTOMATIONS = [
     ("cv_draft", "CV drafts", "action", "builder", "CV builder (instant)", 24, "local"),
     ("advert_read", "Advert reading", "action", "ai", "your AI reads full adverts after each run", 24, "local"),
     ("fit_feedback", "Not-for-me feedback", "action", "builder", "your skips teach the advert reader", 24, "local"),
+    ("interview_prep", "Interview prep", "action", "ai", "your AI builds a prep pack when an interview is booked", 24, "local"),
 ]
 BY_KEY = {a[0]: a for a in AUTOMATIONS}
 
@@ -224,7 +225,7 @@ def trigger(key):
     if not a:
         return {"ok": False, "error": "unknown automation"}
     c = conn()
-    if key in ("cv_draft", "fit_feedback"):
+    if key in ("cv_draft", "fit_feedback", "interview_prep"):
         return {"ok": True, "state": "idle"}
     if key == "apply_prep":
         from . import dispatch

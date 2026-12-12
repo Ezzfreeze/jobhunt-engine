@@ -256,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
             self._send(404, "PDF not found", "text/plain")
             return
+        if self.path.startswith("/prep/") or self.path.split("?")[0] == "/stories":
+            return self._prep_get(conn)
         if self.path.startswith("/profile/job/"):
             from . import profile, profile_page
             jid = self.path[len("/profile/job/"):].split("?")[0]
@@ -318,7 +320,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         scored = load_scored(conn, prefs)
         state = build_state(conn, scored)
-        apps = [dict(r) for r in conn.execute("SELECT title, company, url, stage, applied_at FROM applications")]
+        apps = [dict(r) for r in conn.execute("SELECT app_id, title, company, url, stage, applied_at FROM applications")]
+        try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
+            from . import interview_prep
+            pst = interview_prep.status_for_apps([a["app_id"] for a in apps])
+            for a in apps:
+                a["prep"] = pst.get(a["app_id"])
+        except Exception:
+            pass
         from . import jobs_page, ui
         try:
             from . import advert_read
@@ -336,6 +345,48 @@ class Handler(BaseHTTPRequestHandler):
 
     def _json(self, code, obj):
         self._send(code, json.dumps(obj, ensure_ascii=False), "application/json")
+
+    def _prep_get(self, conn):
+        """/prep/<app_id>, /prep/job/<job_id>, /prep/status/<key>, /prep/file/<key>.<md|docx|pdf>, /stories."""
+        from . import interview_prep, prep_page, ui
+        route = self.path.split("?")[0]
+        if route == "/stories":
+            body, script = prep_page.stories_page()
+            return self._send(200, ui.shell("profile", "Story bank", body, **shell_ctx(conn), script=script))
+        m = re.fullmatch(r"/prep/status/((?:app-\d{1,9})|(?:job-[A-Za-z0-9_-]{1,64}))", route)
+        if m:
+            p = interview_prep.load_pack(m.group(1)) or {}
+            return self._send(200, json.dumps({"status": p.get("status") or "none"}), "application/json")
+        m = re.fullmatch(r"/prep/file/((?:app-\d{1,9})|(?:job-[A-Za-z0-9_-]{1,64}))\.(md|docx|pdf)", route)
+        if m:
+            try:
+                path = interview_prep.export(m.group(1), m.group(2))
+            except ValueError:
+                return self._send(404, "No prep pack yet", "text/plain")
+            ct = {"md": "text/markdown; charset=utf-8", "pdf": "application/pdf", "docx": DOCX_CT}[m.group(2)]
+            with open(path, "rb") as f:
+                return self._send(200, f.read(), ct, {"Content-Disposition": f'attachment; filename="interview-prep-{m.group(1)}.{m.group(2)}"'})
+        key = prep_page._key_for_path(route)
+        if not key:
+            return self._send(404, "Not found", "text/plain")
+        body, script = prep_page.build(key)
+        return self._send(200, ui.shell("jobs", "Interview prep", body, **shell_ctx(conn), script=script))
+
+    def _prep_post(self):
+        """POST /prep/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        from . import prep_page
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if ln > 64 * 1024:
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*prep_page.handle_action(data))
 
     def _profile_post(self):
         """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
@@ -379,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route in ("/profile/action", "/profile/upload"):
                 self._profile_post()      # own origin + X-JobHunt header check inside
+            elif route == "/prep/action":
+                self._prep_post()         # same checks as /profile/action
             elif is_chat:
                 self._chat(route)
             else:
@@ -630,6 +683,13 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
         from . import dispatch
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
+    if dispatch_poller:
+        try:   # interview prep packs queued while the dashboard was closed (e.g. `jobhunt outcome ... interview`)
+            from . import interview_prep
+            interview_prep.SERVER = True
+            threading.Thread(target=interview_prep.kick_pending, daemon=True).start()
+        except Exception:
+            pass
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
     print(f"JobHunt dashboard -> {url}  (Ctrl+C to stop)")

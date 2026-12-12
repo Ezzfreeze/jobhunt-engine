@@ -294,6 +294,15 @@ class Chat:
     def build_prompt(self, c, turn, p, ctx, text, page) -> tuple[str, str]:
         mode = _mode(p)
         system = PREAMBLE + "\n\nTOOLS:\n" + (chat_tools.catalogue() if mode in ("mcp", "native") else cp.ACTION_SPEC)
+        cmode = chat_store.conv_mode(c, turn.conv_id)
+        if cmode.startswith("mock:"):   # mock interview: the AI plays the interviewer; every change is refused
+            try:
+                from . import interview_prep
+                pack = interview_prep.load_pack(cmode[5:])
+                if pack:
+                    system += "\n\n" + interview_prep.mock_system(pack)
+            except Exception:
+                pass
         pre = [f"PAGE: {page.get('name') or 'jobs'}" + (f" (looking at job_id {page['job_id']})" if page.get("job_id") else "")]
         try:
             from . import tools
