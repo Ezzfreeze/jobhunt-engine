@@ -1,0 +1,24 @@
+{
+  "order": 2,
+  "title": "Modern",
+  "description": "Accent bar beside the name and left-ruled section headings. Crisp, current, still ATS-safe.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "modern",
+  "palettes": [
+    "ocean",
+    "teal",
+    "plum",
+    "navy",
+    "signal"
+  ],
+  "recommended_for": [
+    "office and analyst roles",
+    "tech",
+    "graduates"
+  ]
+}

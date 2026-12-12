@@ -22,7 +22,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 
 - **Harvest:** Indeed and LinkedIn via [JobSpy](https://github.com/speedyapply/JobSpy) (no API keys), the user's own browser session, or job-alert emails. Rows are deduped, and expired or unverifiable adverts are kept off the board.
 - **Judge:** each role gets a 0–100 score that is mostly *likelihood of landing it* (60%), plus pay (15), location and work style (15) and time to hire (5). Likelihood starts as requirements-vs-profile matching. When the full advert has been read, that reading overrides it, with the reason, the skills you have and the gaps recorded. Hard rules keep long shots and non-commutable on-site roles off the board.
-- **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience.
+- **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience. Pick from 12 CV designs and 58 colour combinations ([CV templates](docs/CV_TEMPLATES.md)).
 - **Learn:** every reply (acknowledgement, screening, interview, rejection) is logged as an event with its source. The Stats page breaks conversion down by role type, pay band, work style, track and channel, and those numbers feed back into the scoring weights.
 - **Operate:** an Automations page shows every sweep's last run, health and cadence, with run, queue and pause controls. A scheduled daily run harvests and rescores unattended.
 

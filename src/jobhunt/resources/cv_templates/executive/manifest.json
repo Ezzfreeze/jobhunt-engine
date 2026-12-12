@@ -1,0 +1,24 @@
+{
+  "order": 5,
+  "title": "Executive",
+  "description": "Serif, centred header, small-caps headings with fine double rules. Understated and senior.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "executive",
+  "palettes": [
+    "navy",
+    "burgundy",
+    "charcoal",
+    "forest",
+    "plum"
+  ],
+  "recommended_for": [
+    "management",
+    "senior and board-facing roles",
+    "public sector"
+  ]
+}

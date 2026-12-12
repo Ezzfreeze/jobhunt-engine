@@ -1,0 +1,73 @@
+/* Shared base for every CV template. Templates override in their own style.css.
+   Colours come from palette variables (--accent, --ink, ...) injected per render. No web fonts:
+   system font stacks only, so rendering is offline and licence-free. */
+:root{
+  --sans: "Segoe UI", Calibri, Carlito, "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+  --serif: Georgia, Cambria, "Times New Roman", "Liberation Serif", serif;
+  --mono: Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --body: var(--sans); --heading: var(--sans);
+  --fs: 9.6pt; --lh: 1.42; --gap: 11pt; --pad-x: 15mm; --pad-y: 13mm;
+}
+@page{ size: A4; margin: var(--pad-y) var(--pad-x); }
+*{ box-sizing: border-box; }
+html,body{ margin:0; padding:0; background:#fff; }
+body.cv{ font-family: var(--body); font-size: var(--fs); line-height: var(--lh); color: var(--ink);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+a{ color: inherit; text-decoration: none; }
+h1,h2,h3,p,ul{ margin:0; padding:0; }
+ul{ list-style: none; }
+
+/* header */
+.cv-head{ display:flex; flex-wrap:wrap; align-items:flex-start; gap: 4pt 14pt; margin-bottom: 10pt; }
+.cv-head .ident{ flex: 1 1 auto; min-width: 0; }
+.name{ font-family: var(--heading); font-size: 21pt; line-height: 1.1; font-weight: 700; letter-spacing: -0.2pt; }
+.headline{ color: var(--accent); font-size: 10.8pt; margin-top: 3pt; font-weight: 600; }
+.contact{ flex-basis: 100%; display:flex; flex-wrap:wrap; gap: 2pt 0; color: var(--muted); font-size: 8.8pt; }
+.contact li:not(:last-child)::after{ content: "·"; margin: 0 6pt; color: var(--rule); }
+.links{ flex-basis:100%; font-size: 8.8pt; color: var(--accent); }
+.links a{ margin-right: 10pt; }
+.photo{ width: 25mm; height: 25mm; object-fit: cover; order: 2; flex: 0 0 auto; }
+.cv-head .contact{ order: 3; } .cv-head .links{ order: 4; }
+.photo-round{ border-radius: 50%; }
+.photo-square{ border-radius: 2mm; }
+
+/* sections */
+.sec{ margin-top: var(--gap); }
+.sec-title{ font-family: var(--heading); font-size: 10.4pt; font-weight: 700; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.7pt; padding-bottom: 2pt; border-bottom: 0.8pt solid var(--rule);
+  margin-bottom: 5pt; break-after: avoid; page-break-after: avoid; }
+.text{ margin-bottom: 3pt; }
+.bullets li{ position: relative; padding-left: 10pt; margin-bottom: 2.2pt; }
+.bullets li::before{ content: ""; position: absolute; left: 1pt; top: 0.62em; width: 3.2pt; height: 3.2pt;
+  border-radius: 50%; background: var(--accent); }
+.items li{ margin-bottom: 1.5pt; }
+.kv{ margin-bottom: 2.6pt; }
+.kv .k{ font-weight: 700; }
+.kv .k::after{ content: ": "; }
+
+/* roles */
+.role{ margin-top: 7pt; break-inside: avoid; page-break-inside: avoid; }
+.role:first-child{ margin-top: 0; }
+.role-head{ display:flex; flex-wrap:wrap; align-items: baseline; gap: 0 6pt; margin-bottom: 2.5pt; }
+.role-title{ font-size: 10.2pt; font-weight: 700; }
+.role-org{ font-weight: 600; color: var(--muted); }
+.role-org::before{ content: "– "; color: var(--rule); }
+.role-dates{ margin-left: auto; color: var(--muted); font-size: 8.8pt; font-style: italic; white-space: nowrap; }
+
+/* sidebar structure (used by two-column templates) */
+.cols{ display: grid; grid-template-columns: 62mm 1fr; column-gap: 9mm; align-items: start; }
+.cols-right{ grid-template-columns: 1fr 58mm; }
+.cols-right .side{ order: 2; }
+.side-bg{ display: none; }
+.side .sec:first-child{ margin-top: 0; }
+.side .kv .k{ display:block; }
+.side .kv .k::after{ content: ""; }
+.side .contact{ display:block; }
+.side .contact li{ margin-bottom: 2pt; word-break: break-word; }
+.side .contact li::after{ content: none !important; }
+.side .photo{ display:block; margin: 0 auto 10pt; width: 32mm; height: 32mm; }
+
+/* pagination: keep short blocks whole, no lonely lines */
+p, li{ orphans: 2; widows: 2; }
+.items, .kv, .sec-certifications, .sec-education, .sec-profile, .sec-highlights{ break-inside: avoid; page-break-inside: avoid; }
+.sec-title + .sec-body > :first-child{ break-before: avoid; }

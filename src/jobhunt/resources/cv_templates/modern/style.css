@@ -1,0 +1,7 @@
+.tpl-modern .cv-head .ident{ border-left: 4pt solid var(--accent); padding-left: 10pt; }
+.tpl-modern .name{ font-weight: 800; letter-spacing: -0.4pt; }
+.tpl-modern .contact{ padding-left: 14pt; }
+.tpl-modern .sec-title{ border-bottom: 0; border-left: 3pt solid var(--accent); padding: 0 0 0 7pt; color: var(--ink);
+  letter-spacing: 1pt; font-size: 9.8pt; }
+.tpl-modern .role-title{ color: var(--accent); }
+.tpl-modern .bullets li::before{ border-radius: 0; width: 4pt; height: 1.4pt; top: 0.7em; }

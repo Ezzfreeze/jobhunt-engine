@@ -1,0 +1,10 @@
+@page{ margin: 13mm 0; }
+@page:first{ margin-top: 0; }
+.tpl-band .main{ padding: 0 15mm; }
+.tpl-band .cv-head{ background: var(--accent); color: var(--accent-text); margin: 0 0 12pt;
+  padding: 11mm 15mm 8mm; }
+.tpl-band .headline{ color: var(--accent-text); opacity: .92; font-weight: 500; }
+.tpl-band .contact, .tpl-band .contact a, .tpl-band .links{ color: var(--accent-text); opacity: .9; }
+.tpl-band .contact li:not(:last-child)::after{ color: var(--accent-text); opacity: .6; }
+.tpl-band .photo{ border: 2pt solid var(--accent-text); }
+.tpl-band .sec-title{ border-bottom: 1.4pt solid var(--tint); }

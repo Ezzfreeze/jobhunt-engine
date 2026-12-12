@@ -1,0 +1,24 @@
+{
+  "order": 1,
+  "title": "Classic",
+  "description": "Clean single column with ruled headings. The safe default for any application.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "classic",
+  "palettes": [
+    "forest",
+    "navy",
+    "slate",
+    "charcoal",
+    "burgundy"
+  ],
+  "recommended_for": [
+    "any role",
+    "online applications",
+    "ATS portals"
+  ]
+}

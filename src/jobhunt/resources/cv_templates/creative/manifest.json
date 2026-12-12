@@ -1,0 +1,32 @@
+{
+  "order": 11,
+  "title": "Creative",
+  "description": "Large monogram, tinted right-hand panel for skills and qualifications, confident type. Tasteful, not loud.",
+  "structure": "sidebar",
+  "sidebar_side": "right",
+  "contact_in": "sidebar",
+  "header_in_main": true,
+  "sidebar_sections": [
+    "skills",
+    "certifications",
+    "education"
+  ],
+  "columns": 2,
+  "ats_safe": false,
+  "photo": true,
+  "photo_position": "sidebar",
+  "photo_shape": "round",
+  "docx_style": "modern",
+  "palettes": [
+    "plum",
+    "ochre",
+    "teal",
+    "signal",
+    "ocean"
+  ],
+  "recommended_for": [
+    "creative industries",
+    "marketing",
+    "events and hospitality"
+  ]
+}

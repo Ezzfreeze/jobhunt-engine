@@ -123,3 +123,14 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 | `certs`, `education` | One line each |
 
 When the CV builder is called from Python with a job dict that carries `cv_headline` and `cv_highlights`, it adds a short "Relevant to this role" section. Only put your real facts in those.
+
+## `cv` (optional)
+
+Default look for generated CVs. Leave it out to keep the original classic PDF.
+
+| Field | Meaning |
+|---|---|
+| `template` | Design name from `jobhunt templates`, e.g. `"modern"` |
+| `palette` | Colour palette for that design, e.g. `"teal"` (defaults to the design's first) |
+| `photo` | Path to a headshot (`.jpg`/`.png`/`.webp`), or `""` for none (the default; see the UK note in [CV_TEMPLATES.md](CV_TEMPLATES.md)) |
+| `photo_shape` | `"round"` or `"square"` |
