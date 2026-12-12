@@ -28,6 +28,8 @@ AUTOMATIONS = [
     ("alerts", "Job-alert emails", "source", "gmail", "Indeed · LinkedIn · Reed alerts", 24, "claude"),
     ("apply_prep", "Apply prep (AI hand-off)", "action", "ai", "your AI assistant (background)", 24, "claude"),
     ("cv_draft", "CV drafts", "action", "builder", "CV builder (instant)", 24, "local"),
+    ("advert_read", "Advert reading", "action", "ai", "your AI reads full adverts after each run", 24, "local"),
+    ("fit_feedback", "Not-for-me feedback", "action", "builder", "your skips teach the advert reader", 24, "local"),
 ]
 BY_KEY = {a[0]: a for a in AUTOMATIONS}
 
@@ -193,11 +195,17 @@ def trigger(key):
     if not a:
         return {"ok": False, "error": "unknown automation"}
     c = conn()
-    if key == "cv_draft":
+    if key in ("cv_draft", "fit_feedback"):
         return {"ok": True, "state": "idle"}
     if key == "apply_prep":
         from . import dispatch
         return dispatch.kick(force=True)
+    if key == "advert_read":
+        if key in _running:
+            return {"ok": True, "state": "running"}
+        _running.add(key)
+        threading.Thread(target=_run_reads, daemon=True).start()
+        return {"ok": True, "state": "running"}
     if a[6] == "local":
         if key in _running:
             return {"ok": True, "state": "running"}
@@ -246,6 +254,17 @@ def _run_local(key):
         log_run(conn(), key, None, None, f"error: {e}"[:160], "failed", "manual", started, now())
     finally:
         _running.discard(key)
+
+
+def _run_reads():
+    """Dashboard 'Read new adverts now' - in-process, logs its own run row."""
+    try:
+        from . import advert_read
+        advert_read.run(trigger="dashboard", log=lambda *_: None)
+    except Exception as e:
+        log_run(conn(), "advert_read", None, None, f"error: {e}"[:160], "failed", "dashboard")
+    finally:
+        _running.discard("advert_read")
 
 
 # ---------- read model for the page ----------

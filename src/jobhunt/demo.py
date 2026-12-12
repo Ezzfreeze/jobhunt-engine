@@ -82,7 +82,7 @@ def build(home=None, quiet=True):
     from . import score, outcomes, automation, rescore_db, run_daily
     hush = (lambda: contextlib.redirect_stdout(io.StringIO())) if quiet else contextlib.nullcontext
     with hush():
-        run_daily.run(seed_only=tmp)                          # creates DB + scores the board
+        run_daily.run(seed_only=tmp, auto_read=False)                          # creates DB + scores the board
     c = outcomes.conn()
     ids = {j["url"]: score.job_id(j) for j in seed}
     for idx, (like, reason, haves, gaps) in READS.items():
@@ -121,7 +121,7 @@ def build(home=None, quiet=True):
     a.commit()
 
     with hush():
-        run_daily.run(seed_only=tmp)                          # final rescore + report with reads/applications
+        run_daily.run(seed_only=tmp, auto_read=False)                          # final rescore + report with reads/applications
     s = outcomes.compute(outcomes.conn())
     print(f"demo ready: {len(seed)} jobs, {s['total']} applications -> {DB}")
     return {"home": str(home), "jobs": len(seed), "applications": s["total"]}

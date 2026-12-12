@@ -192,6 +192,50 @@ def cmd_templates(a):
     return 0
 
 
+def cmd_read(a):
+    from . import advert_read
+    res = advert_read.run(limit=a.limit, job_id=a.job, provider=a.provider, trigger="cli", min_chars=a.min_chars,
+                          log=lambda *_: None)
+    if a.json:
+        print(json.dumps(res, indent=1, ensure_ascii=False))
+        return 0
+    print(f"Read {res['read']} advert(s) with {res['provider']} - {res['note']}")
+    for j in res["jobs"]:
+        print(f"  {j['job_id']}  quick score {j['pre']:>3} -> likelihood {j['likelihood']:>3}%  {str(j['title'])[:50]}  ({j['method']})")
+    if res["needs_browser"]:
+        print(f"  {res['needs_browser']} need a browser read (LinkedIn/Indeed/bot checks) - use Apply/your AI, or open them yourself.")
+    if not res["read"] and not res["candidates"]:
+        print("Nothing to read: every role that could reach the board has already been read.")
+    return 0
+
+
+def cmd_skip(a):
+    from . import fit_feedback
+    res = fit_feedback.skip_job(a.job_id, a.reason or "", a.chip or [], trigger="cli")
+    if not res.get("ok"):
+        return _err(res["error"])
+    print(f"Skipped '{res['title']}' (feedback #{res['id']}). The advert reader will calibrate similar roles."
+          f"  Undo: jobhunt feedback remove {res['id']}")
+    return 0
+
+
+def cmd_feedback(a):
+    from . import fit_feedback
+    if a.fact == "remove":
+        res = fit_feedback.delete_fit_feedback(a.id)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Removed feedback #{a.id}" + (" - the job is back on the board." if res["restored"] else "."))
+        return 0
+    rows = fit_feedback.list_fit_feedback(a.limit)
+    if not rows:
+        print("No 'not for me' feedback yet. Use the board's 'Not for me' button or `jobhunt skip <job_id>`.")
+    for f in rows:
+        why = " / ".join([*f["chips"], f["reason"]] if f["reason"] else f["chips"]) or "no reason"
+        print(f"#{f['id']:<4} {f['created_at'][:10]}  {str(f['title'])[:44]:44} {str(f['company'] or '')[:24]:24} {why}")
+    return 0
+
+
 def cmd_review(a):
     from . import tools
     res = tools.record_review(a.job_id, a.likelihood, a.reason, _semi(a.haves), _semi(a.gaps))
@@ -441,6 +485,25 @@ def build_parser():
 
     p = add("templates", cmd_templates, "List CV designs and colour palettes")
     p.add_argument("--json", action="store_true")
+
+    p = add("read", cmd_read, "Read full adverts with your AI and rescore (runs automatically after every run)")
+    p.add_argument("--limit", type=int, help="read at most N adverts this time")
+    p.add_argument("--job", metavar="JOB_ID", help="read just this job (even if already read)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: preferences review.provider, "
+                                      "else your hand-off AI)")
+    p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
+    p.add_argument("--json", action="store_true")
+
+    p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")
+    p.add_argument("job_id"); p.add_argument("--reason", help="one line, e.g. 'people-manager role'")
+    p.add_argument("--chip", action="append", help="wrong level | people-manager role | wrong sector | too far | "
+                                                  "pay too low | not my skills (repeatable)")
+
+    p = add("feedback", cmd_feedback, "List or remove your 'not for me' feedback (removing puts the job back)")
+    fs = p.add_subparsers(dest="fact", metavar="<action>")
+    q = fs.add_parser("list", help="show your feedback (default)"); q.add_argument("--limit", type=int, default=50)
+    q = fs.add_parser("remove", help="forget one entry and restore its job"); q.add_argument("id", type=int)
+    p.set_defaults(fact="list", limit=50)
 
     p = add("review", cmd_review, "Record your read of a full advert: likelihood 0-100 + reason")
     p.add_argument("job_id"); p.add_argument("likelihood", type=int); p.add_argument("reason")

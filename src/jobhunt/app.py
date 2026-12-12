@@ -272,7 +272,12 @@ class Handler(BaseHTTPRequestHandler):
         state = build_state(conn, scored)
         apps = [dict(r) for r in conn.execute("SELECT title, company, url, stage, applied_at FROM applications")]
         from . import jobs_page, ui
-        body, script = jobs_page.build(scored, prefs, state, apps)
+        try:
+            from . import advert_read
+            reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
+        except Exception:
+            reads = None
+        body, script = jobs_page.build(scored, prefs, state, apps, reads=reads)
         self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True), script=script))
 
     def _origin_ok(self) -> bool:
@@ -354,6 +359,12 @@ class Handler(BaseHTTPRequestHandler):
         if action == "run":
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")
+            return
+        if action == "skip_job":
+            from . import fit_feedback
+            chips = data.get("chips") if isinstance(data.get("chips"), list) else []
+            self._send(200, json.dumps(fit_feedback.skip_job(str(data.get("job_id") or ""), str(data.get("reason") or ""),
+                                                             chips, trigger="dashboard")), "application/json")
             return
         if action not in ("draft_cv", "apply", "refresh"):
             self._send(400, json.dumps({"ok": False, "error": "bad action"}), "application/json")
