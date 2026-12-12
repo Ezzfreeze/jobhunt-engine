@@ -104,7 +104,7 @@ def cmd_run(a):
 
 def cmd_serve(a):
     from . import app
-    app.main(port=a.port, host=a.host, open_browser=not a.no_browser)
+    app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch)
     return 0
 
 
@@ -358,6 +358,8 @@ def build_parser():
     p.add_argument("--port", type=int, default=int(os.environ.get("JOBHUNT_PORT", "8765")))
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--no-dispatch", action="store_true",
+                   help="don't hand queued tasks to your AI (e.g. a second, read-only dashboard)")
 
     p = add("board", cmd_board, "List open roles above the bar")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
