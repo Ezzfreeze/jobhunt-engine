@@ -120,6 +120,8 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 | `rules.skills_order` | Which skill groups to show first for stop-gap roles, data roles and the default |
 | `rules.stopgap_words` | Title words that mark a job as stop-gap if it has no track |
 | `variants.dream / stopgap / allrounder` | `summary`, optional `skills`, and `experience`: a list of `["role", title, organisation, dates]` and `["bullet", text]` entries |
+| `extra_skills` (optional) | more `["kv", label, text]` rows added to Core skills on every variant |
+| `extra_sections` (optional) | sections placed after Core skills, e.g. `{"title": "AI & automation", "items": [["bullet", "..."]], "stopgap_max": 1}`; `stopgap_max` limits items on the stop-gap CV |
 | `certs`, `education` | One line each |
 
 When the CV builder is called from Python with a job dict that carries `cv_headline` and `cv_highlights`, it adds a short "Relevant to this role" section. Only put your real facts in those.

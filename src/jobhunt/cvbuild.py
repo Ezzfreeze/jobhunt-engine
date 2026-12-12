@@ -92,14 +92,30 @@ def _tail():
     return [("Certifications", [("small", C["certs"])]), ("Education", [("small", C["education"])])]
 
 
+def _extras(track):
+    """Optional extra skill rows and sections after Core skills (e.g. "AI & automation").
+    cv_content.json: "extra_skills": [["kv", label, text], ...],
+    "extra_sections": [{"title": ..., "items": [["bullet", ...], ...], "stopgap_max": 1}]"""
+    sk = _items(C.get("extra_skills", []))
+    secs = []
+    for s in C.get("extra_sections", []):
+        items = _items(s.get("items", []))
+        if track == "stopgap" and s.get("stopgap_max") is not None:
+            items = items[: int(s["stopgap_max"])]
+        if items:
+            secs.append((s["title"], items))
+    return sk, secs
+
+
 def build_model(job, variant=None):
     tr = track_of(job)
     V = C["variants"]
     if variant == "allrounder":
         v = V["allrounder"]
+        xs, xsec = _extras("allrounder")
         return {
             "name": C["name"], "headline": v["headline"], "contact": C["contact"],
-            "sections": [("Profile", [("p", v["summary"])]), ("Core skills", _items(v["skills"])),
+            "sections": [("Profile", [("p", v["summary"])]), ("Core skills", _items(v["skills"]) + xs), *xsec,
                          ("Professional experience", _items(v["experience"])), *_tail()],
         }
     if tr == "stopgap":
@@ -118,7 +134,8 @@ def build_model(job, variant=None):
             ("Profile", [("p", summary)]),
             *([("Relevant to this role", [("bullet", h) for h in job["cv_highlights"]])]
               if job and job.get("cv_highlights") else []),
-            ("Core skills", skills),
+            ("Core skills", skills + _extras(tr)[0]),
+            *_extras(tr)[1],
             ("Professional experience", experience),
             *_tail(),
         ],

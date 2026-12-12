@@ -281,3 +281,24 @@ def test_setup_trust_step_never_opens_windows_unattended(demo, monkeypatch, caps
     monkeypatch.setenv("CLAUDE_CONFIG_PATH", str(paths.home() / "none.json"))
     w.trust_step()
     assert "jobhunt open-ai" in capsys.readouterr().out
+
+
+def test_cv_extra_sections_and_skills(home):
+    import importlib, json as j
+    from jobhunt import paths as p
+    ex = j.loads(p.resource("cv_content.example.json").read_text(encoding="utf-8"))
+    ex["extra_skills"] = [["kv", "AI & automation", "AI coding agents, MCP"]]
+    ex["extra_sections"] = [{"title": "AI & automation", "items": [["bullet", "Built tool A."], ["bullet", "Uses B."]],
+                             "stopgap_max": 1}]
+    p.cv_content_path().write_text(j.dumps(ex), encoding="utf-8")
+    from jobhunt import cvbuild
+    importlib.reload(cvbuild)
+    m = dict(cvbuild.build_model({"title": "Process Analyst", "track": "dream"}) ["sections"])
+    assert m["AI & automation"] == [("bullet", "Built tool A."), ("bullet", "Uses B.")]
+    assert ("kv", "AI & automation", "AI coding agents, MCP") in m["Core skills"]
+    s = dict(cvbuild.build_model({"title": "Warehouse Supervisor", "track": "stopgap"})["sections"])
+    assert s["AI & automation"] == [("bullet", "Built tool A.")]
+    a = [t for t, _ in cvbuild.build_model(None, variant="allrounder")["sections"]]
+    assert a.index("AI & automation") < a.index("Professional experience")
+    p.cv_content_path().unlink()
+    importlib.reload(cvbuild)
