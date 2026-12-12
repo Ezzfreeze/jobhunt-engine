@@ -280,8 +280,27 @@ def test_page_renders_all_cards(prof):
     body, script = profile_page.build()
     for s in ("Your CV", "What you want", "Quick settings", "History", "Upload a new CV", "Profile"):
         assert s in body
-    assert "templates are coming soon" in body or "pf-tpl" in body
-    assert "</script" not in body.split('id="pfdata">')[1].split("</script>")[0]
+    assert 'href="/cv-studio"' in body and 'id="tplfilter"' not in body
+    assert 'name="cv_template"' not in body and 'id="pfdata"' not in body
+    studio, studio_script = profile_page.build_studio()
+    assert 'templates are coming soon' in studio or 'id="tplfilter"' in studio
+    assert 'name="floor"' not in studio and 'id="cvfile"' not in studio
+    assert 'fileIn.addEventListener' not in studio_script
+    assert "</script" not in studio.split('id="pfdata">')[1].split("</script>")[0]
+
+
+def test_studio_and_profile_save_independently(prof):
+    original = profile.load_prefs()
+    settings = profile.settings_view(original)
+    layout = 'modern' if settings['cv_template'] != 'modern' else 'classic'
+    action = {'action': 'settings_save', 'form': {'cv_template': layout}}
+    assert profile_page.handle_action(action)[1]['saved']
+    after = profile.load_prefs()
+    assert after['cv']['template'] == layout
+    assert {k: v for k, v in after.items() if k != 'cv'} == {k: v for k, v in original.items() if k != 'cv'}
+    action['form'] = {'town': 'Pembroke'}
+    assert profile_page.handle_action(action)[1]['saved']
+    assert profile.load_prefs()['cv'] == after['cv']
 
 
 def test_template_adapter_guard(prof, monkeypatch):

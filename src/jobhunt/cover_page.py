@@ -135,13 +135,21 @@ def handle_get(handler) -> None:
 CSS = """
 .cl-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
 @media (max-width:980px){.cl-wrap{grid-template-columns:1fr}}
-.cl-paper{background:#fff;color:#1a1d23;border-radius:8px;padding:36px 44px;box-shadow:0 1px 0 rgba(255,255,255,.04),0 8px 30px rgba(0,0,0,.35);max-width:760px}
+.cl-head h1{font:400 clamp(32px,4vw,44px)/1.15 Georgia,serif;letter-spacing:-.04em;margin:0}
+.cl-head{margin:0 0 24px}.cl-head p{font:400 15px/1.5 var(--sans);overflow-wrap:anywhere}
+.cl-wrap>*{min-width:0;overflow-wrap:anywhere}
+.cl-paper{background:#fff;color:#1a1d23;color-scheme:light;border-radius:16px;padding:clamp(20px,4vw,50px);box-shadow:0 5px 20px #1837280a;max-width:800px;border:1px solid var(--gray-300);margin:auto}
+html[data-theme=dark] .cl-paper{background:#f6f4ec;box-shadow:0 6px 22px #0002}
 .cl-paper .cl-name{font:700 20px/1.2 var(--sans);color:#1a1d23}
 .cl-paper .cl-contact{font-size:12px;color:#4a5260;margin-top:4px;padding-bottom:10px;border-bottom:1px solid var(--cl-accent,#2f6f4f)}
 .cl-paper .letter{font-size:14px;line-height:1.6;margin-top:14px}.cl-paper .letter p{margin:0 0 11px}
 .cl-paper .letter .re{color:var(--cl-accent,#2f6f4f);font-weight:700}.cl-paper .letter .signname{font-weight:700;margin-top:28px}
 .cl-paper mark.flag{background:#fff2a8;color:inherit;border-bottom:2px solid #d4a000;padding:0 1px}
-.cl-side .panel{margin-bottom:14px}.cl-side h3{font:600 13px var(--sans);margin:0 0 8px}
+.cl-side .panel{margin-bottom:16px;border-radius:16px}.cl-side h3{font:400 21px/1.25 Georgia,serif;letter-spacing:-.03em;margin:0 0 12px}
+.cl-side .cl-row .btn{min-height:34px}.cl-wrap .cl-writing{background:color-mix(in srgb,var(--green-700) 6%,var(--bg-200));border-radius:16px;font:400 14px/1.6 var(--sans)}
+.cl-wrap .cl-side :is(input,select),.cl-wrap .cl-edit textarea{border-radius:10px;background:var(--bg-100);min-width:0;padding:9px 10px;box-sizing:border-box}
+.cl-wrap .cl-note,.cl-wrap .cl-side label{color:var(--gray-900);line-height:1.55}
+@media(max-width:980px){.cl-wrap{grid-template-columns:minmax(0,1fr)}.cl-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:14px;align-items:start}.cl-side .panel{margin:0}}
 .cl-side label{display:block;font-size:12px;color:var(--gray-700);margin:8px 0 4px}
 .cl-side select,.cl-side input,.cl-edit textarea{width:100%;background:var(--gray-100);border:1px solid var(--gray-300);border-radius:6px;color:var(--gray-1000);font:13px var(--sans);padding:6px 8px}
 .cl-edit textarea{min-height:420px;line-height:1.55;font-size:14px;resize:vertical}
@@ -160,8 +168,8 @@ def page(job: dict) -> tuple[str, str]:
     jid = job["job_id"]
     rec = cl.load_record(job)
     st = status(jid)
-    title = f'{job.get("title") or "Role"} <span class="dimmer">at {e(job.get("company") or "")}</span>'
-    head = (f'<div class="ph" style="margin-bottom:14px"><h1 style="font:600 22px var(--sans);margin:0">Cover letter</h1>'
+    title = f'{e(job.get("title") or "Role")} <span class="dimmer">at {e(job.get("company") or "")}</span>'
+    head = (f'<div class="cl-head"><h1>Cover letter</h1>'
             f'<p class="dimmer" style="margin:4px 0 0">{title}</p></div>')
     controls = _controls(rec)
     if st["state"] == "writing":

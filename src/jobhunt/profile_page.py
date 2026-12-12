@@ -67,10 +67,36 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-qa{padding:10px 16px;border-top:1px solid var(--gray-300);display:flex;flex-direction:column;gap:6px}
 .ph+.pf-qa{border-top:0}
 .pf-qa .q{font-size:12px;color:var(--gray-900);line-height:18px}
-.pf-tpl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pf-g>div,.pf-form>*{min-width:0}
+.pf-g .panel,#history,#settings,#nudges{border-radius:17px;scroll-margin-top:92px}
+.pf-g .ph h2,#history h2,#settings h2,#nudges h2,#studio h3{font:400 23px/1.2 Georgia,serif;letter-spacing:-.035em;margin:0}
+.pf-g .ph .sub,#history .ph .sub,#settings .ph .sub,#nudges .ph .sub{white-space:normal}
+.pf-g .panel,#history{overflow-x:auto}
+.pf-g .pf-bl li,.pf-qa .q,.pf-form label{font-size:13px;line-height:1.5}
+.pf-in,.pf-ta,.pf-chipin{border-radius:9px;background:var(--bg-100);min-width:0}
+.pf-in,.pf-chipin{min-height:37px}.pf-acts,.pf-dh,.pf-edit{flex-wrap:wrap}
+.pf-acts .note,.pf-ch,.pf-dl,.pf-chips .chip{overflow-wrap:anywhere}
+.pf-acts .note{color:var(--gray-900)}.pf-acts{padding:16px}
+#studio{scroll-margin-top:90px;border-top:1px solid var(--gray-300);margin-top:8px;padding-top:22px}
+#studio p{font:400 13px/1.5 var(--sans);color:var(--gray-900);margin:6px 0 16px}
+.pf-browse{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.pf-browse label{display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer}
+.pf-browse input{accent-color:var(--blue-700)}
+.pf-browse span{margin-left:auto;color:var(--gray-900);font-size:12px}
+.pf-palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.pf-tpl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(154px,100%),1fr));gap:10px}
 .pf-tpl button{text-align:left;border:1px solid var(--gray-300);border-radius:6px;background:transparent;color:var(--gray-1000);padding:8px 10px;cursor:pointer;font:400 12px var(--sans);display:flex;flex-direction:column;gap:2px;min-width:0}
 .pf-tpl button:hover{border-color:var(--gray-400);background:var(--gray-100)}
-.pf-tpl button.on{border-color:var(--blue-700)}
+.pf-tpl button{position:relative;padding:15px 14px;gap:6px;min-height:86px;border-radius:13px;overflow-wrap:anywhere;background:var(--bg-100)}
+.pf-tpl button[hidden]{display:none}
+.pf-tpl button.on{border-color:var(--green-700);box-shadow:inset 0 0 0 1px var(--green-700);background:color-mix(in srgb,var(--green-700) 8%,var(--bg-200))}
+.pf-tpl button.on::after{content:'✓';position:absolute;top:12px;right:12px;font:bold 15px var(--sans);color:var(--green-700)}
+.pf-tpl button .n{font:400 18px/1.2 Georgia,serif;padding-right:14px}.pf-tpl button .m{font:400 12px var(--sans);color:var(--gray-900)}
+#studio .pf-prev{display:block;height:clamp(400px,70vh,820px);border-radius:14px;margin-top:16px;color-scheme:light}#studio .pf-prev[hidden]{display:none}
+#studio .pf-preview-title{margin:18px 0 0;font-weight:600;color:var(--green-700)}
+@media(hover:none){.pf-bl li .btn{opacity:1}}
+@media(max-width:640px){.pf-palette{grid-template-columns:minmax(0,1fr)}.pf-form .pf-tog{grid-column:1/-1}.pf-form>span.half{display:none}.pf-tpl{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-tpl button{padding:12px 10px}.pf-tpl button .n{font-size:16px}.pf-acts .note{flex-basis:100%}.pf-g .pf-roles{min-width:430px}.pf-g .pf-bl li .btn{opacity:1}}
+@media(max-width:360px){.pf-tpl{grid-template-columns:1fr}}
 .pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 11px var(--mono)}
 .pf-prev{width:100%;height:420px;border:1px solid var(--gray-300);border-radius:6px;background:#fff;margin-top:8px}
 .pf-empty{padding:16px;color:var(--gray-700);font-size:12px}
@@ -189,14 +215,17 @@ def _template_picker(sv: dict, tpls) -> str:
         f'<span class="n">{e(t["label"] or t["name"])}</span>'
         f'<span class="m">{"ATS-safe" if t["ats_safe"] else "designed"}{" · photo" if t["photo"] else ""}</span></button>'
         for t in tpls)
-    return (f'<div class="pf-tpl">{btns}</div>'
-            f'<div style="display:flex;gap:12px;margin-top:8px"><label style="flex:1">Colour scheme<select class="pf-in" name="cv_palette" id="palette"></select></label>'
+    return (f'<div class="pf-browse"><label>Show <select class="pf-in" id="tplfilter" aria-label="Filter templates">'
+            f'<option value="all">All templates</option><option value="ats_safe">ATS-safe</option>'
+            f'<option value="photo">Photo layouts</option></select></label>'
+            f'<span id="tplcount" aria-live="polite">{len(tpls)} templates</span></div>'
+            f'<div class="pf-tpl">{btns}</div>'
+            f'<div class="pf-palette"><label>Colour scheme<select class="pf-in" name="cv_palette" id="palette"></select></label>'
             f'<label style="flex:1">Photo (optional, file path)<input class="pf-in" name="cv_photo" value="{e(sv["cv_photo"])}" placeholder="off - recommended in the UK"></label></div>'
-            f'<input type="hidden" name="cv_template" value="{e(sv["cv_template"])}">'
-            f'<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>')
+            f'<input type="hidden" name="cv_template" value="{e(sv["cv_template"])}">')
 
 
-def _settings_card(sv: dict, tpls) -> str:
+def _settings_card(sv: dict) -> str:
     return (f'<section class="panel" id="settings"><div class="ph"><h2>Quick settings</h2><span class="sub">what the search uses</span></div>'
             f'<form class="pf-form" id="setform" autocomplete="off">'
             f'<label>Pay floor (£/year)<input class="pf-in num" name="floor" inputmode="numeric" value="{e(sv["floor"] or "")}"></label>'
@@ -210,7 +239,6 @@ def _settings_card(sv: dict, tpls) -> str:
             f'<label class="half">Stop-gap job titles{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label>'
             f'<label class="half">Employers to avoid{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label>'
             f'<label class="half">Sectors / words to avoid{_chips_input("sector_exclude", sv["sector_exclude"], "e.g. betting, press Enter")}</label>'
-            f'<div class="full"><div class="pf-lab">CV look</div>{_template_picker(sv, tpls)}</div>'
             f'</form><div class="pf-acts"><span class="note" id="seterr"></span>'
             f'<button class="btn sm" data-setprev>Preview changes</button></div>'
             f'<div class="pf-diff" id="setdiff" hidden></div></section>')
@@ -238,24 +266,55 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
     prefs = prefs if prefs is not None else profile.load_prefs()
     sv = profile.settings_view(prefs)
     hist = profile.history()
-    tpls = profile.templates()
     ns = profile.nudges(prefs, content, stats)
     qa = profile.interview_answers()
-    data = {"templates": tpls or [], "palette": sv["cv_palette"]}
-    blob = json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")
     body = (f'<style>{CSS}</style>'
             f'<div class="head"><div><h1>Profile</h1><p class="lede">Keep your CV facts, what you want and your search '
             f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div>'
-            f'<div><a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
+            f'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm primary" href="/cv-studio">CV Studio</a>'
+            f'<a class="btn sm" href="#settings">Search settings</a><a class="btn sm" href="#history">History</a>'
+            f'<a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
             f'{_strip(s, len(hist))}{_nudges(ns)}'
             f'<div class="pf-g"><div>{_cv_card(s, content)}</div><div>{_interview_card(qa)}</div></div>'
-            f'{_settings_card(sv, tpls)}{_history_card(hist)}'
+            f'{_settings_card(sv)}{_history_card(hist)}')
+    return body, COMMON_JS + PROFILE_JS + SETTINGS_JS + HISTORY_JS
+
+
+def build_studio(prefs=None) -> tuple[str, str]:
+    sv = profile.settings_view(prefs if prefs is not None else profile.load_prefs())
+    templates = profile.templates()
+    data = {'templates': templates or [], 'palette': sv['cv_palette']}
+    blob = json.dumps(data, ensure_ascii=False).replace('<', r'\u003c')
+    body = (f'<style>{CSS}{STUDIO_CSS}</style>'
+            '<div class="head"><div><h1>CV Studio</h1>'
+            '<p class="lede">Choose a layout and colour scheme for your tailored CVs.</p></div>'
+            '<a class="btn" href="/profile#cv">Edit CV facts →</a></div>'
+            '<div id="cv-workspace"><section class="panel"><div class="ph"><h2>Layout &amp; style</h2></div>'
+            '<form id="setform" autocomplete="off">'
+            f'{_template_picker(sv, templates)}</form>'
+            '<div class="pf-acts"><span class="note" id="seterr" role="status"></span>'
+            '<button class="btn primary" data-setprev>Review changes</button></div>'
+            '<div class="pf-diff" id="setdiff" hidden></div></section>'
+            '<section class="panel canvas"><div class="ph"><h2>Preview</h2>'
+            '<span class="sub" id="tplheading" aria-live="polite"></span></div>'
+            '<p id="tplhint">Select a layout to see your CV.</p>'
+            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>'
+            '</section></div>'
             f'<script type="application/json" id="pfdata">{blob}</script>')
-    return body, JS
+    return body, COMMON_JS + SETTINGS_JS + STUDIO_JS
 
 
-JS = r"""
-const PF=JSON.parse(document.getElementById('pfdata').textContent);
+STUDIO_CSS = '''
+#cv-workspace{display:grid;grid-template-columns:minmax(320px, 39%) minmax(0,1fr);align-items:start;gap:22px}
+#cv-workspace #setform{padding:18px}#cv-workspace .pf-palette{grid-template-columns:1fr}
+#cv-workspace .pf-palette label{display:grid;gap:6px;color:var(--gray-900);font-size:13px}
+#cv-workspace .canvas{position:sticky;top:16px}#cv-workspace .pf-prev{display:block;width:100%;height:76vh;margin:0;border:0}
+#cv-workspace .pf-prev[hidden]{display:none}#tplhint{padding:32px;text-align:center;color:var(--gray-700)}
+@container jhmain (max-width:880px){#cv-workspace{grid-template-columns:minmax(0,1fr)}#cv-workspace .canvas{position:static}}
+'''
+
+
+COMMON_JS = r"""
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
@@ -270,6 +329,9 @@ async function poll(job,box,step){for(;;){await new Promise(r=>setTimeout(r,900)
  const j=await fetch('/profile/job/'+job,{cache:'no-store'}).then(r=>r.json()).catch(()=>({state:'failed',error:'lost connection'}));
  if(j.state==='running'){show(box,`<div class="pf-prog"><span class="dot pulse" style="background:var(--blue-900)"></span>${esc(j.step||step)}</div>`);continue}
  return j}}
+"""
+
+PROFILE_JS = r"""
 // ---- CV upload -> diff -> apply selected
 const fileIn=document.getElementById('cvfile');
 document.querySelectorAll('[data-upload]').forEach(b=>b.addEventListener('click',()=>fileIn.click()));
@@ -334,6 +396,10 @@ document.querySelectorAll('[data-chips]').forEach(box=>{const inp=box.querySelec
   else if(ev.key==='Backspace'&&!inp.value){const cs=box.querySelectorAll('.chip');if(cs.length)cs[cs.length-1].remove()}});
  inp.addEventListener('blur',()=>{add(inp.value);inp.value=''});
  box.addEventListener('click',ev=>{const x=ev.target.closest('.chip button');if(x)x.parentElement.remove();else inp.focus()})});
+"""
+
+SETTINGS_JS = r"""
+document.getElementById('setform').addEventListener('submit',e=>e.preventDefault());
 function form(){const f=document.getElementById('setform');const o={};
  f.querySelectorAll('input.pf-in,select.pf-in,input[type=hidden]').forEach(i=>{if(i.name)o[i.name]=i.value});
  f.querySelectorAll('input[type=checkbox]').forEach(i=>o[i.name]=i.checked);
@@ -345,14 +411,38 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-setp
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-setsave]');if(!b)return;b.disabled=true;
  const r=await pact('settings_save',{form:form()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
  toast('Settings saved');setTimeout(()=>location.reload(),500)});
+"""
+
+STUDIO_JS = r"""
+const PF=JSON.parse(document.getElementById('pfdata').textContent);
 // template picker (only when cv_render is installed)
 (function(){const pal=document.getElementById('palette');if(!pal)return;const hid=document.querySelector('input[name=cv_template]');
  const fill=name=>{const t=PF.templates.find(x=>x.name===name);pal.innerHTML='<option value="">default</option>'+((t&&t.palettes)||[]).map(p=>`<option ${p===PF.palette?'selected':''}>${esc(p)}</option>`).join('')};
- const prev=()=>{const f=document.getElementById('tplprev');if(!hid.value){f.hidden=true;return}f.hidden=false;
-  f.src='/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value)};
+ const filter=document.getElementById('tplfilter');
+ const buttons=[...document.querySelectorAll('[data-tpl]')];
+ const update=()=>{
+  for(const b of buttons){const t=PF.templates.find(x=>x.name===b.dataset.tpl);
+   b.hidden=filter.value!=='all'&&!t?.[filter.value];
+   b.setAttribute('aria-pressed',String(b.dataset.tpl===hid.value))}
+  document.getElementById('tplcount').textContent=`${buttons.filter(b=>!b.hidden).length} of ${buttons.length} templates`;
+  const current=PF.templates.find(t=>t.name===hid.value);
+  document.getElementById('tplheading').textContent=current?'Preview · '+(current.label||current.name):'';
+ };
+ filter.addEventListener('change',update);update();
+ let previewRequest;
+ const prev=async()=>{update();const f=document.getElementById('tplprev');previewRequest?.abort();f.hidden=true;
+  if(!hid.value)return;previewRequest=new AbortController();const {signal}=previewRequest;
+  try{const res=await fetch('/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value),{signal});
+   if(!res.ok)throw Error('Preview unavailable');const html=await res.text();if(signal.aborted)return;
+   document.getElementById('tplhint').hidden=true;
+   f.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:">`+html;f.hidden=false;
+  }catch(err){if(!signal.aborted)document.getElementById('tplheading').textContent='Preview unavailable. Try another layout.'}};
  fill(hid.value);if(hid.value)prev();
  document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tpl]').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');hid.value=b.dataset.tpl;fill(b.dataset.tpl);prev()}));pal.addEventListener('change',prev)})();
+"""
+
+HISTORY_JS = r"""
 // ---- nudges
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-nudge]');if(!b)return;
  const r=await pact('nudge_preview',{id:b.dataset.nudge});if(!r.ok){toast(r.error);return}

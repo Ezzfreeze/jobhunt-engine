@@ -48,7 +48,20 @@ CSS = r"""
 .st-card dl{display:grid;grid-template-columns:22px 1fr;gap:3px 8px;margin:0}
 .st-card dt{color:var(--gray-900);font:600 11px var(--mono)}.st-card dd{margin:0}
 .st-card .fl{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--amber-700,#b45309)}
-@media (max-width:900px){.pp-g{grid-template-columns:1fr}}
+.pp-g>*{min-width:0}.pp-g .panel,.pp-noprint.panel,#bank,#drafts{border-radius:17px}
+.pp-noprint .ph h2,#pack h2,#bank h2,#drafts h2,#flags h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em}
+.pp-noprint .ph .sub,#drafts .ph .sub,#flags .ph .sub{white-space:normal}
+.pp-form{grid-template-columns:110px minmax(0,1fr);gap:12px;font-size:13px}
+.pp-form :is(input,select,textarea),.pp-ta{min-width:0;min-height:36px;border-radius:9px;font:400 14px/1.5 var(--sans)}
+.pp-form :focus-visible,.pp-ta:focus-visible{outline:2px solid var(--blue-700);outline-offset:1px}
+.pp-sec>summary{padding:17px 20px}.pp-sec[open]>summary,.pp-sec>summary:hover{color:var(--blue-900);background:color-mix(in srgb,var(--green-700) 7%,transparent)}
+.pp-body,.st-card,.pp-tx,.pp-mail{padding:16px 20px;overflow-wrap:anywhere;font:400 14px/1.65 var(--sans)}
+.st-card .row{flex-wrap:wrap}.st-card .row b{flex:1 1 200px;font-size:16px}
+.st-card dl{grid-template-columns:26px minmax(0,1fr);gap:10px;margin:16px 0}
+.st-card dt{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;font:600 12px var(--sans);background:color-mix(in srgb,var(--green-700) 11%,transparent);color:var(--green-700)}
+.st-card input{accent-color:var(--blue-700)}.st-card .pp-ta{display:block;margin:4px 0 12px}
+@media (max-width:900px){.pp-g{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.pp-form{grid-template-columns:minmax(0,1fr);gap:6px}.pp-form label{margin-top:6px}.pp-acts .note{flex-basis:100%}.st-card,.pp-body{padding:14px}}
 @media print{.nav,.top,.side,#jhchat,.pp-acts,.pp-noprint,.trustbn{display:none!important}
  .pp-sec{break-inside:avoid}.pp-sec:not([open])>.pp-body{display:block}.pp-g{grid-template-columns:1fr}}
 """

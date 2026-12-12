@@ -28,8 +28,8 @@ CSS = r"""
 .chat [hidden]{display:none!important}
 .ph{flex-wrap:wrap;min-height:48px;height:auto}.ph h2,.ph .sub{white-space:nowrap}.ph .tools{flex-wrap:wrap;justify-content:flex-end}
 .fbtn{white-space:nowrap}
-html[data-chat=open] .app{grid-template-columns:240px minmax(0,1fr) var(--chat-w)}
-html:not([data-chat=open]) .app{grid-template-columns:240px minmax(0,1fr) 44px}
+html[data-chat=open] .app{grid-template-columns:minmax(0,1fr) var(--chat-w)}
+html:not([data-chat=open]) .app{grid-template-columns:minmax(0,1fr) 44px}
 .chat{position:sticky;top:0;height:100vh;border-left:1px solid var(--gray-300);background:var(--bg-200);min-width:0;z-index:12}
 .chat-rail{display:flex;flex-direction:column;align-items:center;padding-top:12px;height:100%}
 html[data-chat=open] .chat-rail{display:none}
@@ -127,23 +127,39 @@ button.rchip{border:0;font:inherit;font-size:12px;cursor:pointer}button.rchip.le
 table.jobs tbody tr:hover .askrow,.askrow:focus-visible{opacity:1}
 table.jobs tr.jh-focus td{background:hsla(212,100%,48%,.08)}
 @media (max-width:1599px){ /* docked only when the page keeps >= ~980px; else an overlay drawer */
- html[data-chat=open] .app{grid-template-columns:240px minmax(0,1fr) 44px}
+ html[data-chat=open] .app{grid-template-columns:minmax(0,1fr) 44px}
  html[data-chat=open] .chat-rail{display:flex}
  html[data-chat=open] .chat-panel{position:fixed;top:0;right:0;bottom:0;width:min(var(--chat-w),100vw);background:var(--bg-200);border-left:1px solid var(--gray-300);z-index:31}
  html[data-chat=open] .chat-scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30}
  .chat-resize{display:none}
 }
-@media (max-width:640px){
+.chat{--ask-accent:#155540;--ask-on:#fffefa;--ask-tint:color-mix(in srgb,var(--green-700) 10%,var(--bg-200));font-family:var(--sans);height:100dvh}
+html[data-theme=dark] .chat{--ask-accent:#afe0b6;--ask-on:#102d21}
+.chat-h h2{font:400 22px/1.2 Georgia,serif;letter-spacing:-.035em}
+.chat-h{height:66px}.chat-h .pv{white-space:nowrap}
+.chat-menu,.chat-box,.chat .cc,.chat .ce,.chat-tip{border-radius:14px}
+.chat-menu{top:58px;box-shadow:0 10px 32px #11231e22}
+.chat-tip,.chat-tip button{color:var(--bg-200)}
+.chat-tog,.chat-send:not(:disabled){background:var(--ask-accent);color:var(--ask-on);border-color:transparent;border-radius:11px}
+.chat-tog:hover,.chat-send:not(:disabled):hover{filter:brightness(1.12)}
+.chat-box{padding:9px 9px 9px 14px}.chat-box:focus-within{border-color:var(--green-700)}
+.chat .cm,.chat-empty,.chat-box textarea{font:400 14px/1.6 var(--sans)}
+.chat .cm.u{background:var(--ask-tint);border-radius:16px 16px 4px 16px;padding:10px 14px}
+.chat .sug{gap:9px}.chat .sug button{padding:11px 13px;border-radius:12px}
+.chat .sug button:hover,.chat-menu button:hover{background:var(--ask-tint)}
+.chat .chat-comp{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.chat .chat-log{gap:18px;overscroll-behavior:contain}
+html[data-chat=open] .chat{z-index:100}
+@media (hover:none){.askrow{opacity:1}}
+@media (max-width:900px){
  .app,html[data-chat=open] .app,html:not([data-chat=open]) .app{grid-template-columns:minmax(0,1fr)}
- .side{display:none}
- html,body{overflow-x:hidden}
- .top{padding:0 16px;overflow:hidden}.top .right>a.dim,.top [data-askai]{display:none!important}.content{padding:16px}
- .head{flex-wrap:wrap}.strip,.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
- .panel{overflow-x:auto}.ph .tools{justify-content:flex-start}.search{width:100%}
  .chat{position:fixed;right:16px;bottom:16px;top:auto;height:auto;border:0;background:transparent}
  .chat-rail{padding:0}
- .chat-tog{width:44px;height:44px;border-radius:22px;background:var(--gray-1000);color:#000;border-color:var(--gray-1000)}
+ .chat-tog{width:44px;height:44px;border-radius:22px}
  .chat-tip{display:none}
+ html[data-chat=open] .chat-panel{height:100dvh}
+}
+@media (max-width:640px){
  html[data-chat=open] .chat-panel{left:0;width:100vw;border-left:0}
  .chat-h{padding:0 8px 0 16px}.chat-log,.chat-comp{padding-left:16px;padding-right:16px}
 }

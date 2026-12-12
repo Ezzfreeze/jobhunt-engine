@@ -16,6 +16,21 @@ METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scra
 SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts"}
 ATTN = ("warn", "stale", "failed", "never")
 
+CSS = r"""
+.auto-view .panel{border-radius:17px;min-width:0;overflow-x:auto}
+.auto-view .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em}
+.auto-view .ph .sub,.auto-view .alert .aw{white-space:normal;overflow-wrap:anywhere}
+.auto-view .alert{height:auto;min-height:52px;flex-wrap:wrap;padding-block:10px}
+.auto-view .t.auto{min-width:1030px}.auto-view .t.dense{min-width:768px}.auto-view .t.two{min-width:360px}
+.auto-view .t tbody tr:hover{background:color-mix(in srgb,var(--green-700) 6%,transparent)}
+.auto-view .t :is(select,input){background:var(--bg-100);color:var(--gray-1000);border:1px solid var(--gray-300);border-radius:8px;min-height:30px}
+.auto-view .keyrow,.auto-view .seg-group{flex-wrap:wrap;height:auto;gap:8px}
+.auto-view .chart svg{min-width:560px}.auto-view .ax text{fill:var(--gray-900)}
+.auto-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:18px;align-items:start}
+@media(max-width:1350px){.auto-panels{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}}
+"""
+
 PAUSE = '<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'
 
 
@@ -90,7 +105,7 @@ def area(series, height=140):
         pts += [(sx(i), sy(v)), (sx(i + 1), sy(v))]
     line = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
     fill = line + f" L{sx(n):.1f},{sy(0):.1f} L{sx(0):.1f},{sy(0):.1f} Z"
-    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{sy(t):.1f}" y2="{sy(t):.1f}" stroke="hsl(0,0%,13%)"/>'
+    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{sy(t):.1f}" y2="{sy(t):.1f}" stroke="var(--gray-300)"/>'
                     f'<text x="{L - 10}" y="{sy(t) + 4:.1f}" text-anchor="end">{t}</text>' for t in (0, top // 2, top))
     xl = "".join(f'<text x="{sx(i):.1f}" y="{H - 4}" text-anchor="{a}">{dt.date.fromisoformat(series[i][0]).strftime("%d %b")}</text>'
                  for i, a in ((0, "start"), (n - 1, "end")))
@@ -287,10 +302,10 @@ def build(snap):
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
  <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{boards_hint}{keys}</section>"""
 
-    body = f"""<div class="head"><div><h1>Automations</h1>
+    body = f"""<style>{CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
 {strip}{alert_panel}{table}{panel}
-<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:16px;align-items:start">{log}{connections}</div>"""
+<div class="auto-panels">{log}{connections}</div></div>"""
     script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
  toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));

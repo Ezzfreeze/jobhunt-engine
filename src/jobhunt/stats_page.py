@@ -182,7 +182,25 @@ def build(s, insights):
 
 
 # ---------------------------------------------------------------- shell version (design loop piece 3)
-OC = {"progressed": "#338ced", "declined": "#e76624", "ghosted": "#7d8590", "awaiting": "#353b44"}
+OC = {"progressed": "var(--green-700)", "declined": "var(--stat-closed)",
+      "ghosted": "var(--stat-ghost)", "awaiting": "var(--stat-wait)"}
+
+SHELL_CSS = r"""
+.stats-view{--stat-closed:#c57337;--stat-ghost:#738891;--stat-wait:#c9d2d2;min-width:0}
+html[data-theme=dark] .stats-view{--stat-closed:#efa569;--stat-ghost:#93a3b1;--stat-wait:#50635f}
+.stats-view .panel{border-radius:17px;min-width:0;overflow-x:auto}
+.stats-view .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em}
+.stats-view .ph .sub,.stats-view .irow .trunc{white-space:normal;overflow-wrap:anywhere}
+.stats-view .ph .seg-group{display:flex;flex-wrap:wrap;height:auto;gap:8px}
+.stats-view .irow{height:auto;min-height:44px;padding-block:10px;line-height:1.5}
+.stats-view .irow .ib{color:var(--green-700)}
+.stats-view .sbar{border-radius:6px;overflow:hidden}
+.stats-view .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,600px),1fr));gap:18px}
+.stats-view .g2>.panel{min-width:0}
+.stats-view table.t.fixed{min-width:555px}.stats-view table.t.fixed.dense{min-width:1000px}
+.stats-view .chart svg{min-width:570px}.stats-view .chart .ax text{fill:var(--gray-900)}
+.stats-view .t tbody tr:hover{background:color-mix(in srgb,var(--green-700) 6%,transparent)}
+"""
 
 
 def _sbar(r, scale):
@@ -286,7 +304,7 @@ def build_shell(s, insights):
                 h = sy(v)
                 marks.append(f'<rect x="{x:.1f}" y="{y - h:.1f}" width="8" height="{max(h - 1, 1):.1f}" fill="{OC[k]}" data-tip="{d}: {v} {lab_.lower()} (of {tot} sent)"/>')
                 y -= h
-    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{H - B - sy(t):.1f}" y2="{H - B - sy(t):.1f}" stroke="hsl(0,0%,13%)"/>'
+    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{H - B - sy(t):.1f}" y2="{H - B - sy(t):.1f}" stroke="var(--gray-300)"/>'
                     f'<text x="{L - 8}" y="{H - B - sy(t) + 4:.1f}" text-anchor="end">{t}</text>' for t in (0, top // 2, top))
     xl = "".join(f'<text x="{L + i * bw + bw / 2:.1f}" y="{H - 4}" text-anchor="{a}">{_dt.date.fromisoformat(days[i]).strftime("%d %b")}</text>'
                  for i, a in ((0, "start"), (n // 2, "middle"), (n - 1, "end"))) if days else ""
@@ -315,9 +333,9 @@ def build_shell(s, insights):
            f'<tbody>{"".join(log_rows)}</tbody></table></section>')
 
     grid = lambda a, b: f'<div class="g2">{a}{b}</div>'
-    body = (f'<div class="head"><div><h1>Stats</h1><p class="lede">What is turning into conversations - toward the best-paid remote role you can land.</p></div>'
+    body = (f'<style>{SHELL_CSS}</style><div class="stats-view"><div class="head"><div><h1>Stats</h1><p class="lede">See which roles, salary bands and working patterns lead to replies.</p></div>'
             f'</div>'
-            + strip + day_panel + ins_panel + grid(goal_panel, panels[5]) + grid(panels[0], panels[1]) + grid(panels[2], panels[3]) + panels[4] + log)
+            + strip + day_panel + ins_panel + grid(goal_panel, panels[5]) + grid(panels[0], panels[1]) + grid(panels[2], panels[3]) + panels[4] + log + '</div>')
     script = """(()=>{const t=document.createElement('div');t.id='tip';document.body.appendChild(t);
 document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',ev=>{t.textContent=el.dataset.tip;t.style.opacity=1;
 t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY+14)+'px'});el.addEventListener('mouseleave',()=>t.style.opacity=0)})})();"""

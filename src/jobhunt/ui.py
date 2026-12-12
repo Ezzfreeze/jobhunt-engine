@@ -1,50 +1,23 @@
-"""Shared app shell for JobHunt pages: Geist dark tokens, sidebar, top bar, primitives.
-
-Every page = ui.shell(active, title, body, ...). Tokens follow design/design-system.md.
-Desktop-first; layout is CSS grid so a phone layout can collapse the sidebar later.
-"""
+"""Shared responsive JobHunt navigation, page actions and UI primitives."""
 import datetime as dt
 import html
+
+from . import studio_theme
 
 FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
          '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
          '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">')
 
 CSS = r"""
-:root{color-scheme:dark;
- --bg-100:hsl(0,0%,4%);--bg-200:#000;--gray-100:hsl(0,0%,10%);--gray-200:hsl(0,0%,12%);--gray-300:hsl(0,0%,16%);
- --gray-400:hsl(0,0%,18%);--gray-500:hsl(0,0%,27%);--gray-700:hsl(0,0%,56%);--gray-900:hsl(0,0%,63%);--gray-1000:hsl(0,0%,93%);
- --blue-700:hsl(212,100%,48%);--blue-900:hsl(210,100%,66%);--amber-700:hsl(39,100%,57%);--red-700:hsl(358,75%,59%);
- --green-700:hsl(131,41%,46%);--orange:#e76624;
- --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
+:root{--sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg-100);color:var(--gray-1000);font:400 13px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 .mono{font-family:var(--mono);font-size:12px;font-weight:400}
 .num{font-variant-numeric:tabular-nums}
 .dim{color:var(--gray-900)}.dimmer{color:var(--gray-700)}
-/* shell */
-.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-.side{background:var(--bg-200);border-right:1px solid var(--gray-300);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-.brand{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--gray-300);font-weight:600;font-size:14px}
-.brand svg{flex:none}
-.nav{padding:12px 8px;display:flex;flex-direction:column;gap:2px}
-.nav .sec{font-size:12px;color:var(--gray-700);padding:12px 8px 4px}
-.nav a{height:32px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:6px;color:var(--gray-900);font-size:14px;transition:background .15s,color .15s}
-.nav a:hover{background:var(--gray-100);color:var(--gray-1000)}
-.nav a.on{background:var(--gray-100);color:var(--gray-1000);font-weight:500}
-.nav a .count{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--gray-700)}
-.nav svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.5}
-.sidefoot{margin-top:auto;border-top:1px solid var(--gray-300);padding:12px 16px;display:flex;flex-direction:column;gap:6px;font-size:12px}
-.sidefoot .row{display:flex;justify-content:space-between;gap:8px;color:var(--gray-900)}
-.sidefoot .row b{font-weight:400;font-family:var(--mono);color:var(--gray-1000)}
-.main{min-width:0;display:flex;flex-direction:column}
-.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 32px;border-bottom:1px solid var(--gray-300);position:sticky;top:0;background:var(--bg-100);z-index:5}
-.crumbs{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--gray-900)}
-.crumbs b{color:var(--gray-1000);font-weight:500}
-.crumbs .sl{color:var(--gray-500)}
-.top .right{margin-left:auto;display:flex;align-items:center;gap:12px}
-.content{padding:32px;max-width:1400px;width:100%}
+.app{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
+.main{min-width:0;container:jhmain / inline-size}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 24px}
 h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin:0}
 .lede{color:var(--gray-900);font-size:13px;margin:6px 0 0}
@@ -198,12 +171,13 @@ ICONS = {
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
     "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
 }
-MARK = ('<svg width="20" height="20" viewBox="0 0 20 20"><rect x=".5" y=".5" width="19" height="19" rx="5" fill="#000" '
-        'stroke="hsl(0,0%,27%)"/><path d="M6 13.5l3-3 2 2 3.5-5" fill="none" stroke="hsl(0,0%,93%)" stroke-width="1.6" '
-        'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
+        '<rect width="36" height="36" rx="10" fill="#155540"/>'
+        '<path d="M7 25 17 11l4 6 4-6h4L19 26l-4-6-4 5Z" fill="#e1efac"/></svg>')
 
-NAV = [("jobs", "/", "Jobs", "jobs"), ("stats", "/stats", "Stats", "stats"), ("automations", "/automations", "Automations", "auto"),
-       ("profile", "/profile", "Profile", "profile")]
+NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
+       ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("automations", "/automations", "Automations", "auto")]
 
 e = lambda s: html.escape(str(s if s is not None else ""))
 
@@ -238,20 +212,24 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
           chat=None):
     """`chat` = None (no panel) or {"token", "read_only", "ai_name", ...page context} for the Ask AI side panel."""
     status = status or {}
-    chat_html = chat_css = chat_js = ""
+    chat_html = chat_css = chat_js = ask = ""
     if chat is not None:
         from . import chat_panel
         chat_html, chat_css, chat_js = chat_panel.render(active or "", chat)
         extra_head = (f'<meta name="jh-token" content="{e(chat.get("token", ""))}">' + chat_panel.PREPAINT + extra_head)
-        top_right = ('<button class="btn" data-askai aria-controls="jhchat-panel" aria-expanded="false" '
-                     'title="Ask your AI (Ctrl+/)">Ask AI <span class="kbd">Ctrl /</span></button>') + top_right
+        ask = ('<button class="btn" data-askai aria-controls="jhchat-panel" aria-expanded="false" '
+               'title="Ask your AI (Ctrl+/)">Ask AI <span class="kbd">Ctrl /</span></button>')
         chat_js = chat_panel.CLIENTLOG + chat_js
     chat_tag = f"<script>{chat_js}</script>" if chat_js else ""
     counts = counts or {}
-    nav = "".join(
-        f'<a href="{href}" class="{"on" if key == active else ""}">{ICONS[ic]}{label}'
-        f'{(f"<span class=\"count\" title=\"{counts[key]} need attention\"><span class=\"dot\" style=\"width:6px;height:6px;background:var(--amber-700);margin-right:6px;vertical-align:1px\"></span>{counts[key]}</span>" if key == "automations" else f"<span class=count>{counts[key]}</span>") if counts.get(key) is not None else ""}</a>'
-        for key, href, label, ic in NAV)
+    nav = ""
+    for key, href, label, ic in NAV:
+        badge = ""
+        if counts.get(key) is not None:
+            badge = f'<span class="count warn" title="{e(counts[key])} need attention">{e(counts[key])}</span>'
+        current = key == ("stories" if title == "Story bank" else active)
+        nav += f'<a href="{href}" class="{"on" if current else ""}">{ICONS[ic]}{label}{badge}</a>'
+    roles = f'<span class="jh-total">{e(counts["jobs"])}</span>' if counts.get("jobs") is not None else ""
     crumbs = crumbs or [title]
     cr = '<span class="sl">/</span>'.join(
         [f'<span>JobHunt</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
@@ -261,13 +239,17 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · JobHunt</title>
-{FONTS}<style>{CSS}{chat_css}</style>{extra_head}</head><body>
-<div class="app">
-<aside class="side"><div class="brand">{MARK}<span>JobHunt</span></div>
-<nav class="nav"><div class="sec">Workspace</div>{nav}</nav>
-<div class="sidefoot">{foot}</div></aside>
-<div class="main"><header class="top"><div class="crumbs">{cr}</div><div class="right">{top_right}</div></header>
-<main class="content">{banner}{body}</main></div>{chat_html}</div>
+{studio_theme.HEAD}{FONTS}<style>{CSS}{studio_theme.CSS}{chat_css}</style>{extra_head}</head><body>
+<div class="app"><div class="main"><header class="top"><div class="jh-bar">
+<a class="jh-brand" href="/#today">{MARK}JobHunt</a>
+<nav class="jh-tabs" aria-label="Workspace">
+<a href="/#today">Today</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
+<details id="jh-more"><summary>More <span class="dot" style="background:{e(sd)}" title="{e(status.get('label', 'All systems normal'))}"></span></summary>
+<div class="jh-menu">{nav}<div class="right">{top_right}</div><div class="sidefoot">{foot}</div></div></details></nav>
+<div class="jh-actions"><select id="jh-theme" aria-label="Colour theme" title="Colour theme">
+<option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>{ask}</div>
+</div></header>
+<main class="content">{f'<div class="crumbs">{cr}</div>' if len(crumbs) > 1 else ''}{banner}{body}</main></div>{chat_html}</div>
 <div id="toast"></div>
 <script>
 function toast(m){{const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}}

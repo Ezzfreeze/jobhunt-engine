@@ -112,7 +112,7 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
@@ -248,7 +248,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False):
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');
 const ro=document.getElementById('ronly');
 const floor=""" + str(prefs["salary"]["floor"]) + r""";
-function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=!s||d.q.includes(s);
+function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=r.isConnected&&(!s||d.q.includes(s));
  if(f==='dream')ok=ok&&d.track==='dream';if(f==='stopgap')ok=ok&&d.track!=='dream';if(f==='remote')ok=ok&&d.work==='remote';
  if(f==='hybrid')ok=ok&&d.work==='hybrid';if(f==='pay')ok=ok&&+d.pay>=floor;if(f==='fresh')ok=ok&&d.fresh==='1';
  if(ro&&ro.checked&&d.read==='0')ok=false;
@@ -271,7 +271,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){
  ok.addEventListener('click',()=>{ok.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({action:'skip_job',job_id:b.dataset.job,reason:inp.value,chips:[...sel]})}).then(r=>r.json()).then(r=>{
   if(!r.ok){toast(r.error||'Could not skip');ok.disabled=false;return}
-  const tr=b.closest('tr');if(tr)tr.remove();closePop();toast('Off the board - thanks, your AI will judge similar roles with this in mind')})
+  const tr=b.closest('tr')||rows.find(x=>x.dataset.job===b.dataset.job);if(tr)tr.remove();apply();closePop();toast('Off the board - thanks, your AI will judge similar roles with this in mind')})
   .catch(()=>{ok.disabled=false;toast('Could not reach the app')})});
  document.body.appendChild(pop);const rc=b.getBoundingClientRect();pop.style.top=(window.scrollY+rc.bottom+6)+'px';
  pop.style.left=Math.max(8,window.scrollX+rc.right-300)+'px';inp.focus();
@@ -287,13 +287,19 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
  if(on.some(j=>!(j in m))){location.reload();return}
- for(const j in m){const c=document.querySelector('.cvslot[data-job="'+j+'"]');if(c&&c.innerHTML!==m[j].cvslot)c.innerHTML=m[j].cvslot;
- const a=document.querySelector('.applyslot[data-job="'+j+'"]');if(a&&a.innerHTML!==m[j].apply)a.innerHTML=m[j].apply;
- const v=document.querySelector('.coverslot[data-job="'+j+'"]');if(v&&m[j].cover&&v.innerHTML!==m[j].cover)v.innerHTML=m[j].cover}}).catch(()=>{})}
+ // Compare server strings; the browser expands self-closing SVG tags during serialization.
+ for(const row of rows){const state=m[row.dataset.job];if(!row.isConnected||!state)continue;
+  for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover']]){
+   const node=row.querySelector('.'+slot),html=state[key];if(!node||!html||node._rendered===html)continue;
+   node._rendered=html;const next=document.createElement('template');next.innerHTML=html;
+   if(node.innerHTML!==next.innerHTML)node.replaceChildren(next.content)
+  }}}).catch(()=>{})}
 setInterval(refresh,4000);
 (()=>{const jid=new URLSearchParams(location.search).get('job');if(!jid)return;const r=document.querySelector('table.jobs tr[data-job="'+CSS.escape(jid)+'"]');
  if(r){r.classList.add('jh-focus');r.scrollIntoView({block:'center'})}})();
 const so=document.getElementById('showolder');if(so)so.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.olderrow')];const show=rs[0]&&rs[0].hidden;rs.forEach(r=>r.hidden=!show);so.textContent=(show?'Hide ':'Show ')+rs.length+' older waiting '+(show?'▴':'▾')});
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""
-    return body, script
+    from .studio import dashboard
+    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'))
+    return studio + '<div id="classic">' + body + '</div>', script + '\n' + client

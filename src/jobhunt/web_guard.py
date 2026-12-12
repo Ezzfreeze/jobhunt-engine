@@ -102,7 +102,7 @@ def rate(route: str, now: float | None = None) -> tuple[bool, float | None]:
     return True, None
 
 
-def check(handler, port: int, *, chat: bool) -> tuple[bool, int, str]:
+def check(handler, port: int, *, chat: bool, expected_token=None) -> tuple[bool, int, str]:
     """(ok, status, message). `chat` = the full guard for /chat/* and /clientlog."""
     if not host_ok(handler, port, chat):
         return False, 421, "misdirected request"
@@ -115,7 +115,7 @@ def check(handler, port: int, *, chat: bool) -> tuple[bool, int, str]:
     sfs = h.get("Sec-Fetch-Site")
     if sfs and sfs != "same-origin":
         return False, 403, "cross-site request"
-    if not hmac.compare_digest((h.get("X-JobHunt-Token") or "").encode(), TOKEN.encode()):
+    if not hmac.compare_digest((h.get("X-JobHunt-Token") or "").encode(), (expected_token or TOKEN).encode()):
         return False, 403, "bad token"
     if (h.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
         return False, 403, "content-type must be application/json"

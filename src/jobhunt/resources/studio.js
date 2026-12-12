@@ -1,0 +1,345 @@
+(() => {
+  const $ = id => document.getElementById(id),
+    el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      n.className = cls;
+      if (text != null) n.textContent = text;
+      return n
+    };
+  const {
+    roles,
+    first,
+    records
+  } = JSON.parse($('studio-data').textContent), classic = $('classic'), table = classic.querySelector('.jobs'), open = table.closest('.panel'), apps = classic.querySelector('.panel:last-child');
+  const rows = [...table.querySelectorAll('tr[data-job]')],
+    filters = open.querySelector('.ph'),
+    modes = ['today', 'discover', 'pipeline'],
+    stages = ['Saved', 'Applied', 'Interview', 'Offer'];
+  let selected = roles.findIndex(j => j.id === new URLSearchParams(location.search).get('job')),
+    compact = false,
+    dragging = null;
+
+  function button(label, fn, cls = 'btn') {
+    const b = el('button', cls, label);
+    b.type = 'button';
+    b.onclick = fn;
+    return b
+  }
+
+  function link(label, url) {
+    const a = el('a', 'jh-link', label);
+    a.href = url;
+    return a
+  }
+
+  function mark(j) {
+    const name = j.company || 'Company';
+    const m = el('span', 'jh-mark', name.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase());
+    m.style.background = ['#17564a', '#704582', '#215877', '#a44b32', '#393366'][name.charCodeAt(0) % 5];
+    return m
+  }
+  async function post(data, b) {
+    b.disabled = true;
+    try {
+      const res = await fetch('/action', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-JobHunt-Token': document.querySelector('meta[name="pipeline-token"]').content
+        },
+        body: JSON.stringify(data)
+      });
+      const r = await res.json();
+      if (!r.ok) throw Error(r.error || 'Unable to update');
+      return true
+    } catch (e) {
+      toast(e.message);
+      return false
+    } finally {
+      b.disabled = false
+    }
+  }
+
+  function save(j) {
+    const b = button(j.saved ? '✓ Saved' : 'Save', async () => {
+      if (await post({
+          action: 'save_job',
+          job_id: j.id,
+          saved: !j.saved
+        }, b)) {
+        j.saved = !j.saved;
+        today();
+        read();
+        board();
+        toast(j.saved ? 'Saved to pipeline' : 'Removed from saved')
+      }
+    });
+    b.setAttribute('aria-label', (j.saved ? 'Unsave ' : 'Save ') + j.title);
+    b.setAttribute('aria-pressed', j.saved);
+    return b
+  }
+
+  function pick(i) {
+    selected = i;
+    compact = false;
+    if (rows[i].hidden) {
+      $('q').value = '';
+      if ($('ronly')) $('ronly').checked = false;
+      filters.querySelector('[data-f=all]').click()
+    }
+    location.hash = 'discover';
+    route();
+    if (innerWidth < 801) $('job-reader').scrollIntoView()
+  }
+
+  function choice(j, i, home) {
+    const wrap = el('div', 'match' + (!home && selected === i ? ' chosen' : ''));
+    const b = button('', () => pick(i), 'choose');
+    const text = el('span', 'jh-info');
+    text.append(el('b', '', j.title || 'Role'), el('span', 'jh-meta', [j.company, j.workstyle, j.pay].filter(Boolean).join(' · ')));
+    const score = el('span', 'score-badge', j.score + ' pts');
+    score.title = rows[i].cells[0].title;
+    b.append(mark(j), text, score);
+    wrap.append(b);
+    if (home) wrap.append(save(j));
+    return wrap
+  }
+
+  function today() {
+    const now = new Date();
+    $('jh-date').textContent = now.toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long'
+    });
+    $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
+    if (first) $('greeting').textContent += ', ' + first + '.';
+    const matches = roles.filter((j, i) => rows[i].isConnected);
+    const badge = document.querySelector('.jh-total');
+    if (badge) badge.textContent = matches.length;
+    $('jh-summary').textContent = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
+    const top = $('top-roles');
+    top.replaceChildren(...matches.slice(0, 5).map(j => choice(j, roles.indexOf(j), true)));
+    if (!matches.length) top.append(link('Check your job sources →', '/automations'));
+    const tasks = $('next-actions');
+    tasks.replaceChildren();
+    for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
+    tasks.append(link('Review your saved roles →', '#pipeline'), link('Design your CV →', '/cv-studio'));
+    const run = classic.querySelector('[data-run=advert_read]');
+    tasks.append(button('Read new adverts now →', () => run.click(), 'jh-link'))
+  }
+
+  function read() {
+    const list = $('match-list'),
+      r = $('job-reader');
+    const visible = rows.map((x, i) => i).filter(i => rows[i].isConnected && !rows[i].hidden);
+    if (!visible.includes(selected)) selected = visible[0];
+    list.replaceChildren(...visible.map(i => choice(roles[i], i, false)));
+    r.replaceChildren();
+    if (!visible.length) {
+      r.append(el('p', '', 'No matching roles. Try clearing a filter or changing the search.'));
+      return
+    }
+    const j = roles[selected],
+      row = rows[selected],
+      head = el('div', 'jh-line');
+    if (r.dataset.selected !== j.id) {
+      r.scrollTop = 0;
+      r.dataset.selected = j.id
+    }
+    head.append(mark(j), save(j));
+    const info = el('p', '', [j.company, j.location, j.workstyle, j.pay].filter(Boolean).join(' · '));
+    const fit = el('div', 'jh-fit');
+    fit.append(el('strong', '', j.score + ' pts'), el('span', '', j.why || row.cells[0].title));
+    r.append(head, el('h2', '', j.title), info, fit);
+    const actions = el('div', 'jh-tools');
+    for (const [selector, label] of [
+        ['.cvslot', 'CV'],
+        ['.coverslot', 'Cover letter'],
+        ['.applyslot', 'Application'],
+        ['.askrow', 'Ask AI'],
+        ['.acts > a', 'Open advert'],
+        ['.nfm', 'Not for me']
+      ]) {
+      const src = row.querySelector(selector);
+      if (!src) continue;
+      const control = src.matches('.btn') ? src : src.querySelector('.btn');
+      if (!control) continue;
+      const action = control.cloneNode(true);
+      action.className = 'btn';
+      action.textContent = control.classList.contains('busy') ? control.title : control.classList.contains('done') ? 'Open ' + label : label === 'Application' ? 'Prepare application' : label;
+      action.removeAttribute('data-askjob');
+      if (selector === '.nfm') action.classList.add('nfm');
+      else if (!action.matches('a')) action.onclick = () => {
+        control.click();
+        action.disabled = control.disabled
+      };
+      actions.append(action)
+    }
+    r.append(actions, el('h3', '', 'Role overview'), el('p', 'jh-copy', j.description || 'Open the advert for the full description.'));
+    if (row.cells[2].innerText.trim() !== '—') r.append(el('p', '', `Estimated interview chance: ${row.cells[2].textContent}`))
+  }
+
+  function transitions(j) {
+    if (j.stage === 'saved' || j.stage === 'prepared') return ['applied'];
+    if (['applied', 'ack', 'acknowledged', 'screening', 'assessment', 'progress'].includes(j.stage)) return ['interview', 'offer'];
+    return j.stage === 'interview' ? ['offer'] : []
+  }
+
+  function manage(j, target) {
+    const d = $('stage-editor'),
+      body = $('stage-body');
+    body.replaceChildren(el('h2', '', j.title), el('p', '', j.company + ' · ' + j.stage));
+    if (j.id) body.append(button('View role', () => {
+      d.close();
+      pick(roles.findIndex(x => x.id === j.id))
+    }), button('Remove from saved', async ev => {
+      if (await post({
+          action: 'save_job',
+          job_id: j.id,
+          saved: false
+        }, ev.currentTarget)) {
+        roles.find(x => x.id === j.id).saved = false;
+        d.close();
+        today();
+        board()
+      }
+    }));
+    if (j.app_id) body.append(link('Interview prep →', '/prep/' + j.app_id));
+    for (const next of transitions(j)) {
+      if (target && next !== target) continue;
+      const b = button('Record ' + next, async () => {
+        if (!confirm(next === 'applied' ? 'Confirm you have already submitted this application. This only updates your records.' : 'Record ' + next + ' for ' + j.company + '? This advances the application.')) return;
+        if (await post({
+            action: 'pipeline_stage',
+            job_id: j.id,
+            app_id: j.app_id,
+            stage: next,
+            from_stage: j.stage
+          }, b)) location.reload()
+      });
+      body.append(b)
+    }
+    if (!d.open) d.showModal()
+  }
+
+  function board() {
+    const lanes = $('lanes'),
+      totals = $('totals');
+    lanes.replaceChildren();
+    totals.replaceChildren();
+    const groups = [roles.filter((j, i) => j.saved && rows[i].isConnected).map(j => ({
+        ...j,
+        stage: 'saved'
+      })), [],
+      [],
+      []
+    ];
+    for (const j of records) {
+      if (['closed', 'rejected', 'skipped', 'withdrawn', 'hired'].includes(j.stage)) continue;
+      groups[j.stage === 'offer' ? 3 : j.stage === 'interview' ? 2 : ['prepared', 'saved'].includes(j.stage) ? 0 : 1].push(j)
+    }
+    groups.forEach((group, i) => {
+      const lane = el('div', 'jh-lane');
+      const heading = el('div', 'jh-line');
+      heading.append(el('b', '', stages[i]), el('b', '', group.length));
+      lane.append(heading);
+      const chip = link(stages[i], '#pipeline');
+      chip.prepend(el('strong', '', group.length));
+      totals.append(chip);
+      for (const j of group) {
+        const b = button('', () => manage(j), 'jh-card');
+        b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title), el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        b.draggable = !!transitions(j).length;
+        b.ondragstart = e => {
+          dragging = j;
+          e.dataTransfer.setData('text/plain', j.title)
+        };
+        b.ondragend = () => dragging = null;
+        lane.append(b)
+      }
+      lane.ondragover = e => {
+        if (dragging) e.preventDefault()
+      };
+      lane.ondrop = e => {
+        e.preventDefault();
+        const target = stages[i].toLowerCase();
+        if (!dragging) return;
+        if (transitions(dragging).includes(target)) manage(dragging, target);
+        else toast('Only forward progress can be recorded. Open the card for options.')
+      };
+      lanes.append(lane)
+    })
+  }
+
+  function route() {
+    const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+    for (const m of modes) $('jh-' + m).hidden = m !== mode;
+    document.title = mode[0].toUpperCase() + mode.slice(1) + ' · JobHunt';
+    classic.hidden = mode === 'today' || (mode === 'discover' && !compact);
+    open.hidden = mode !== 'discover';
+    apps.hidden = mode !== 'pipeline';
+    classic.querySelector('.head').hidden = mode !== 'discover';
+    classic.querySelector('.strip').hidden = true;
+    $('compact').textContent = compact ? 'Split view' : 'Table view';
+    $('job-reader').parentElement.hidden = compact;
+    (compact ? open : $('filter-host')).prepend(filters);
+    if (mode === 'discover') read();
+    if (mode === 'pipeline') board()
+  }
+  $('compact').onclick = () => {
+    compact = !compact;
+    route()
+  };
+  filters.addEventListener('click', () => queueMicrotask(read));
+  filters.addEventListener('input', () => queueMicrotask(read));
+  filters.addEventListener('change', () => queueMicrotask(read));
+  new MutationObserver(changes => {
+    if (changes.some(c => c.target.tagName === 'TBODY')) {
+      today();
+      board()
+    }
+    if (location.hash === '#discover' && changes.some(c => c.target.tagName === 'TBODY' || rows[selected]?.contains(c.target))) read()
+  }).observe(table, {
+    childList: true,
+    subtree: true
+  });
+  document.addEventListener('keydown', ev => {
+    if (!(ev.target instanceof Element) || location.hash !== '#discover' || compact || ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest('input,textarea,select,[contenteditable],dialog,.chat,.nfmpop')) return;
+    if (ev.key === '/') {
+      ev.preventDefault();
+      $('q').focus();
+      return
+    }
+    const choices = [...$('match-list').querySelectorAll('.choose')],
+      pos = choices.findIndex(b => b.parentElement.classList.contains('chosen'));
+    if (pos < 0) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const b = choices[pos + (ev.key === 'ArrowDown' ? 1 : -1)];
+      if (b) {
+        b.click();
+        const chosen = $('match-list').querySelector('.chosen button');
+        chosen?.focus({
+          preventScroll: true
+        });
+        chosen?.scrollIntoView({
+          block: 'nearest'
+        })
+      }
+    }
+    if (ev.key.toLowerCase() === 's' && !ev.repeat) {
+      ev.preventDefault();
+      $('job-reader').querySelector('button[aria-pressed]')?.click()
+    }
+  });
+  addEventListener('hashchange', route);
+  if (selected >= 0 && !location.hash) {
+    history.replaceState(null, '', '#discover');
+    pick(selected)
+  }
+  today();
+  board();
+  route();
+  $('studio').hidden = false;
+})();

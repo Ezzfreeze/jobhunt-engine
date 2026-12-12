@@ -283,6 +283,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, html_, extra={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' data:; "
                                                                         "img-src data: blob:; font-src data:; sandbox"})
             return
+        if self.path.split('?')[0].rstrip('/') == '/cv-studio':
+            from . import profile_page, ui
+            body, script = profile_page.build_studio(prefs)
+            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/profile"):
             from . import profile_page, ui
             body, script = profile_page.build(prefs)
@@ -329,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         scored = load_scored(conn, prefs)
         state = build_state(conn, scored)
-        apps = [dict(r) for r in conn.execute("SELECT app_id, title, company, url, stage, applied_at FROM applications")]
+        apps = [dict(r) for r in conn.execute("SELECT app_id, job_id, title, company, url, stage, applied_at FROM applications")]
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep
             pst = interview_prep.status_for_apps([a["app_id"] for a in apps])
@@ -343,9 +348,13 @@ class Handler(BaseHTTPRequestHandler):
             reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
         except Exception:
             reads = None
-        body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None)
+        from . import pipeline
+        body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
+                                       saved=pipeline.saved_ids(conn))
         top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
-        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True, page_ctx={"top": top}), script=script))
+        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top})
+        ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
+        self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
 
     def _origin_ok(self) -> bool:
         """Only accept clicks from this dashboard itself (blocks cross-site POSTs)."""
@@ -588,6 +597,17 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             data = {}
         action = data.get("action", "draft_cv")
+        if action in ("save_job", "pipeline_stage"):
+            from . import pipeline
+            ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=pipeline.TOKEN)
+            if not ok or READ_ONLY:
+                return self._json(code if not ok else 403, {"ok": False, "error": msg if not ok else "Read-only dashboard"})
+            from . import outcomes
+            conn = outcomes.conn()
+            try:
+                return self._json(*pipeline.apply(conn, data))
+            finally:
+                conn.close()
         if action == "wake":
             from . import automation
             self._send(200, json.dumps(automation.set_wake(True)), "application/json")
