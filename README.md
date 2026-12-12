@@ -2,7 +2,7 @@
 
 A local-first job-search engine that harvests UK roles, judges which ones you can realistically land, prepares a factual tailored CV, and learns from your outcomes. Your AI assistant does the legwork. You make every decision and press every Submit.
 
-I built it for my own UK job search and use it every day. This repo is a sanitised copy with demo data. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
+Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
 ![Jobs board](docs/screenshots/jobs.png)
 

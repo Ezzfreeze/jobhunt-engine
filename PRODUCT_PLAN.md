@@ -2,7 +2,7 @@
 
 *An AI-agnostic job-search engine that runs on your own machine. Your AI assistant does the legwork; you stay in control of every application.*
 
-Status: working personal tool (Dec 2026), used daily in a real UK job search. This plan describes how it becomes a product.
+Status: working tool (Dec 2026), tested on real UK job adverts. This plan describes how it becomes a product.
 
 ---
 
@@ -59,7 +59,7 @@ The core decision is to ship the engine as an **MCP server plus local app**, not
 
 ## 6. Proof so far
 
-From running it on a real job search.
+From running it against real UK job adverts.
 
 - **Advert reading changed the board.** On one day, 168 harvested roles came down to 4 worth applying for once the adverts were read. Keyword scoring had rated 89 of them as above the bar.
 - **Outcome stats changed the strategy.** Evidence-logged replies showed which role types and work styles converted, and that the "60%+ likely" band was over-optimistic. Scoring was re-weighted the same day, with likelihood now 60% of the score.
