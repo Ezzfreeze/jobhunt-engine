@@ -1,0 +1,125 @@
+# Configuration reference
+
+All your settings live in **`~/.jobhunt/profile/preferences.json`**. `jobhunt init` writes it, and you can edit it in any text editor. Run `jobhunt where` to see the exact path, and set the `JOBHUNT_HOME` environment variable to keep everything in a different folder.
+
+After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, JobHunt uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
+
+## `candidate`
+
+Used on your CV filenames and shown in the dashboard. Nothing here is sent anywhere.
+
+| Field | Meaning |
+|---|---|
+| `name` | Your name (CV files are named `Your_Name_CV_...`) |
+| `apply_email`, `phone`, `linkedin` | Contact details for applications |
+| `monitored_email` | The inbox your AI assistant watches for replies; shown on the Automations page |
+| `base_location` | Home town (informational) |
+| `available_from`, `last_salary`, `has_vehicle`, `driving_licence` | Optional notes for you and your assistant |
+
+## `mission`
+
+Free text: `statement` (what you're aiming for), plus optional `runway_weeks_from` and `runway_weeks`. Informational only.
+
+## `salary`
+
+| Field | Meaning |
+|---|---|
+| `floor` | Lowest acceptable salary (GBP/year). Pay is judged on the **bottom** of an advertised range, so £20k–£40k does not pass a £35k floor |
+| `target` | What you're aiming for |
+| `strong` | Pay that would make a role stand out |
+
+Hourly and day rates are converted to annual figures (37.5 h × 52 weeks; about 225 working days).
+
+## `location`
+
+| Field | Meaning |
+|---|---|
+| `commutable` | Lowercase place names counted as "within commute". A job matches if its location contains any of them |
+| `search_town` | Centre point for local searches |
+| `search_county` | Optional; appended to the search location (e.g. `"England"`) |
+| `search_radius_miles` | Radius for local searches |
+| `remote_ok`, `hybrid_ok` | Whether you'll consider these work styles |
+| `relocate` | Informational. JobHunt assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
+| `country_indeed` | Indeed country for JobSpy (default `"UK"`) |
+| `remote_search_location` | Location used for remote searches (default `"United Kingdom"`) |
+| `commute_minutes_max` | Informational |
+
+## `tracks`
+
+There are two tracks: `dream` (your main target) and `stopgap` (roles you'd take to keep income coming in). The wizard labels them "Main" and "Stop-gap".
+
+| Field | Meaning |
+|---|---|
+| `label` | Display name |
+| `weight_bonus` | Points added to every role on this track (main track default 6) |
+| `titles` | Job-title keywords that put a role on this track |
+| `skills` | Skills that count towards fit for this track |
+| `sectors_bonus` | Sectors that add a little fit |
+| `workstyle_pref` | Preferred work styles (`remote`, `hybrid`, `onsite`) |
+
+## `likelihood`
+
+How likely you are to land a role. This is 60% of the score.
+
+| Field | Meaning |
+|---|---|
+| `base` | Starting likelihood per track (e.g. `{"dream": 50, "stopgap": 56}`). Lower it if the Stats page shows your predictions running optimistic |
+| `have_skills` | Skills you can evidence. Each advert's requirements are checked against these (whole-word matching) |
+| `sectors_with_years` | Sectors where you have real years of experience |
+| `dream_years_ok` | Adverts asking for more years than this on the main track count against you |
+
+A `jobhunt review` (or an assistant's `record_review`) of the full advert **overrides** the keyword likelihood for that job.
+
+## `scoring`
+
+| Field | Meaning |
+|---|---|
+| `location_points` | Points for `remote`, `hybrid_local`, `hybrid_far`, `onsite_commutable`, `onsite_far` (out of 25) |
+| `money_points` | Points for `below_floor`, `floor_to_target`, `target_to_strong`, `above_strong`, `unknown` (out of 25) |
+| `hard_exclude` | Phrases that remove a job outright (e.g. `"commission only"`) |
+| `flag_not_exclude` | Phrases that add a warning flag but keep the job |
+| `employer_exclude` | Employers never to show (matched case-insensitively within the company name) |
+| `overqualified_titles_penalty` | Title words for roles above your level |
+| `weights` | Kept for reference. The live weighting is likelihood 60, pay 15, location 15, speed 5 |
+
+The score is capped by likelihood: under 20% means at most 30 (off the board), and under 40% means at most 44 (just below the default bar).
+
+## `report`
+
+| Field | Meaning |
+|---|---|
+| `min_score_to_list` | The board bar (default 45). Roles below it are hidden |
+| `top_n` | How many top picks `jobhunt run` prints |
+
+## `harvest`
+
+`searches` is a list of `[track, search term, mode]` entries, where mode is `"remote"` (country-wide, remote only) or `"local"` (around `search_town` within `search_radius_miles`). For example:
+
+```json
+"searches": [["dream", "process analyst", "remote"], ["stopgap", "team leader", "local"]]
+```
+
+Keep it to about 10–20 searches. Each one is a request to every site, and the boards rate-limit.
+
+## `sources`
+
+Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
+
+---
+
+# Your CV facts: `cv_content.json`
+
+`~/.jobhunt/profile/cv_content.json` holds **every word** that can appear on your CV. The builder only chooses which facts to show and in what order for a job. It never writes new ones. Create it with `jobhunt init --from-cv your_cv.pdf` or by copying the example (`src/jobhunt/resources/cv_content.example.json`).
+
+| Field | Meaning |
+|---|---|
+| `name`, `contact` | Header lines |
+| `headlines.default`, `headlines.stopgap_fallback` | Headline under your name |
+| `headlines.rules` | `[{ "words": [...], "headline": "..." }]`: if the job title contains a word, use that headline |
+| `skill_groups` | Named skill lines (`process`, `data`, `automation`, `domain`, `ops`): `[label, text]` |
+| `rules.skills_order` | Which skill groups to show first for stop-gap roles, data roles and the default |
+| `rules.stopgap_words` | Title words that mark a job as stop-gap if it has no track |
+| `variants.dream / stopgap / allrounder` | `summary`, optional `skills`, and `experience`: a list of `["role", title, organisation, dates]` and `["bullet", text]` entries |
+| `certs`, `education` | One line each |
+
+When the CV builder is called from Python with a job dict that carries `cv_headline` and `cv_highlights`, it adds a short "Relevant to this role" section. Only put your real facts in those.

@@ -1,0 +1,232 @@
+"""Plain-Python operations shared by the CLI and the MCP server.
+
+Every function returns JSON-friendly data. None of them submits an application, sends an
+email or fills a form: the engine prepares, a person decides and presses Submit.
+"""
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import io
+import json
+
+from . import db as dbmod
+from . import paths
+from . import score as scoremod
+
+HIDDEN_STATUSES = ("applied", "rejected", "skipped", "closed", "dead", "nolink")
+STAGES = ("ack", "progress", "screening", "assessment", "interview", "offer", "rejected", "closed", "withdrawn")
+
+
+def _quiet(fn, *a, **kw):
+    """Run a chatty function without letting its prints corrupt an MCP stdio stream."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        out = fn(*a, **kw)
+    return out, buf.getvalue()
+
+
+def _loads(s, default):
+    try:
+        v = json.loads(s) if s else None
+    except (TypeError, ValueError):
+        v = None
+    return default if v is None else v
+
+
+def _conn():
+    return dbmod.init_db()
+
+
+# ------------------------------------------------------------------ profile
+def get_profile() -> dict:
+    """The search settings the engine scores against (API keys stripped)."""
+    p = scoremod.load_prefs()
+    using_example = not paths.prefs_path().exists()
+    tracks = {k: {"label": v.get("label"), "titles": v.get("titles", []), "workstyle_pref": v.get("workstyle_pref", [])}
+              for k, v in p.get("tracks", {}).items()}
+    return {
+        "home": str(paths.home()),
+        "using_fictional_example": using_example,
+        "candidate": {k: v for k, v in p.get("candidate", {}).items() if k in ("name", "base_location", "available_from")},
+        "salary": p.get("salary", {}),
+        "location": {k: p.get("location", {}).get(k) for k in
+                     ("search_town", "search_radius_miles", "commutable", "remote_ok", "hybrid_ok", "relocate")},
+        "tracks": tracks,
+        "have_skills": p.get("likelihood", {}).get("have_skills", []),
+        "employer_exclude": p.get("scoring", {}).get("employer_exclude", []),
+        "board_bar": p.get("report", {}).get("min_score_to_list", 45),
+    }
+
+
+# ------------------------------------------------------------------ board
+def _row_summary(r) -> dict:
+    bd = _loads(r["breakdown_json"], {})
+    return {"job_id": r["job_id"], "title": r["title"], "company": r["company"], "location": r["location"],
+            "workstyle": r["workstyle"], "pay": r["salary_text"], "score": r["score"],
+            "likelihood": bd.get("likelihood"), "track": r["track"], "status": r["status"] or "new",
+            "posted": r["posted"], "url": r["url"]}
+
+
+def list_board(limit: int = 20, track: str | None = None, min_score: int | None = None) -> list[dict]:
+    """Open roles above the bar, best first (applied/rejected/skipped/dead ones hidden)."""
+    prefs = scoremod.load_prefs()
+    bar = prefs["report"]["min_score_to_list"] if min_score is None else int(min_score)
+    q = ("SELECT * FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+         % ",".join("?" * len(HIDDEN_STATUSES)))
+    args = [bar, *HIDDEN_STATUSES]
+    if track:
+        q += " AND track=?"
+        args.append(track)
+    q += " ORDER BY score DESC LIMIT ?"
+    args.append(int(limit))
+    return [_row_summary(r) for r in _conn().execute(q, args)]
+
+
+def get_job(job_id: str) -> dict:
+    """Everything known about one job: full advert text, score reasons, any advert read."""
+    c = _conn()
+    r = c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    if not r:
+        return {"error": f"no job {job_id!r} - use list_board to find ids"}
+    out = _row_summary(r)
+    out.update({"description": r["description"] or "", "reasons": _loads(r["reasons_json"], []),
+                "flags": _loads(r["flags_json"], []), "breakdown": _loads(r["breakdown_json"], {}),
+                "excluded": bool(r["excluded"])})
+    from . import rescore_db
+    rv = rescore_db.conn().execute("SELECT * FROM reviews WHERE job_id=?", (job_id,)).fetchone()
+    if rv:
+        out["review"] = {"likelihood": rv["likelihood"], "reason": rv["reason"], "haves": _loads(rv["haves_json"], []),
+                         "gaps": _loads(rv["gaps_json"], []), "reviewed": rv["reviewed"]}
+    apps = [dict(a) for a in c.execute("SELECT app_id, stage, applied_at, method FROM applications WHERE job_id=?", (job_id,))]
+    if apps:
+        out["applications"] = apps
+    return out
+
+
+def record_review(job_id: str, likelihood: int, reason: str, haves: list[str] | None = None,
+                  gaps: list[str] | None = None) -> dict:
+    """Store a read of the FULL advert (0-100 chance of landing it) and rescore. Beats keyword matching."""
+    likelihood = int(likelihood)
+    if not 0 <= likelihood <= 100:
+        return {"error": "likelihood must be 0-100"}
+    c = _conn()
+    if not c.execute("SELECT 1 FROM jobs WHERE job_id=?", (job_id,)).fetchone():
+        return {"error": f"no job {job_id!r}"}
+    from . import rescore_db
+    rc = rescore_db.conn()
+    rescore_db.add(rc, [job_id, str(likelihood), reason, "--haves=" + ";".join(haves or []),
+                        "--gaps=" + ";".join(gaps or [])])
+    _quiet(rescore_db.rescore, rc)
+    r = _conn().execute("SELECT score, excluded FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    return {"job_id": job_id, "likelihood": likelihood, "new_score": r["score"], "on_board": not r["excluded"]}
+
+
+# ------------------------------------------------------------------ harvest / pipeline
+def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: str = "indeed,linkedin",
+                 seed: str | None = None) -> dict:
+    """Harvest fresh roles (optional), then score, store and report. Returns counts + log."""
+    from . import run_daily
+    log = []
+    if harvest:
+        from . import jobspy_harvest, automation
+        try:
+            (path, jobs, hlog), _ = _quiet(jobspy_harvest.run, hours, per, sites.split(","))
+        except Exception as e:  # network / board blocking: keep going with what we have
+            log.append(f"harvest failed: {e}")
+            path, jobs = None, []
+        else:
+            log += hlog
+            ac = automation.conn()
+            automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
+            ac.commit()
+        seed = seed or path
+    res, out = _quiet(run_daily.run, seed=seed)
+    res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
+    return res
+
+
+def search_jobs(hours: int = 48, per: int = 15, sites: str = "indeed,linkedin") -> dict:
+    """Harvest fresh roles with JobSpy using the searches in preferences, score them, return the new board top."""
+    res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites)
+    res["board"] = list_board(15)
+    return res
+
+
+# ------------------------------------------------------------------ CVs
+def draft_cv(job_id: str | None = None, variant: str | None = None) -> dict:
+    """Build a factual CV (DOCX + PDF) - tailored to a job if job_id is given. Never invents experience."""
+    from . import cvbuild
+    job = None
+    if job_id:
+        r = _conn().execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        if not r:
+            return {"error": f"no job {job_id!r}"}
+        job = dict(r)
+    out = cvbuild.build(job, variant=variant)
+    return {"docx": out["docx"], "pdf": out["pdf"], "using_fictional_example": not paths.cv_content_path().exists()}
+
+
+# ------------------------------------------------------------------ applications / outcomes
+def log_application(job_id: str | None = None, title: str | None = None, company: str | None = None,
+                    url: str | None = None, method: str = "", cv_variant: str = "", notes: str = "",
+                    applied_on: str | None = None) -> dict:
+    """Record an application the PERSON has submitted (this tool never submits anything)."""
+    c = _conn()
+    job = {}
+    if job_id:
+        r = c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        if not r:
+            return {"error": f"no job {job_id!r}"}
+        job = dict(r)
+    elif not (title and company):
+        return {"error": "give a job_id from the board, or title + company"}
+    job = {"job_id": job.get("job_id"), "title": title or job.get("title"), "company": company or job.get("company"),
+           "url": url or job.get("url")}
+    app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes)
+    when = applied_on or dt.date.today().isoformat()
+    if applied_on:
+        c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
+        c.commit()
+    from . import outcomes
+    oc = outcomes.conn()
+    outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])
+    return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "applied"}
+
+
+def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = "", ref: str = "",
+                note: str = "") -> dict:
+    """Log a reply with its evidence (e.g. source='gmail', ref=<message id>). Moves the stage forward."""
+    stage = stage.lower()
+    if stage not in STAGES:
+        return {"error": f"stage must be one of {', '.join(STAGES)}"}
+    from . import outcomes
+    oc = outcomes.conn()
+    if not oc.execute("SELECT 1 FROM applications WHERE app_id=?", (int(app_id),)).fetchone():
+        return {"error": f"no application #{app_id}"}
+    if stage == "withdrawn":
+        oc.execute("UPDATE applications SET stage='withdrawn', updated_at=? WHERE app_id=?", (dbmod.now(), int(app_id)))
+        oc.commit()
+    else:
+        outcomes.log(oc, app_id, stage, date or dt.date.today().isoformat(), source, ref, note)
+    r = oc.execute("SELECT app_id, title, company, stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
+    return dict(r)
+
+
+def list_applications(limit: int = 50) -> list[dict]:
+    """Applications, newest first, with their current stage."""
+    rows = _conn().execute("SELECT app_id, job_id, title, company, applied_at, method, stage FROM applications "
+                           "ORDER BY applied_at DESC LIMIT ?", (int(limit),))
+    return [dict(r) for r in rows]
+
+
+def get_insights() -> dict:
+    """What is converting: reply/progress rates and plain-English findings from logged outcomes."""
+    from . import outcomes
+    oc = outcomes.conn()
+    outcomes.enrich(oc)
+    s = outcomes.compute(oc)
+    dims = {k: [{kk: r[kk] for kk in ("cat", "n", "progressed", "declined", "awaiting", "ghosted")} for r in d["rows"]]
+            for k, d in s["dims"].items()}
+    return {"total": s["total"], "counts": s["counts"], "response_rate": s["response_rate"],
+            "progress_rate": s["progress_rate"], "insights": outcomes.insights(s), "by": dims}

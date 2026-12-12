@@ -1,11 +1,8 @@
-# personal data - never commit
+# personal data - lives in ~/.jobhunt by default, but never commit it if you point JOBHUNT_HOME here
 data/
 reports/
-profile/preferences.json
-profile/cv_content.json
-profile/candidate.md
-profile/eeo.md
-apply/cv/
+cv/
+profile/
 *.db
 *.db-journal
 .env
@@ -13,3 +10,7 @@ apply/cv/
 __pycache__/
 *.pyc
 .venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
