@@ -32,6 +32,24 @@ AUTOMATIONS = [
 BY_KEY = {a[0]: a for a in AUTOMATIONS}
 
 
+def all_automations():
+    """Built-in automations + one row per installed job-board portal (community-portals)."""
+    try:
+        from . import portals
+        return AUTOMATIONS + portals.automation_rows()
+    except Exception:
+        return list(AUTOMATIONS)
+
+
+def lookup(key):
+    """The automation tuple for a key (built-in or portal:<board>), or None."""
+    if key in BY_KEY:
+        return BY_KEY[key]
+    if isinstance(key, str) and key.startswith("portal:"):
+        return next((a for a in all_automations() if a[0] == key), None)
+    return None
+
+
 def conn():
     c = sqlite3.connect(str(paths.db_path()), timeout=10)
     c.row_factory = sqlite3.Row
@@ -48,7 +66,7 @@ def conn():
 
 
 def set_cadence(key, hours):
-    if key not in BY_KEY or key == "daily_scan" or int(hours) not in (12, 24, 48, 72, 168):
+    if not lookup(key) or key == "daily_scan" or int(hours) not in (12, 24, 48, 72, 168):
         return {"ok": False, "error": "bad cadence"}
     c = conn()
     c.execute("INSERT INTO automation_settings (key, enabled, updated_at, cadence_h) VALUES (?,1,?,?) "
@@ -69,7 +87,7 @@ def set_time(hhmm):
 
 def set_enabled(key, on):
     """Pause/resume. The daily scan also flips the Windows Task itself."""
-    if key not in BY_KEY:
+    if not lookup(key):
         return {"ok": False, "error": "unknown automation"}
     if key == "daily_scan":
         r = subprocess.run(["schtasks", "/change", "/tn", TASK_NAME, "/enable" if on else "/disable"],
@@ -78,7 +96,10 @@ def set_enabled(key, on):
             return {"ok": False, "error": (r.stderr or r.stdout).strip()[:160]}
         _sched["at"] = None
     c = conn()
-    c.execute("INSERT OR REPLACE INTO automation_settings VALUES (?,?,?)", (key, 1 if on else 0, now()))
+    # named columns: the table gained cadence_h later, and a positional 3-value insert broke Pause/Resume
+    c.execute("INSERT INTO automation_settings (key, enabled, updated_at) VALUES (?,?,?) "
+              "ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at",
+              (key, 1 if on else 0, now()))
     c.commit()
     return {"ok": True, "state": "resumed" if on else "paused"}
 
@@ -189,7 +210,7 @@ _running = set()
 
 def trigger(key):
     """Run Now. Local -> run in a thread and log; claude -> queue an agent task."""
-    a = BY_KEY.get(key)
+    a = lookup(key)
     if not a:
         return {"ok": False, "error": "unknown automation"}
     c = conn()
@@ -231,10 +252,17 @@ def _run_local(key):
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
         cmd = [sys.executable, "-m", "jobhunt", "run"]
+        if key.startswith("portal:"):   # Run on one job board: harvest just that portal, then score
+            cmd = [sys.executable, "-m", "jobhunt", "sources", "run", key.split(":", 1)[1]]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore",
                            timeout=1800, cwd=str(paths.home()), env=env,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out = p.stdout + p.stderr
+        if key.startswith("portal:"):
+            if p.returncode:   # `jobhunt sources run` logs its own per-portal row; only log a crash here
+                log_run(conn(), key, None, None, (out.strip().splitlines() or ["failed"])[-1][:160], "failed",
+                        "manual", started, now())
+            return
         sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", out)
         stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", out)
         status = "failed" if p.returncode or not sc else ("warn" if stale else "ok")
@@ -262,7 +290,7 @@ def snapshot(c):
     if sch.get("next"):
         nxt_check = sch["next"]
     items = []
-    for key, name, kind, method, target, cad, runner in AUTOMATIONS:
+    for key, name, kind, method, target, cad, runner in all_automations():
         cad = cad_over.get(key, cad)
         mine = [r for r in runs if r["automation"] == key]
         last = mine[0] if mine else None
@@ -320,7 +348,7 @@ def snapshot(c):
     harvest = {d: 0 for d in t30}
     by_src = {}
     for r in runs:
-        if BY_KEY.get(r["automation"], ("",) * 3)[2] == "source" and r["started_at"][:10] in harvest:
+        if (lookup(r["automation"]) or ("",) * 3)[2] == "source" and r["started_at"][:10] in harvest:
             harvest[r["started_at"][:10]] += r["found"] or 0
             if r["started_at"][:10] >= days[-7]:
                 by_src[r["automation"]] = by_src.get(r["automation"], 0) + (r["found"] or 0)
@@ -329,7 +357,7 @@ def snapshot(c):
     scans = [r for r in runs if r["automation"] == "daily_scan" and r["trigger"].startswith("schedule")][:7]
     late = [r for r in scans if r["started_at"][11:16] > (dt.datetime.strptime(st_time, "%H:%M") + dt.timedelta(minutes=20)).strftime("%H:%M")]
     last_run = runs[0] if runs else None
-    last_harvest = next((r for r in runs if BY_KEY.get(r["automation"], ("",) * 3)[2] in ("source", "inbox")), None)
+    last_harvest = next((r for r in runs if (lookup(r["automation"]) or ("",) * 3)[2] in ("source", "inbox")), None)
     last_scan = next((r for r in runs if r["automation"] == "daily_scan"), None)
     return {"items": items, "runs": runs[:40], "days": days, "sched": scheduler(), "harvest": [(d, harvest[d]) for d in t30],
             "by_src": by_src, "late": late, "scans": scans, "last_run": last_run, "last_harvest": last_harvest, "last_scan": last_scan,

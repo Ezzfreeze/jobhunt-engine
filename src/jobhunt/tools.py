@@ -97,7 +97,17 @@ def get_job(job_id: str) -> dict:
     if not r:
         return {"error": f"no job {job_id!r} - use list_board to find ids"}
     out = _row_summary(r)
-    out.update({"description": r["description"] or "", "reasons": _loads(r["reasons_json"], []),
+    desc = r["description"] or ""
+    if not desc.strip() and str(r["source"] or "").startswith("portal:"):
+        try:   # read the full advert with the job board's own `detail` command, once, and keep it
+            from . import portals
+            desc = portals.fill_description(dict(r)) or ""
+            if desc:
+                c.execute("UPDATE jobs SET description=? WHERE job_id=?", (desc, job_id))
+                c.commit()
+        except Exception:
+            desc = ""
+    out.update({"description": desc, "reasons": _loads(r["reasons_json"], []),
                 "flags": _loads(r["flags_json"], []), "breakdown": _loads(r["breakdown_json"], {}),
                 "excluded": bool(r["excluded"])})
     from . import rescore_db
@@ -147,10 +157,43 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
             ac = automation.conn()
             automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
             ac.commit()
+        pjobs, plog = _portal_harvest(hours, log)
+        if pjobs:   # merge community-portals boards into the same seed file
+            path = _merge_seed(path, pjobs)
         seed = seed or path
     res, out = _quiet(run_daily.run, seed=seed)
     res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
     return res
+
+
+def _portal_harvest(hours, log):
+    """Enabled community-portals job boards (see portals.py). Never breaks the main run."""
+    try:
+        from . import portals, score
+        if not portals.enabled():
+            return [], []
+        pjobs, plog, stats = portals.harvest(score.load_prefs(), hours=hours)
+        portals.log_runs(stats)
+        log += plog
+        return pjobs, plog
+    except Exception as e:
+        log.append(f"job-board portals failed: {e}")
+        return [], []
+
+
+def _merge_seed(path, extra):
+    import datetime as _dt
+    import json as _json
+    rows = []
+    if path:
+        try:
+            rows = _json.loads(open(path, encoding="utf-8").read())
+        except (OSError, ValueError):
+            rows = []
+    out = path or str(paths.data_dir() / f"seed_portals_{_dt.date.today()}.json")
+    with open(out, "w", encoding="utf-8") as f:
+        _json.dump(rows + list(extra), f, ensure_ascii=False, indent=1)
+    return out
 
 
 def search_jobs(hours: int = 48, per: int = 15, sites: str = "indeed,linkedin") -> dict:

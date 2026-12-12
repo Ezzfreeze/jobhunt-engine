@@ -113,6 +113,12 @@ def doctor(network=True) -> int:
         _check(r, OK if lvl == "ok" else WARN, "AI hand-off", msg)
     except Exception as e:
         _check(r, WARN, "AI hand-off", f"check failed: {e}")
+    try:   # community-portals job boards (only shown once some are installed)
+        from . import portals
+        for lvl, what, detail in portals.doctor_rows():
+            _check(r, OK if lvl == "ok" else WARN, what, detail)
+    except Exception as e:
+        _check(r, WARN, "job-board portals", f"check failed: {e}")
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")

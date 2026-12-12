@@ -498,6 +498,8 @@ def build_parser():
 
     add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
     add("where", cmd_where, "Show where your files live")
+    from . import portals_cli
+    portals_cli.add_parser(add)
     return ap
 
 

@@ -101,6 +101,10 @@ The score is capped by likelihood: under 20% means at most 30 (off the board), a
 
 Keep it to about 10–20 searches. Each one is a request to every site, and the boards rate-limit.
 
+`portal_limit` (default `10`) is how many results each [community-portals job board](JOB_BOARDS.md) returns per search. The same `searches` drive those boards: a `"local"` search passes `location.search_town` (if the board supports `--location`), and a `"remote"` search passes `location.remote_search_location`.
+
+Installed job boards themselves live in `~/.jobhunt/portals/` with their own registry, `portals.json`. Manage them with `jobhunt sources`, not by editing this file.
+
 ## `sources`
 
 Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.

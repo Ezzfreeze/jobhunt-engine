@@ -12,7 +12,7 @@ HEALTH = {  # label, chip class
 }
 RUN_STATUS = {"ok": ("Success", "c-green"), "warn": ("Degraded", "c-amber"), "failed": ("Failed", "c-red")}
 RUN_FILL = {"ok": "var(--green-700)", "warn": "var(--amber-700)", "failed": "var(--red-700)"}
-METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local"}
+METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local", "portal": "bun"}
 SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts"}
 ATTN = ("warn", "stale", "failed", "never")
 
@@ -33,6 +33,21 @@ def _worker_label():
         return k
     except Exception:
         return "unknown"
+
+
+def _boards_connection():
+    """Connections row for community-portals job boards (ai-job-search's community collection)."""
+    try:
+        from . import portals
+        reg = portals.load()
+    except Exception:
+        reg = {}
+    if not reg:
+        return ("Job boards", "community-portals", "None installed - see the hint below", ("None", "c-gray"))
+    on = [p for p in reg.values() if p.enabled]
+    names = " · ".join(sorted(p.label for p in reg.values()))[:60]
+    return ("Job boards", names, f"{len(on)} of {len(reg)} enabled · from ai-job-search's community-portals",
+            (f"{len(on)} on", "c-green" if on else "c-gray"))
 
 
 def _monitored_email():
@@ -257,16 +272,19 @@ def build(snap):
         ("AI hand-off", _worker_label(), "Apply + AI sweeps start in your AI as soon as you click",
          (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
         ("Job-board APIs", "Adzuna · Reed", "Free keys go in preferences.json (sources)", ("Not set", "c-amber")),
+        _boards_connection(),
     ]
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
                         f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{('<span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>' + e(c[0]) + '</span>') if c[1] in ('c-green', 'c-gray') else ('<span class="chip ' + c[1] + '"><i></i>' + e(c[0]) + '</span>')}</td></tr>'
                         for n, a, d, c in conns)
+    boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">jobhunt sources add-portal &lt;folder URL&gt;</code> '
+                   '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
     keys = ('<div class="keyrow"><span class="dim">Get free keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
     ai_btn = ('<div class="keyrow"><span class="dim">Watch or steer the work:</span> '
               '<button class="btn sm" data-openai>Open AI session</button></div>') if _worker_label() != "none found" else ""
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
- <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{keys}</section>"""
+ <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{boards_hint}{keys}</section>"""
 
     body = f"""<div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
