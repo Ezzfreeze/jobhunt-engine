@@ -109,12 +109,17 @@ def md(text: str) -> str:
 
 
 def _key_for_path(path: str) -> str | None:
-    m = re.fullmatch(r"/prep/(\d{1,9})/?", path)
+    return (route_view(path) or (None, None))[0]
+
+
+def route_view(path: str):
+    """'/prep/12' -> ('app-12', 'page'); '/prep/12/practice' -> (.., 'practice'); '/prep/job/x/day' -> ('job-x', 'day')."""
+    m = re.fullmatch(r"/prep/(\d{1,9})(?:/(practice|day))?/?", path)
     if m:
-        return f"app-{m.group(1)}"
-    m = re.fullmatch(r"/prep/job/([A-Za-z0-9_-]{1,64})/?", path)
+        return f"app-{m.group(1)}", m.group(2) or "page"
+    m = re.fullmatch(r"/prep/job/([A-Za-z0-9_-]{1,64})(?:/(practice|day))?/?", path)
     if m:
-        return f"job-{m.group(1)}"
+        return f"job-{m.group(1)}", m.group(2) or "page"
     return None
 
 
@@ -188,8 +193,124 @@ def _after_card(p: dict) -> str:
             f'<button class="btn sm primary" data-after>Save and draft thank-you</button></div>{done}{mail}</section>')
 
 
+WS_CSS = r"""
+.pw-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.pw-head h1{margin:0}.pw-head .lede{margin:6px 0 0;color:var(--gray-900);font:400 15px/1.5 var(--sans)}
+.pw-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pw{display:grid;grid-template-columns:210px minmax(0,1fr) 300px;gap:20px;align-items:start}
+.pw>*{min-width:0}
+.pw-rail{position:sticky;top:16px;display:grid;gap:4px;font:500 13px var(--sans)}
+.pw-rail a{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;color:var(--gray-1000);text-decoration:none}
+.pw-rail a:hover{background:var(--gray-200)}
+.pw-rail .tick{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--gray-500);display:grid;place-items:center;flex:none;font-size:11px}
+.pw-rail .tick.on{background:var(--green-700);border-color:var(--green-700);color:var(--bg-200)}
+.pw-rail .sep{height:1px;background:var(--gray-300);margin:8px 4px}
+.pw-side{display:grid;gap:14px}
+.pw-card{background:var(--bg-200);border:1px solid var(--gray-300);border-radius:17px;padding:16px 18px;font:400 13px/1.55 var(--sans)}
+.pw-card h3{margin:0 0 10px;font:400 19px/1.25 var(--jh-serif,Georgia,serif);letter-spacing:-.02em}
+.pw-card dl{display:grid;grid-template-columns:80px minmax(0,1fr);gap:6px 10px;margin:0}
+.pw-card dt{color:var(--gray-900)}.pw-card dd{margin:0;overflow-wrap:anywhere}
+.pw-card ul{margin:0;padding-left:18px}.pw-card li{margin:4px 0}
+.pw-card .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.meter{display:grid;gap:8px}.meter .bar{height:10px;border-radius:999px;background:var(--gray-200);overflow:hidden}
+.meter .bar i{display:block;height:100%;border-radius:999px;background:var(--green-700)}
+.meter .pct{font:600 28px/1 var(--sans);letter-spacing:-.02em}.meter .pct small{font:400 13px var(--sans);color:var(--gray-900);margin-left:6px}
+.meter ul{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:4px}
+.meter li{display:flex;gap:8px;align-items:baseline}.meter li .t{flex:none;width:16px;color:var(--gray-500)}.meter li.on .t{color:var(--green-700)}
+.meter li .d{color:var(--gray-900);font-size:12px}
+.pw-main{display:grid;gap:16px}
+.pw-main .panel{border-radius:17px;overflow:hidden}
+.pp-sec .rv{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--sans);color:var(--gray-900);cursor:pointer;user-select:none}
+.pp-sec .rv input{accent-color:var(--green-700);width:15px;height:15px}
+.pp-sec.done>summary h3:after{content:" ✓";color:var(--green-700)}
+.qlist{display:flex;gap:6px;flex-wrap:wrap;padding:0 20px 16px}
+.qlist a{font:500 12px var(--sans);padding:4px 10px;border-radius:999px;border:1px solid var(--gray-400);color:var(--gray-1000);text-decoration:none}
+.qlist a:hover{border-color:var(--green-700);color:var(--green-700)}
+.ask-pick label{display:flex;gap:8px;align-items:flex-start;margin:6px 0;cursor:pointer}.ask-pick input{margin-top:3px;accent-color:var(--green-700)}
+/* hub */
+.hub{display:grid;gap:14px}
+.hub-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:18px;align-items:center;background:var(--bg-200);
+ border:1px solid var(--gray-300);border-radius:17px;padding:18px 20px}
+.hub-row h3{margin:0;font:400 21px/1.2 var(--jh-serif,Georgia,serif);letter-spacing:-.02em}
+.hub-row .meta{color:var(--gray-900);font:400 13px var(--sans);margin-top:4px}
+.hub-row .when{font:600 14px var(--sans);color:var(--blue-900)}
+.hub-row .soon{color:var(--amber-700)}
+.chip{display:inline-block;font:500 11px var(--sans);padding:2px 8px;border-radius:999px;background:var(--gray-200);color:var(--gray-1000);text-transform:capitalize}
+.hub-empty{padding:28px;border:1px dashed var(--gray-400);border-radius:17px;color:var(--gray-900);font:400 14px/1.6 var(--sans)}
+/* practice */
+.pr{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start}
+.pr-q{background:var(--bg-200);border:1px solid var(--gray-300);border-radius:20px;padding:24px}
+.pr-q .n{font:500 12px var(--sans);color:var(--gray-900);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pr-q h2{font:400 clamp(22px,2.2vw,30px)/1.25 var(--jh-serif,Georgia,serif);letter-spacing:-.02em;margin:10px 0 16px}
+.pr-q textarea{width:100%;min-height:220px;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--gray-400);
+ background:var(--bg-100);color:var(--gray-1000);font:400 16px/1.6 var(--sans);resize:vertical}
+.pr-q textarea:focus-visible{outline:2px solid var(--blue-700);outline-offset:1px}
+.pr-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.pr-bar .sp{flex:1}
+.timer{font:600 15px var(--mono,monospace);min-width:60px}
+.fb{margin-top:18px;border-top:1px solid var(--gray-300);padding-top:16px;display:grid;gap:8px;font:400 14px/1.55 var(--sans)}
+.fb .score{font:600 22px var(--sans)}.fb .score .stars{letter-spacing:2px;color:var(--amber-700);margin-left:8px}
+.fb b{color:var(--gray-900);font-weight:600}
+.pr-list{display:grid;gap:4px;font:400 13px/1.4 var(--sans)}
+.pr-list a{display:flex;gap:8px;padding:8px 10px;border-radius:10px;color:var(--gray-1000);text-decoration:none;align-items:baseline}
+.pr-list a.on{background:var(--gray-200)}.pr-list a:hover{background:var(--gray-100)}
+.pr-list .sc{flex:none;width:26px;font:600 12px var(--mono,monospace);color:var(--gray-500)}.pr-list .sc.w{color:var(--red-700)}.pr-list .sc.g{color:var(--green-700)}
+.hint{color:var(--gray-900);font:400 12px/1.5 var(--sans)}
+/* day-of */
+.day{max-width:780px;margin:0 auto;display:grid;gap:14px}
+.day .pw-card{font-size:14px}.day h1{margin-bottom:4px}
+.day .story b{display:block;margin-top:8px}.day .story ul{margin-top:4px}
+@media (max-width:1100px){.pw{grid-template-columns:minmax(0,1fr) 280px}.pw-rail{display:none}}
+@media (max-width:860px){.pw,.pr,.hub-row{grid-template-columns:minmax(0,1fr)}.pw-side{order:-1}}
+@media print{.jh-bar,.top,#jhchat,.pw-acts,.trustbn,.crumbs,.pp-noprint{display:none!important}
+ .day .pw-card{border:0;padding:6px 0;break-inside:avoid}body,.content{background:#fff!important;color:#000!important}}
+"""
+
+TICK = "✓"
+
+
+def _job_row(job_id):
+    if not job_id:
+        return {}
+    try:
+        r = ip._db().execute("SELECT job_id, title, company, location, workstyle, salary_text, url FROM jobs WHERE job_id=?",
+                             (job_id,)).fetchone()
+        return dict(r) if r else {}
+    except Exception:
+        return {}
+
+
+def _meter(rd: dict | None, compact=False) -> str:
+    if not rd:
+        return '<div class="meter"><div class="pct">—<small>no pack yet</small></div></div>'
+    items = "" if compact else "<ul>" + "".join(
+        f'<li class="{"on" if i["done"] else ""}"><span class="t">{TICK if i["done"] else "○"}</span>'
+        f'<span>{e(i["label"])} <span class="d">· {e(i["detail"])}</span></span></li>' for i in rd["items"]) + "</ul>"
+    return (f'<div class="meter" aria-label="Readiness {rd["pct"]} percent"><div class="pct">{rd["pct"]}%<small>ready</small></div>'
+            f'<div class="bar"><i style="width:{rd["pct"]}%"></i></div>{items}</div>')
+
+
+def _section2(k: str, label: str, s: dict, reviewed: bool, prac_links: str = "") -> str:
+    edited = '<span class="pp-chip pp-dim" title="You edited this - Regenerate keeps it unless you ask for this section">edited</span>' if s.get("edited") else ""
+    return (f'<details class="pp-sec{" done" if reviewed else ""}" open id="sec-{k}" data-sec="{k}"><summary>{CHEV}<h3>{e(label)}</h3>{edited}'
+            f'<span class="pp-noprint" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
+            f'<label class="rv" title="Tick when you have read and are happy with it"><input type="checkbox" data-review-sec="{k}"'
+            f'{" checked" if reviewed else ""}> Reviewed</label>'
+            f'<button class="btn xs ghost" data-edit-sec="{k}">Edit</button>'
+            f'<button class="btn xs ghost" data-regen-sec="{k}" title="Rewrite just this section">Regenerate</button></span></summary>'
+            f'<div class="pp-body" data-view="{k}">{md(s.get("text", ""))}</div>'
+            f'<div class="pp-body" data-editor="{k}" hidden><textarea class="pp-ta" aria-label="Edit {e(label)}">{e(s.get("text", ""))}</textarea>'
+            f'<div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm primary" data-save-sec="{k}">Save</button>'
+            f'<button class="btn sm" data-cancel-sec="{k}">Cancel</button></div></div>{prac_links}</details>')
+
+
+def _base(key: str) -> str:
+    return f"/prep/{key[4:]}" if key.startswith("app-") else f"/prep/job/{key[4:]}"
+
+
 def build(key: str) -> tuple[str, str]:
+    from . import prep_workspace as pw, stories
     p = ip.load_pack(key)
+    base = _base(key)
     if not p or not p.get("sections"):
         title = (p or {}).get("title")
         if not title:
@@ -201,11 +322,33 @@ def build(key: str) -> tuple[str, str]:
         else:
             comp = p.get("company")
         building = (p or {}).get("status") == "building"
-        body = (f'<style>{CSS}</style><div class="head"><div><h1>Interview prep</h1><p class="lede">{e(title)} at {e(comp)}. '
-                f'{"Your AI is writing the pack…" if building else "No prep pack yet."}</p></div>'
-                f'<div><button class="btn primary" data-build {"disabled" if building else ""}>Build prep pack</button></div></div>'
+        body = (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Interview prep</h1><p class="lede">{e(title)} at {e(comp)}. '
+                f'{"Your AI is writing the pack…" if building else "No prep pack yet - build one, then work through it here."}</p></div>'
+                f'<div class="pw-acts"><a class="btn sm" href="/prep">All interviews</a>'
+                f'<button class="btn primary" data-build {"disabled" if building else ""}>Build prep pack</button></div></div>'
                 f'{_inputs_card(p or {})}<script type="application/json" id="ppdata">{_blob(key, building)}</script>')
-        return body, JS
+        return body, JS + WS_JS
+    bank = stories.load()
+    rd = pw.readiness(p, bank)
+    rv = p.get("reviewed") or {}
+    secs_present = [(k, label) for k, label in ip.SECTIONS if (p.get("sections") or {}).get(k)]
+    qs = pw.questions(p)
+    last = pw.latest_by_question(p)
+
+    def prac(k):
+        if k == "tell_me":
+            return f'<div class="qlist pp-noprint"><a href="{base}/practice?q=0">Practise this answer →</a></div>'
+        if k == "questions" and len(qs) > 1:
+            return ('<div class="qlist pp-noprint">' + "".join(
+                f'<a href="{base}/practice?q={i}" title="{e(q)}">Practise Q{i}' + (f' · {last[i]["score"]}/5' if i in last else "") + "</a>"
+                for i, q in enumerate(qs) if i > 0) + "</div>")
+        return ""
+    sections = "".join(_section2(k, label, (p.get("sections") or {}).get(k) or {}, k in rv, prac(k)) for k, label in secs_present)
+    rail = "".join(f'<a href="#sec-{k}"><span class="tick{" on" if k in rv else ""}">{TICK if k in rv else ""}</span>{e(label)}</a>'
+                   for k, label in secs_present)
+    rail += (f'<div class="sep"></div><a href="{base}/practice"><span class="tick">▸</span>Practice</a>'
+             f'<a href="{base}/day"><span class="tick">▸</span>Day-of page</a><a href="#after"><span class="tick">▸</span>After the interview</a>'
+             f'<a href="/prep"><span class="tick">←</span>All interviews</a>')
     flags = p.get("flags") or []
     flag_html = ("" if not flags else
                  f'<section class="panel" id="flags"><div class="ph"><h2>Things to check</h2><span class="sub">{len(flags)} '
@@ -214,22 +357,204 @@ def build(key: str) -> tuple[str, str]:
     method = p.get("method") or ""
     mchip = ('<span class="pp-chip pp-warn">template - no AI</span>' if method.startswith("template")
              else f'<span class="pp-chip pp-ok">{e(method.replace("ai:", "written by "))}</span>')
-    secs = "".join(_section(k, label, (p.get("sections") or {}).get(k) or {}) for k, label in ip.SECTIONS
-                   if (p.get("sections") or {}).get(k))
+    job = _job_row(p.get("job_id"))
     pk = e(key)
-    head = (f'<div class="head"><div><h1>Interview prep</h1><p class="lede">{e(p.get("title"))} at {e(p.get("company"))}'
-            f'{" · " + e(p.get("stage")) if p.get("stage") else ""} {mchip}</p></div>'
-            f'<div class="pp-noprint" style="display:flex;gap:8px;flex-wrap:wrap">'
+    when = pw._when(p)
+    head = (f'<div class="pw-head"><div><h1>{e(p.get("title"))}</h1><p class="lede">{e(p.get("company"))}'
+            f'{" · " + e(p.get("stage")) if p.get("stage") else ""} · {e(pw.countdown(when))} {mchip}</p></div>'
+            f'<div class="pw-acts pp-noprint"><a class="btn sm primary" href="{base}/practice">Practise</a>'
+            f'<a class="btn sm" href="{base}/day">Day-of page</a>'
             f'<a class="btn sm" href="/prep/file/{pk}.pdf">PDF</a><a class="btn sm" href="/prep/file/{pk}.docx">DOCX</a>'
-            f'<a class="btn sm" href="/prep/file/{pk}.md">Markdown</a><button class="btn sm" onclick="window.print()">Print</button>'
-            f'<button class="btn sm primary" data-build>Regenerate</button></div></div>')
-    body = (f'<style>{CSS}</style>{head}{flag_html}'
-            f'<div class="pp-g"><section class="panel" id="pack">{secs}</section>'
-            f'<div>{_inputs_card(p)}{_mock_card(p)}{_after_card(p)}'
-            f'<section class="panel pp-noprint"><div class="pp-acts" style="border-top:0"><span class="note">Answers point at your '
-            f'story bank.</span><a class="btn sm" href="/stories">Story bank</a></div></section></div></div>'
-            f'<script type="application/json" id="ppdata">{_blob(key, p.get("status") == "building")}</script>')
-    return body, JS
+            f'<a class="btn sm" href="/prep/file/{pk}.md">Markdown</a><button class="btn sm" data-build>Regenerate</button></div></div>')
+    facts = [("Company", p.get("company")), ("Stage", p.get("stage")), ("Location", job.get("location")),
+             ("Work style", job.get("workstyle")), ("Pay", job.get("salary_text"))]
+    facts_html = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts if v)
+    adv = job.get("url") or p.get("url")
+    role_card = (f'<div class="pw-card"><h3>The role</h3><dl>{facts_html}</dl>'
+                 + (f'<div class="links"><a class="btn sm" href="{e(adv)}" target="_blank" rel="noopener">Open the advert</a></div>' if adv else "")
+                 + "</div>")
+    jid = p.get("job_id")
+    docs = ""
+    if jid:
+        cover = ""
+        try:
+            from . import cover_letter
+            if cover_letter.ready_files({"job_id": jid, **job}):
+                cover = f'<a class="btn sm" href="/cover/{e(jid)}">Cover letter</a>'
+        except Exception:
+            cover = ""
+        docs = (f'<div class="pw-card"><h3>What they have</h3><p class="hint" style="margin:0 0 8px">Your answers must match '
+                f'the CV you sent.</p><div class="links"><a class="btn sm" href="/pdf/{e(jid)}">CV (PDF)</a>'
+                f'<a class="btn sm" href="/cv/{e(jid)}">CV (Word)</a>{cover}</div></div>')
+    ks = pw.key_stories(p, bank)
+    story_card = ('<div class="pw-card"><h3>Your stories for this one</h3>' + (
+        "<ul>" + "".join(f'<li>{e(s.get("title"))} <span class="pp-chip {"pp-ok" if s.get("status") == "approved" else "pp-dim"}">'
+                         f'{e(s.get("status") or "draft")}</span></li>' for s in ks) + "</ul>"
+        if ks else '<p class="hint" style="margin:0">No stories yet.</p>') + '<div class="links"><a class="btn sm" href="/stories">Story bank</a></div></div>')
+    opts = pw.ask_options(p)
+    chosen = set(p.get("ask_chosen") or [])
+    ask_card = ""
+    if opts:
+        ask_card = ('<div class="pw-card ask-pick pp-noprint"><h3>Questions you\'ll ask</h3><p class="hint" style="margin:0 0 6px">Pick 2-3 - '
+                    'they go on your day-of page.</p>' + "".join(
+                        f'<label><input type="checkbox" data-ask value="{e(o)}"{" checked" if o in chosen else ""}><span>{e(o)}</span></label>'
+                        for o in opts) + '<div class="links"><button class="btn sm" data-save-ask>Save choice</button></div></div>')
+    side = (f'<aside class="pw-side"><div class="pw-card"><h3>Readiness</h3>{_meter(rd)}</div>{role_card}{docs}{ask_card}{story_card}'
+            f'{_mock_card(p)}</aside>')
+    main = (f'<div class="pw-main">{flag_html}{_inputs_card(p)}<section class="panel" id="pack">{sections}</section>'
+            f'{_after_card(p)}</div>')
+    body = (f'<style>{CSS}{WS_CSS}</style>{head}<div class="pw"><nav class="pw-rail pp-noprint" aria-label="Prep sections">{rail}</nav>'
+            f'{main}{side}</div><script type="application/json" id="ppdata">{_blob(key, p.get("status") == "building")}</script>')
+    return body, JS + WS_JS
+
+
+# ------------------------------------------------------------------ hub
+def hub_page() -> tuple[str, str]:
+    from . import prep_workspace as pw
+    rows = pw.hub_rows()
+    cards = []
+    for r in rows:
+        base = f"/prep/{r['app_id']}"
+        soon = r["when"] and r["countdown"].startswith(("today", "tomorrow", "in 1 ", "in 2 ", "in 3 "))
+        if r["pack"] in ("none", "failed", "pending", "empty"):
+            act = (f'<button class="btn sm primary" data-hub-build="{e(r["key"])}">Start prep</button>'
+                   f'<a class="btn sm" href="{base}">Open</a>')
+            meter = f'<span class="hint">{"Last build failed - try again" if r["pack"] == "failed" else "No prep pack yet"}</span>'
+        elif r["pack"] == "building":
+            act = f'<a class="btn sm" href="{base}">Open</a>'
+            meter = '<span class="hint">Your AI is writing the pack…</span>'
+        else:
+            act = (f'<a class="btn sm primary" href="{base}">Open prep</a><a class="btn sm" href="{base}/practice">Practise</a>'
+                   f'<a class="btn sm" href="{base}/day">Day-of</a>')
+            meter = _meter(r["ready"], compact=True)
+        cards.append(f'<div class="hub-row"><div><h3>{e(r["title"])}</h3><div class="meta">{e(r["company"])} · '
+                     f'<span class="chip">{e(r["stage"])}</span>{" · " + e(r["format"]) if r["format"] else ""}</div>'
+                     f'<div class="when{" soon" if soon else ""}" style="margin-top:8px">{e(r["countdown"])}</div></div>'
+                     f'<div>{meter}</div><div class="pw-acts">{act}</div></div>')
+    empty = ('<div class="hub-empty">No interviews or screenings yet. When an application moves to screening, assessment or '
+             'interview (log it on the Pipeline board or with <code>jobhunt outcome</code>), it appears here and a prep pack '
+             'is built for it.</div>')
+    body = (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Interview prep</h1><p class="lede">Every screening and '
+            f'interview in one place - how soon it is, how ready you are, and what to do next.</p></div>'
+            f'<div class="pw-acts"><a class="btn sm" href="/stories">Story bank</a></div></div>'
+            f'<div class="hub">{"".join(cards) or empty}</div>')
+    return body, HUB_JS
+
+
+# ------------------------------------------------------------------ practice
+def practice_page(key: str, q: int = 0) -> tuple[str, str]:
+    from . import prep_workspace as pw
+    p = ip.load_pack(key)
+    base = _base(key)
+    if not p or not p.get("sections"):
+        return (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Practice</h1><p class="lede">Build the prep pack first.</p>'
+                f'</div><div class="pw-acts"><a class="btn primary" href="{base}">Go to the prep page</a></div></div>'), ""
+    qs = pw.questions(p)
+    last = pw.latest_by_question(p)
+    data = {"key": key, "questions": qs, "q": max(0, min(int(q or 0), len(qs) - 1)),
+            "attempts": {str(i): {k: a.get(k) for k in ("score", "structure", "specifics", "length", "improvement", "answer", "method")}
+                         for i, a in last.items()}}
+    pr = pw.progress(p)
+    avg = f" · average {pr['avg']}/5" if pr["avg"] else ""
+    weak = pw.weak_answers(p)
+    weak_html = ("" if not weak else '<div class="pw-card"><h3>Revisit these</h3><ul>' + "".join(
+        f'<li><a href="?q={a["qi"]}">{e(a["q"])}</a> · {a["score"]}/5</li>' for a in weak) + "</ul></div>")
+    body = (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Practice</h1><p class="lede">{e(p.get("title"))} at '
+            f'{e(p.get("company"))} · <span id="pr-prog">{pr["done"]} of {pr["total"]} answered{avg}</span></p></div>'
+            f'<div class="pw-acts"><a class="btn sm" href="{base}">Back to prep</a><a class="btn sm" href="{base}/day">Day-of page</a></div></div>'
+            f'<div class="pr"><section class="pr-q"><div class="n"><span id="pr-n"></span><span><label class="hint"><input type="checkbox" id="pr-usetimer"> '
+            f'Timer</label> <span class="timer" id="pr-timer" hidden>0:00</span></span></div><h2 id="pr-q"></h2>'
+            f'<label class="hint" for="pr-a">Answer out loud first, then type it - or use your device\'s dictation (Windows: Win+H, '
+            f'Mac: press Fn twice, phones: the mic key).</label>'
+            f'<textarea id="pr-a" spellcheck="true" placeholder="Situation, what you had to do, what YOU did, and what changed…"></textarea>'
+            f'<div class="pr-bar"><button class="btn sm" data-prev>← Previous</button><button class="btn sm" data-next>Next →</button>'
+            f'<span class="sp"></span><button class="btn sm" data-retry>Clear and retry</button>'
+            f'<button class="btn sm primary" data-score>Get feedback</button></div><div class="fb" id="pr-fb" hidden></div>'
+            f'<p class="hint" style="margin-top:14px">Feedback comes from your own AI (or simple rules if none is set up). Practice never changes '
+            f'your settings, and nothing is sent anywhere.</p></section>'
+            f'<aside class="pw-side"><div class="pw-card"><h3>Questions</h3><nav class="pr-list" id="pr-list"></nav></div>{weak_html}</aside></div>'
+            f'<script type="application/json" id="prdata">{json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")}</script>')
+    return body, PRACTICE_JS
+
+
+# ------------------------------------------------------------------ day-of
+def day_page(key: str) -> tuple[str, str]:
+    from . import prep_workspace as pw
+    p = ip.load_pack(key)
+    base = _base(key)
+    if not p or not p.get("sections"):
+        return (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Day-of page</h1><p class="lede">Build the prep pack first.</p>'
+                f'</div><div class="pw-acts"><a class="btn primary" href="{base}">Go to the prep page</a></div></div>'), ""
+    d = pw.day_of(p)
+    stories_html = "".join(f'<div class="story"><b>{e(s["title"])}</b><ul>' + "".join(f"<li>{e(x)}</li>" for x in s["prompts"])
+                           + "</ul></div>" for s in d["stories"]) or '<p class="hint">Approve some stories in your story bank.</p>'
+    ask = "<ul>" + "".join(f"<li>{e(a)}</li>" for a in d["ask"]) + "</ul>" if d["ask"] else '<p class="hint">Pick 2-3 on the prep page.</p>'
+    card = lambda title, inner: f'<section class="pw-card"><h3>{e(title)}</h3>{inner}</section>'
+    body = (f'<style>{CSS}{WS_CSS}</style><div class="day"><div class="pw-head"><div><h1>{e(d["title"])}</h1>'
+            f'<p class="lede">{e(d["company"])} · {e(pw.countdown(pw._when(p)))}</p></div>'
+            f'<div class="pw-acts"><a class="btn sm" href="{base}">Back to prep</a><button class="btn sm primary" onclick="window.print()">Print</button></div></div>'
+            + card("Logistics", md(d["logistics"])) + card("Your 60-second story", md(d["tell_me"]))
+            + card("Three stories to have ready", stories_html) + card("Questions to ask them", ask)
+            + card("Pay, notice and availability", md(d["pay"])) + card("Before you go in", md(d["calm"])) + "</div>")
+    return body, ""
+
+
+WS_JS = r"""
+document.querySelectorAll('[data-review-sec]').forEach(c=>c.addEventListener('click',ev=>ev.stopPropagation()));
+document.querySelectorAll('[data-review-sec]').forEach(c=>c.addEventListener('change',async()=>{
+ const r=await pact('review',{section:c.dataset.reviewSec,on:c.checked});if(!r.ok){say(r.error||'Not saved');c.checked=!c.checked;return}
+ location.reload()}));
+document.querySelectorAll('[data-save-ask]').forEach(b=>b.addEventListener('click',async()=>{
+ const chosen=[...document.querySelectorAll('[data-ask]:checked')].map(x=>x.value);const r=await pact('ask',{chosen});
+ say(r.ok?'Saved - they are on your day-of page':(r.error||'Not saved'));if(r.ok)location.reload()}));
+"""
+
+HUB_JS = r"""
+document.querySelectorAll('[data-hub-build]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Starting…';
+ const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+  body:JSON.stringify({action:'build',key:b.dataset.hubBuild})}).then(r=>r.json()).catch(()=>({ok:false}));
+ if(!r.ok){b.disabled=false;b.textContent='Start prep';if(window.toast)toast(r.error||'Could not start');return}
+ if(window.toast)toast('Your AI is writing the pack…');setTimeout(()=>location.reload(),1500)}));
+"""
+
+PRACTICE_JS = r"""
+const PR=JSON.parse(document.getElementById('prdata').textContent);let qi=PR.q,t0=null,tick=null;
+const $=id=>document.getElementById(id),say=t=>{if(window.toast)toast(t)};
+function stars(n){return '★'.repeat(n)+'☆'.repeat(5-n)}
+function fbHtml(a){const d=document.createElement('div');
+ const row=(k,v)=>{const p=document.createElement('div');const b=document.createElement('b');b.textContent=k+': ';p.append(b,document.createTextNode(v||''));return p};
+ const s=document.createElement('div');s.className='score';s.textContent=a.score+'/5';const st=document.createElement('span');st.className='stars';st.textContent=stars(a.score);s.append(st);
+ d.append(s,row('Structure',a.structure),row('Specifics',a.specifics),row('Length',a.length),row('One improvement',a.improvement));
+ if(a.method==='rules'){const h=document.createElement('div');h.className='hint';h.textContent='Scored by simple rules - set up an AI for richer feedback.';d.append(h)}
+ return d}
+function list(){const nav=$('pr-list');nav.replaceChildren();PR.questions.forEach((q,i)=>{const a=document.createElement('a');a.href='?q='+i;
+ a.className=i===qi?'on':'';const sc=document.createElement('span');const at=PR.attempts[String(i)];
+ sc.className='sc'+(at?(at.score<=2?' w':at.score>=4?' g':''):'');sc.textContent=at?at.score+'/5':'—';
+ const tx=document.createElement('span');tx.textContent=q;a.append(sc,tx);
+ a.addEventListener('click',ev=>{ev.preventDefault();show(i)});nav.append(a)})}
+function show(i){qi=Math.max(0,Math.min(PR.questions.length-1,i));$('pr-q').textContent=PR.questions[qi];
+ $('pr-n').textContent='Question '+(qi+1)+' of '+PR.questions.length;const at=PR.attempts[String(qi)];
+ $('pr-a').value=at?at.answer:'';const fb=$('pr-fb');fb.replaceChildren();fb.hidden=!at;if(at)fb.append(fbHtml(at));
+ history.replaceState(null,'','?q='+qi);resetTimer();list()}
+function resetTimer(){clearInterval(tick);tick=null;t0=null;$('pr-timer').textContent='0:00'}
+function startTimer(){if(!$('pr-usetimer').checked||tick)return;t0=Date.now();tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);
+ $('pr-timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},500)}
+$('pr-usetimer').addEventListener('change',()=>{$('pr-timer').hidden=!$('pr-usetimer').checked;resetTimer()});
+$('pr-a').addEventListener('input',startTimer);
+document.querySelector('[data-prev]').addEventListener('click',()=>show(qi-1));
+document.querySelector('[data-next]').addEventListener('click',()=>show(qi+1));
+document.querySelector('[data-retry]').addEventListener('click',()=>{$('pr-a').value='';$('pr-fb').hidden=true;resetTimer();$('pr-a').focus()});
+document.querySelector('[data-score]').addEventListener('click',async ev=>{const b=ev.currentTarget;const a=$('pr-a').value.trim();
+ if(!a){say('Write (or dictate) your answer first');return}b.disabled=true;b.textContent='Scoring…';
+ const secs=t0?Math.round((Date.now()-t0)/1000):null;
+ const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+  body:JSON.stringify({action:'practice',key:PR.key,qi,answer:a,seconds:secs})}).then(r=>r.json()).catch(()=>({ok:false,error:'no response'}));
+ b.disabled=false;b.textContent='Get feedback';clearInterval(tick);tick=null;
+ if(!r.ok){say(r.error||'Could not score that');return}
+ PR.attempts[String(qi)]=r.attempt;const fb=$('pr-fb');fb.replaceChildren(fbHtml(r.attempt));fb.hidden=false;list();
+ const p=r.progress;$('pr-prog').textContent=p.done+' of '+p.total+' answered'+(p.avg?' · average '+p.avg+'/5':'')});
+show(qi);
+"""
 
 
 def _blob(key, building):
@@ -375,6 +700,24 @@ def handle_action(data: dict) -> tuple[int, dict]:
         if act == "edit":
             ip.edit_section(key, str(data.get("section") or ""), data.get("text") or "")
             return 200, {"ok": True}
+        if act == "review":
+            from . import prep_workspace as pw
+            pw.review_section(key, str(data.get("section") or ""), bool(data.get("on", True)))
+            return 200, {"ok": True}
+        if act == "ask":
+            from . import prep_workspace as pw
+            chosen = data.get("chosen") if isinstance(data.get("chosen"), list) else []
+            p = pw.choose_ask(key, chosen)
+            return 200, {"ok": True, "chosen": p.get("ask_chosen")}
+        if act == "practice":
+            from . import prep_workspace as pw
+            _, prov = ip.pick_provider()
+            secs = data.get("seconds")
+            att = pw.practise(key, int(data.get("qi") or 0), str(data.get("answer") or ""), provider=prov,
+                              seconds=secs if isinstance(secs, (int, float)) else None)
+            return 200, {"ok": True, "attempt": {k: att.get(k) for k in ("score", "structure", "specifics", "length",
+                                                                          "improvement", "answer", "method")},
+                         "progress": pw.progress(ip.load_pack(key))}
         if act == "mock_start":
             return 200, {"ok": True, "conv_id": ip.start_mock_conv(key)}
         if act == "after":
@@ -383,7 +726,7 @@ def handle_action(data: dict) -> tuple[int, dict]:
                                      data.get("next_stage") or None, data.get("interviewer") or "", data.get("email") or "",
                                      provider=prov)
             return 200, {"ok": True, "follow_up": res["after"]["follow_up"]}
-    except ValueError as ex:
+    except (ValueError, TypeError) as ex:
         return 400, {"ok": False, "error": str(ex)}
     return 400, {"ok": False, "error": "unknown action"}
 

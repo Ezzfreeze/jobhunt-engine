@@ -176,7 +176,7 @@ MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
         '<path d="M7 25 17 11l4 6 4-6h4L19 26l-4-6-4 5Z" fill="#e1efac"/></svg>')
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
-       ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
        ("automations", "/automations", "Automations", "auto")]
 
 e = lambda s: html.escape(str(s if s is not None else ""))

@@ -141,6 +141,7 @@
     const tasks = $('next-actions');
     tasks.replaceChildren();
     for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
+    if (records.some(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id)) tasks.append(link('All interview prep →', '/prep'));
     tasks.append(link('Review your saved roles →', '#pipeline'), link('Design your CV →', '/cv-studio'));
     const run = classic.querySelector('[data-run=advert_read]');
     tasks.append(button('Read new adverts now →', () => run.click(), 'jh-link'))
