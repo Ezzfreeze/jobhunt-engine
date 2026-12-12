@@ -21,7 +21,12 @@ def _check(results, level, what, detail=""):
     results.append((level, what, detail))
 
 
-def doctor(network=True) -> int:
+def doctor_checks(network=True, cli_connections=True) -> list[dict]:
+    """Every install check as data: [{check, level: ok|warn|fail, msg}] (doctor() prints the same)."""
+    return [{"check": w, "level": {BAD: "fail"}.get(lv, lv), "msg": d} for lv, w, d in _run_checks(network, cli_connections)]
+
+
+def _run_checks(network=True, cli_connections=True) -> list:
     r = []
     v = sys.version_info
     _check(r, OK if v >= (3, 10) else BAD, "Python", f"{v.major}.{v.minor}.{v.micro} ({sys.executable})")
@@ -91,7 +96,7 @@ def doctor(network=True) -> int:
                    else f"no connection: {e}")
     try:
         from . import ai_detect
-        tools = [t for t in ai_detect.detect(check_cli_connections=True) if t.found]
+        tools = [t for t in ai_detect.detect(check_cli_connections=cli_connections) if t.found]
         if not tools:
             _check(r, WARN, "AI tools", "none found - JobHunt works without one; `jobhunt setup` explains options")
         for t in tools:
@@ -119,6 +124,11 @@ def doctor(network=True) -> int:
             _check(r, OK if lvl == "ok" else WARN, what, detail)
     except Exception as e:
         _check(r, WARN, "job-board portals", f"check failed: {e}")
+    return r
+
+
+def doctor(network=True) -> int:
+    r = _run_checks(network)
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")

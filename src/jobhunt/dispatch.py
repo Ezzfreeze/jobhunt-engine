@@ -269,6 +269,7 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
 
 
 def _failed(c, rk, msg):
+    """Hand-off failed. The failed run-log row below also lands in data/logs/errors.jsonl (automation.log_run)."""
     msg = msg[:300]
     if msg != _fail["msg"]:   # log each distinct failure once, not on every retry
         automation.log_run(c, rk, None, None, msg[:160], "failed", "dashboard -> ai")
@@ -279,6 +280,10 @@ def _failed(c, rk, msg):
 def _watch(task_id, proc, fh, log):
     """Close a non-Claude worker's task if it exits without calling `jobhunt dispatch finish`."""
     rc = proc.wait()
+    if rc:
+        from . import errlog
+        errlog.record("dispatch", "failed_task", f"worker exited with code {rc}", where=f"dispatch:task#{task_id}",
+                      ctx={"exit_code": rc, "log": Path(log).name})
     try:
         fh.close()
     except Exception:

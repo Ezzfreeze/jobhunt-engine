@@ -113,7 +113,8 @@ def cmd_run(a):
 
 def cmd_serve(a):
     from . import app
-    app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch)
+    app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch,
+             chat_on=not a.no_chat, allow_remote_chat=a.allow_remote_chat)
     return 0
 
 
@@ -361,7 +362,74 @@ def cmd_schedule(a):
 
 def cmd_mcp(a):
     from . import mcp_server
-    mcp_server.main()
+    mcp_server.main(a.profile)
+    return 0
+
+
+def cmd_chat(a):
+    """Ask your AI from the terminal - the same orchestrator as the dashboard panel."""
+    from . import chat, chat_store
+    if a.clear_history:
+        chat_store.clear(chat_store.conn(), everything=True)
+        print("Chat history cleared (applied changes and their undo records are kept).")
+        return 0
+    if not a.question:
+        return _err('give a question, e.g. jobhunt chat "which three jobs should I apply to today?"')
+    c = chat_store.conn()
+    if a.provider:
+        chat_store.viewer_set(c, "provider", a.provider)
+    ch = chat.Chat(consent_required=False)   # typing the command is the consent
+    p, reason, _ = ch.provider()
+    if not p:
+        return _err(reason)
+    code, res = ch.send(None, a.question, {"name": "cli"})
+    if code != 202:
+        return _err(res.get("message") or res.get("error"))
+    out = sys.stdout
+
+    def write(b):
+        ev = json.loads(b)
+        e = ev.get("e")
+        if e == "delta":
+            out.write(ev["text"]); out.flush()
+        elif e == "tool" and ev.get("status") != "run":
+            print(f"\n  ↳ {ev['name']} · {ev['status']}")
+        elif e == "notice":
+            print(f"\n  ! {ev['text']}")
+        elif e == "proposal":
+            pr = ev["proposal"]
+            print(f"\n  [proposal {pr['id']}] {pr['title']} - apply it from the dashboard's Ask AI panel")
+        elif e == "error":
+            print(f"\n  error: {ev['text']} ({ev.get('error_id')}) {ev.get('hint') or ''}")
+        elif e == "done":
+            print()
+    ch.stream(res["turn_id"], 0, write)
+    return 0
+
+
+def cmd_bug_report(a):
+    """Draft a redacted bug report you can read, edit and submit on GitHub yourself."""
+    from . import bugreport
+    text = a.summary or "(describe what went wrong)"
+    rep = bugreport.draft(text, expected=a.expected or "", steps=a.steps or [], component=a.component,
+                          error_id=a.error_id)
+    if a.errors is not None:
+        rep["errors"] = rep["errors"][:a.errors]
+        rep = bugreport.recheck(rep)
+    saved = bugreport.save(rep)
+    if a.out:
+        Path(a.out).write_text(rep["markdown"], encoding="utf-8")
+    print(rep["markdown"])
+    if not rep["leak_ok"]:
+        print("WARNING: personal text may still be in this report: "
+              + ", ".join(sorted({h['text'] for h in rep['leaks']}))[:300] + " - edit it before sharing.")
+    url, fits = bugreport.issue_url(rep)
+    print(f"\nSaved: {saved['markdown']}")
+    print("Nothing has been sent. To file it, open:" + ("" if fits else " (too long for a link - paste the saved file into the form)"))
+    print(url)
+    if a.open and rep["leak_ok"]:
+        import webbrowser
+        webbrowser.open(url)
     return 0
 
 
@@ -466,7 +534,10 @@ def build_parser():
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--no-dispatch", action="store_true",
-                   help="don't hand queued tasks to your AI (e.g. a second, read-only dashboard)")
+                   help="don't hand queued tasks to your AI (e.g. a second, read-only dashboard; chat is read-only too)")
+    p.add_argument("--no-chat", action="store_true", help="hide the Ask AI side panel")
+    p.add_argument("--allow-remote-chat", action="store_true",
+                   help="allow the chat panel when --host is not 127.0.0.1 (not recommended)")
 
     p = add("board", cmd_board, "List open roles above the bar")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
@@ -559,7 +630,24 @@ def build_parser():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--install", action="store_true"); g.add_argument("--remove", action="store_true")
 
-    add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p.add_argument("--profile", default="full", choices=("full", "chat"),
+                   help="chat = the restricted read/propose set used by the dashboard's Ask AI panel")
+
+    p = add("chat", cmd_chat, "Ask your AI about your search (it can only suggest changes)")
+    p.add_argument("question", nargs="?")
+    p.add_argument("--provider", choices=("claude", "codex", "gemini", "antigravity", "ollama"))
+    p.add_argument("--clear-history", action="store_true", help="delete chat history")
+
+    p = add("bug-report", cmd_bug_report, "Draft a redacted bug report to review and submit on GitHub yourself")
+    p.add_argument("summary", nargs="?", help="what went wrong, in a sentence")
+    p.add_argument("--expected", default=""); p.add_argument("--steps", nargs="*")
+    p.add_argument("--component", default="dashboard",
+                   choices=("dashboard", "chat", "dispatch", "harvest", "scoring", "cv", "mcp", "automations", "setup"))
+    p.add_argument("--error-id", help="an E-xxxxxx id from the error log")
+    p.add_argument("--errors", type=int, metavar="N", help="include at most N recent errors")
+    p.add_argument("--out", metavar="FILE.md", help="also write the report here")
+    p.add_argument("--open", action="store_true", help="open the prefilled GitHub form in your browser")
     add("where", cmd_where, "Show where your files live")
     from . import portals_cli
     portals_cli.add_parser(add)
@@ -579,6 +667,9 @@ def main(argv=None) -> int:
         if not paths.prefs_path().exists():
             print("\nFirst time here? Run `jobhunt setup` - it finds your AI tools, reads your CV and gets you going.")
         return 0
+    if a.fn is not cmd_mcp:   # the MCP server installs its own hooks
+        from . import errlog
+        errlog.install(rotate=a.fn is cmd_serve)
     try:
         return a.fn(a) or 0
     except KeyboardInterrupt:

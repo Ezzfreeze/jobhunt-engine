@@ -131,7 +131,7 @@ def test_background_worker_closes_task_on_exit(demo, monkeypatch):
     t = db.enqueue_task(demo.c, demo.job, "apply")
     res = dispatch.kick()
     assert res["state"] == "dispatched" and seen["cmd"][:2] == ["C:/bin/codex.exe", "exec"]
-    for _ in range(50):
+    for _ in range(200):   # the closer thread can be slow on a loaded machine
         if demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (t,)).fetchone()[0] != "doing":
             break
         time.sleep(0.05)

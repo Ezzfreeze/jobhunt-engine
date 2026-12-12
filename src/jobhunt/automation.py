@@ -115,6 +115,14 @@ def log_run(c, key, found=None, new=None, note="", status="ok", trigger="manual"
     c.execute("INSERT OR REPLACE INTO runs (automation, started_at, finished_at, status, found, new, note, trigger) "
               "VALUES (?,?,?,?,?,?,?,?)", (key, started, finished or started, status, found, new, note, trigger))
     c.commit()
+    if status in ("failed", "error"):   # also into the structured error log (data/logs/errors.jsonl)
+        try:
+            from . import errlog
+            comp = "dispatch" if (trigger or "") in ("dashboard -> ai", "ai") or key == "apply_prep" else "automation"
+            errlog.record(comp, "failed_run", note or "run failed", where=f"{comp}:{key}",
+                          ctx={"automation": key, "trigger": trigger})
+        except Exception:
+            pass
 
 
 # ---------- history backfill (sources we can re-read) ----------

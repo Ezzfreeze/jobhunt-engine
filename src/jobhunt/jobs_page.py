@@ -17,6 +17,7 @@ SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin
 FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna"}
 DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
 SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
+ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
 EXT = '<svg viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></svg>'
 NOPE = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>'
 SKIP_CHIPS = ("wrong level", "people-manager role", "wrong sector", "too far", "pay too low", "not my skills")
@@ -94,7 +95,7 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None, reads=None):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
@@ -130,19 +131,22 @@ def build(scored, prefs, state, apps, today=None, reads=None):
             why = "contract · " + why
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
         fade = max(.45, 1 - len(rows) * .08)
+        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{e(jid)}" '
+               f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
+               f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
         rstate = "read" if is_read(j) else reads.get(jid, "pending")
         rchip = ""
         if rstate != "read":
             lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
             rchip = f'<span class="tg unread" title="{e(tip)}">{e(lab)}</span>'
-        rows.append(f"""<tr style="--fade:{fade:.2f}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
+        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{e(jid)}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
  <td class="r mono" title="{e(bdt)}">{j['score']}</td>
  <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
   <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
- <td class="r"><span class="acts"><span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
+ <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
   <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
   <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
   <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
@@ -155,10 +159,11 @@ def build(scored, prefs, state, apps, today=None, reads=None):
         ronly = ('<label class="ronly" title="Only roles whose full advert has been read">'
                  '<input type="checkbox" id="ronly" checked> Read only' + extra + '</label>')
     fhtml = "".join(f'<button class="fbtn{" on" if k == "all" else ""}" data-f="{k}">{l}</button>' for k, l in filters)
+    acts_w = 172 if ask_ai else 132   # CV + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
   <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
- <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:132px"></colgroup>
+ <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
  <thead><tr><th class="r">Score</th><th>Role · company · why</th><th class="r" title="Chance of an interview, from reading the advert against your CV">Likely</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
  <tbody>{''.join(rows) or '<tr><td colspan=5 class="empty">Nothing above the bar right now - run a harvest from Automations.</td></tr>'}</tbody></table>
  <div class="empty" id="none" hidden>No roles match these filters.</div></section>"""
@@ -250,6 +255,8 @@ function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>
  for(const j in m){const c=document.querySelector('.cvslot[data-job="'+j+'"]');if(c&&c.innerHTML!==m[j].cvslot)c.innerHTML=m[j].cvslot;
  const a=document.querySelector('.applyslot[data-job="'+j+'"]');if(a&&a.innerHTML!==m[j].apply)a.innerHTML=m[j].apply}}).catch(()=>{})}
 setInterval(refresh,4000);
+(()=>{const jid=new URLSearchParams(location.search).get('job');if(!jid)return;const r=document.querySelector('table.jobs tr[data-job="'+CSS.escape(jid)+'"]');
+ if(r){r.classList.add('jh-focus');r.scrollIntoView({block:'center'})}})();
 const so=document.getElementById('showolder');if(so)so.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.olderrow')];const show=rs[0]&&rs[0].hidden;rs.forEach(r=>r.hidden=!show);so.textContent=(show?'Hide ':'Show ')+rs.length+' older waiting '+(show?'▴':'▾')});
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""

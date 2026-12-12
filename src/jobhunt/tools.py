@@ -304,3 +304,60 @@ def get_insights() -> dict:
             for k, d in s["dims"].items()}
     return {"total": s["total"], "counts": s["counts"], "response_rate": s["response_rate"],
             "progress_rate": s["progress_rate"], "insights": outcomes.insights(s), "by": dims}
+
+
+# ------------------------------------------------------------------ preferences writes
+import threading as _threading
+
+_prefs_tlock = _threading.RLock()
+
+
+@contextlib.contextmanager
+def prefs_lock(timeout: float = 10.0):
+    """Serialise preferences writes across threads (RLock) and processes (an O_EXCL lock file)."""
+    import os
+    import time
+    lock = paths.profile_dir() / ".preferences.lock"
+    with _prefs_tlock:
+        deadline = time.time() + timeout
+        while True:
+            try:
+                fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+                break
+            except FileExistsError:
+                try:   # a lock left by a crashed writer is stale after 60 s
+                    if time.time() - lock.stat().st_mtime > 60:
+                        lock.unlink()
+                        continue
+                except OSError:
+                    pass
+                if time.time() > deadline:
+                    raise TimeoutError("preferences are locked by another JobHunt process")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+
+
+def write_prefs_atomic(data: dict, backup: bool = True, keep: int = 20):
+    """Back up profile/preferences.json to profile/backups/, then temp-file + os.replace. Call inside prefs_lock()."""
+    import os
+    p = paths.prefs_path()
+    if backup and p.exists():
+        bdir = paths.backups_dir()
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        (bdir / f"preferences.{stamp}.json").write_bytes(p.read_bytes())
+        olds = sorted(bdir.glob("preferences.*.json"))
+        for f in olds[:-keep]:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
