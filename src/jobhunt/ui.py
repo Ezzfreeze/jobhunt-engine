@@ -232,8 +232,19 @@ def when(iso):
     return f"{day} {t:%H:%M}"
 
 
-def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner=""):
+def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner="",
+          chat=None):
+    """`chat` = None (no panel) or {"token", "read_only", "ai_name", ...page context} for the Ask AI side panel."""
     status = status or {}
+    chat_html = chat_css = chat_js = ""
+    if chat is not None:
+        from . import chat_panel
+        chat_html, chat_css, chat_js = chat_panel.render(active or "", chat)
+        extra_head = (f'<meta name="jh-token" content="{e(chat.get("token", ""))}">' + chat_panel.PREPAINT + extra_head)
+        top_right = ('<button class="btn" data-askai aria-controls="jhchat-panel" aria-expanded="false" '
+                     'title="Ask your AI (Ctrl+/)">Ask AI <span class="kbd">Ctrl /</span></button>') + top_right
+        chat_js = chat_panel.CLIENTLOG + chat_js
+    chat_tag = f"<script>{chat_js}</script>" if chat_js else ""
     counts = counts or {}
     nav = "".join(
         f'<a href="{href}" class="{"on" if key == active else ""}">{ICONS[ic]}{label}'
@@ -248,13 +259,13 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · JobHunt</title>
-{FONTS}<style>{CSS}</style>{extra_head}</head><body>
+{FONTS}<style>{CSS}{chat_css}</style>{extra_head}</head><body>
 <div class="app">
 <aside class="side"><div class="brand">{MARK}<span>JobHunt</span></div>
 <nav class="nav"><div class="sec">Workspace</div>{nav}</nav>
 <div class="sidefoot">{foot}</div></aside>
 <div class="main"><header class="top"><div class="crumbs">{cr}</div><div class="right">{top_right}</div></header>
-<main class="content">{banner}{body}</main></div></div>
+<main class="content">{banner}{body}</main></div>{chat_html}</div>
 <div id="toast"></div>
 <script>
 function toast(m){{const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}}
@@ -288,4 +299,4 @@ function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.data
  try{{if(sessionStorage.getItem(k)===bn.dataset.sig){{bn.remove();return}}}}catch(e){{}}
  const x=bn.querySelector('[data-dismiss]');if(x)x.addEventListener('click',()=>{{try{{sessionStorage.setItem(k,bn.dataset.sig)}}catch(e){{}}bn.remove()}});}})();
 {script}
-</script></body></html>"""
+</script>{chat_tag}</body></html>"""

@@ -25,6 +25,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 - **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience.
 - **Learn:** every reply (acknowledgement, screening, interview, rejection) is logged as an event with its source. The Stats page breaks conversion down by role type, pay band, work style, track and channel, and those numbers feed back into the scoring weights.
 - **Operate:** an Automations page shows every sweep's last run, health and cadence, with run, queue and pause controls. A scheduled daily run harvests and rescores unattended.
+- **Ask your AI:** a collapsible side panel on every page (Ctrl+/) talks to the AI you already use (Claude Code, Codex, Gemini, Antigravity or Ollama). It can read your board, suggest settings changes you confirm with one click (and undo), and draft a redacted bug report you file on GitHub yourself. See [the chat panel](docs/AI_ASSISTANTS.md#chat-panel) and [bug reports](docs/BUG_REPORTS.md).
 
 | Stats | Automations |
 |---|---|

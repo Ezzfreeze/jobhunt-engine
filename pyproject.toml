@@ -41,7 +41,7 @@ Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jobhunt = ["resources/*"]
+jobhunt = ["resources/*", "resources/help/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

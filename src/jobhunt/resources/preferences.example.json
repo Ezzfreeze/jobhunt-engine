@@ -211,6 +211,12 @@
    "example-former-employer-ltd"
   ]
  },
+ "chat": {
+  "_note": "Ask AI side panel. History is kept on this computer for retention_days. provider: null = your hand-off AI.",
+  "retention_days": 30,
+  "provider": null,
+  "agy_unisolated_ok": false
+ },
  "report": {
   "top_n": 10,
   "min_score_to_list": 45

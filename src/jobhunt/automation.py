@@ -78,7 +78,9 @@ def set_enabled(key, on):
             return {"ok": False, "error": (r.stderr or r.stdout).strip()[:160]}
         _sched["at"] = None
     c = conn()
-    c.execute("INSERT OR REPLACE INTO automation_settings VALUES (?,?,?)", (key, 1 if on else 0, now()))
+    c.execute("INSERT INTO automation_settings (key, enabled, updated_at) VALUES (?,?,?) "   # keeps cadence_h
+              "ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at",
+              (key, 1 if on else 0, now()))
     c.commit()
     return {"ok": True, "state": "resumed" if on else "paused"}
 
@@ -92,6 +94,14 @@ def log_run(c, key, found=None, new=None, note="", status="ok", trigger="manual"
     c.execute("INSERT OR REPLACE INTO runs (automation, started_at, finished_at, status, found, new, note, trigger) "
               "VALUES (?,?,?,?,?,?,?,?)", (key, started, finished or started, status, found, new, note, trigger))
     c.commit()
+    if status in ("failed", "error"):   # also into the structured error log (data/logs/errors.jsonl)
+        try:
+            from . import errlog
+            comp = "dispatch" if (trigger or "") in ("dashboard -> ai", "ai") or key == "apply_prep" else "automation"
+            errlog.record(comp, "failed_run", note or "run failed", where=f"{comp}:{key}",
+                          ctx={"automation": key, "trigger": trigger})
+        except Exception:
+            pass
 
 
 # ---------- history backfill (sources we can re-read) ----------

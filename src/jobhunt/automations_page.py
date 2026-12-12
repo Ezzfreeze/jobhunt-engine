@@ -152,6 +152,7 @@ def build(snap):
     healthy = sum(1 for i in items if i["health"] == "healthy")
     lh, ls = snap["last_harvest"], snap["last_scan"]
     names = {i["key"]: i["name"] for i in items}
+    names.setdefault("assistant", "Ask AI (you applied)")
     found7 = sum(snap["by_src"].values())
     src_line = " · ".join(f"{SHORT[k]} {snap['by_src'].get(k, 0)}" for k in SHORT if snap["by_src"].get(k))
     nxt = sched.get("next")

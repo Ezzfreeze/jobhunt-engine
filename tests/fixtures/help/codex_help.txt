@@ -1,0 +1,11 @@
+Codex CLI (SYNTHETIC fixture - codex was not installed when fixtures were recorded; re-record with `codex exec --help`)
+
+Usage: codex exec [OPTIONS] [PROMPT]
+
+Options:
+  -c, --config <key=value>        Override a configuration value from ~/.codex/config.toml
+  -m, --model <MODEL>             Model the agent should use
+  -s, --sandbox <SANDBOX_MODE>    [possible values: read-only, workspace-write, danger-full-access]
+      --skip-git-repo-check       Allow running Codex outside a Git repository
+      --json                      Print events to stdout as JSONL
+  -h, --help                      Print help

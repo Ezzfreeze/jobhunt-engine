@@ -12,12 +12,15 @@ import os, sys, json, datetime, re, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import db as dbmod
+from . import errlog, web_guard
 from . import report as reportmod
 from . import score as scoremod
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("JOBHUNT_PORT", "8765"))
 from . import paths
 DOCX_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+CHAT = None          # chat.Chat when the Ask AI panel is on (serve --no-chat turns it off)
+READ_ONLY = False    # serve --no-dispatch: a second, read-only dashboard
 
 
 def _slug(s):
@@ -136,7 +139,20 @@ def ai_button() -> str:
             f'the work">Open {name} session</button>')
 
 
-def shell_ctx(conn, snap=None, hide_run=False, banner=False):
+def chat_opts(page_ctx=None):
+    """Context for the Ask AI side panel, or None when chat is off."""
+    if CHAT is None:
+        return None
+    try:
+        p, _, _ = CHAT.provider()
+        from . import chat_providers
+        name = chat_providers.NAMES.get(p.key, p.name) if p else "AI"
+    except Exception:
+        name = "AI"
+    return {"token": web_guard.TOKEN, "read_only": READ_ONLY, "ai_name": name, **(page_ctx or {})}
+
+
+def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
     """Sidebar counts + status footer + top-bar status shared by every page."""
     from . import automation, ui
     snap = snap or automation.snapshot(automation.conn())
@@ -163,7 +179,8 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False):
     top = ai_button() + top
     return {"banner": trust_banner() if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
-            "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top}
+            "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top,
+            "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -176,12 +193,43 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")  # never show a stale board
+        for k, v in web_guard.SECURITY_HEADERS.items():
+            self.send_header(k, v)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(b)
 
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False, default=str), "application/json")
+
+    def _fail(self, where, e):
+        eid = errlog.record("app", "exception", str(e), e, where=f"http {self.command} {where}",
+                            ctx={"route": where})
+        try:
+            if where.startswith(("/action", "/chat", "/clientlog", "/state", "/tasks", "/trust")):
+                self._json(500, {"ok": False, "error": "internal error", "error_id": eid})
+            else:
+                from . import ui
+                self._send(500, f'<!doctype html><meta charset="utf-8"><title>Error</title><body style="font:14px system-ui;'
+                                f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in JobHunt. '
+                                f'It was logged as <code>{ui.e(eid)}</code>. Run <code>jobhunt bug-report --error-id '
+                                f'{ui.e(eid)}</code> or use Ask AI &rarr; Report a problem.</body>')
+        except Exception:
+            pass
+
     def do_GET(self):
+        if not web_guard.host_ok(self, PORT):
+            self._send(421, "misdirected request", "text/plain")
+            return
+        try:
+            self._get()
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:
+            self._fail(self.path.split("?")[0], e)
+
+    def _get(self):
         conn = dbmod.init_db()
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
@@ -251,10 +299,150 @@ class Handler(BaseHTTPRequestHandler):
         state = build_state(conn, scored)
         apps = [dict(r) for r in conn.execute("SELECT title, company, url, stage, applied_at FROM applications")]
         from . import jobs_page, ui
-        body, script = jobs_page.build(scored, prefs, state, apps)
-        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True), script=script))
+        body, script = jobs_page.build(scored, prefs, state, apps, ask_ai=CHAT is not None)
+        top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
+        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True, page_ctx={"top": top}), script=script))
 
     def do_POST(self):
+        route = self.path.split("?")[0]
+        is_chat = route.startswith("/chat/") or route == "/clientlog"
+        if is_chat and CHAT is None:
+            self._send(404, "{}", "application/json")
+            return
+        ok, code, msg = web_guard.check(self, PORT, chat=is_chat)
+        if not ok:
+            self._json(code, {"ok": False, "error": msg})
+            return
+        try:
+            if is_chat:
+                self._chat(route)
+            else:
+                self._post()
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:
+            self._fail(route, e)
+
+    def _body(self):
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        try:
+            d = json.loads(self.rfile.read(ln) or b"{}")
+        except Exception:
+            d = None
+        return d if isinstance(d, dict) else {}
+
+    def _chat(self, route):
+        """POST /chat/* and /clientlog (already through web_guard.check)."""
+        from . import bugreport, chat_store, chat_tools, proposals
+        allowed, retry_at = web_guard.rate(route)
+        if not allowed:
+            self._json(429, {"ok": False, "error": "rate_limited", "retry_at": retry_at})
+            return
+        d = self._body()
+        c = chat_store.conn()
+        if route == "/clientlog":
+            eid = errlog.record("client", "client_error", str(d.get("message") or "")[:500],
+                                where=f"client:{str(d.get('page') or '')[:60]}",
+                                ctx={"source": os.path.basename(str(d.get("source") or ""))[:80], "line": d.get("line"),
+                                     "col": d.get("col"), "stack_tail": str(d.get("stack") or "")[:4000]})
+            self._json(200, {"error_id": eid})
+        elif route == "/chat/state":
+            self._json(200, CHAT.state(d.get("conv_id")))
+        elif route == "/chat/send":
+            page = d.get("page") if isinstance(d.get("page"), dict) else {}
+            jid = page.get("job_id")
+            if jid is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(jid)):
+                self._json(400, {"ok": False, "error": "bad job_id"})
+                return
+            page = {"name": page.get("name") if page.get("name") in ("jobs", "stats", "automations") else "jobs",
+                    **({"job_id": jid} if jid else {})}
+            code, res = CHAT.send(d.get("conv_id"), str(d.get("text") or ""), page)
+            self._json(code, res)
+        elif route == "/chat/stream":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            for k, v in web_guard.SECURITY_HEADERS.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+
+            def write(b):
+                self.wfile.write(b)
+                self.wfile.flush()
+            CHAT.stream(str(d.get("turn_id") or ""), int(d.get("after") or 0), write)
+        elif route == "/chat/cancel":
+            self._json(200, {"ok": CHAT.cancel(str(d.get("turn_id") or ""))})
+        elif route == "/chat/consent":
+            chat_store.give_consent(c, str(d.get("provider_key") or "")[:20])
+            self._json(200, {"ok": True})
+        elif route == "/chat/provider":
+            key = str(d.get("provider_key") or "")
+            if key not in ("claude", "codex", "gemini", "antigravity", "ollama"):
+                self._json(400, {"ok": False, "error": "unknown provider"})
+                return
+            chat_store.viewer_set(c, "provider", key)
+            if "agy_unisolated_ok" in d:
+                chat_store.viewer_set(c, "agy_unisolated_ok", "1" if d.get("agy_unisolated_ok") else "0")
+            CHAT.provider(refresh=True)
+            self._json(200, {"ok": True})
+        elif route == "/chat/proposal":
+            code, res = proposals.decide(c, str(d.get("proposal_id") or ""), d.get("decision"), READ_ONLY)
+            self._json(code, res)
+        elif route == "/chat/new":
+            p, _, _ = CHAT.provider()
+            self._json(200, {"conv_id": chat_store.new_conv(c, p.key if p else None)})
+        elif route == "/chat/clear":
+            chat_store.clear(c, d.get("conv_id"), everything=bool(d.get("all")))
+            self._json(200, {"ok": True})
+        elif route == "/chat/doctor":
+            chrome = chat_tools.chrome_doctor()
+            self._json(200, {"checks": [] if d.get("chrome_only") else chat_tools.doctor_checks(), "chrome": chrome})
+        elif route == "/chat/help":
+            try:
+                self._json(200, {"markdown": chat_tools.help_text(str(d.get("topic") or ""))})
+            except chat_tools.ToolError as e:
+                self._json(400, {"ok": False, "error": str(e)})
+        elif route == "/chat/report/draft":
+            inc = d.get("include") if isinstance(d.get("include"), dict) else {}
+            asum = None
+            if inc.get("assistant_summary") and d.get("conv_id"):
+                msgs = [m for m in chat_store.messages(c, d["conv_id"], 10) if m["role"] == "assistant"]
+                if msgs:
+                    asum = {"text": msgs[-1]["text"][:600], "suspected_cause": "see text", "confidence": "low"}
+            p, _, _ = CHAT.provider()
+            rep = bugreport.draft(str(d.get("user_text") or "")[:4000], expected=str(d.get("expected") or "")[:2000],
+                                  steps=[str(x)[:300] for x in (d.get("steps") or [])][:10] if isinstance(d.get("steps"), list) else [],
+                                  error_id=d.get("error_id"), include=inc, page=str(d.get("page") or "")[:60],
+                                  read_only=READ_ONLY, assistant_summary=asum,
+                                  ai={"provider": p.key if p else None, "version": None,
+                                      "mode": (p.tools if p else "help")})
+            chat_store.save_report(c, rep)
+            self._json(200, rep)
+        elif route == "/chat/report/recheck":
+            rep = chat_store.get_report(c, str(d.get("report_id") or ""))
+            if not rep:
+                self._json(404, {"ok": False, "error": "no such report"})
+                return
+            extra = d.get("extra_redactions") if isinstance(d.get("extra_redactions"), list) else []
+            rep = bugreport.recheck(rep, d.get("edited") if isinstance(d.get("edited"), dict) else {}, extra)
+            chat_store.save_report(c, rep)
+            self._json(200, rep)
+        elif route == "/chat/report/url":
+            rep = chat_store.get_report(c, str(d.get("report_id") or ""))
+            if not rep:
+                self._json(404, {"ok": False, "error": "no such report"})
+                return
+            if not rep.get("leak_ok"):
+                self._json(409, {"ok": False, "error": "Hide the highlighted personal text first."})
+                return
+            url, fits = bugreport.issue_url(rep)
+            saved = bugreport.save(rep)
+            self._json(200, {"url": url, "fits": fits, "markdown": rep["markdown"], "file_path": saved["markdown"]})
+        else:
+            self._json(404, {"ok": False, "error": "not found"})
+
+    def _post(self):
         if self.path != "/action":
             self._send(404, "{}", "application/json")
             return
@@ -329,22 +517,35 @@ def build_cv_now(task_id, job_id):
         what = f"{row['title']} @ {row['company']}" if row else job_id
         automation.log_run(automation.conn(), "cv_draft", 1, 1, f"{what} - DOCX + PDF", "ok", "dashboard")
     except Exception as e:  # visible reason instead of a silently stuck task
+        errlog.record("cv", "exception", f"CV build failed: {e}", e, where="cv:draft_cv")
         dbmod.set_task(conn, task_id, "failed", f"build failed: {e}"[:200])
         automation.log_run(automation.conn(), "cv_draft", None, None, f"build failed for {job_id}: {e}"[:160],
                            "failed", "dashboard")
 
 
-def main(port=None, host=None, open_browser=False, dispatch_poller=True):
+def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on=True, allow_remote_chat=False):
     """Serve the dashboard until Ctrl+C."""
-    global HOST, PORT
+    global HOST, PORT, CHAT, READ_ONLY
     HOST = host or HOST
     PORT = int(port or PORT)
+    READ_ONLY = not dispatch_poller
+    errlog.install(rotate=True)
     dbmod.init_db()
+    if HOST not in ("127.0.0.1", "localhost"):
+        if allow_remote_chat:
+            web_guard.allow_host(f"{HOST}:{PORT}")
+        else:
+            chat_on = False
+            print("Ask AI panel is off: the dashboard is not on 127.0.0.1 (use --allow-remote-chat to override).")
+    if chat_on:
+        from . import chat
+        CHAT = chat.Chat(read_only=READ_ONLY)
     if dispatch_poller:
         from . import dispatch
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    srv.daemon_threads = True
     print(f"JobHunt dashboard -> {url}  (Ctrl+C to stop)")
     if open_browser:
         import webbrowser
@@ -354,6 +555,8 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True):
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
+        if CHAT is not None:
+            CHAT.shutdown()
         srv.server_close()
 
 

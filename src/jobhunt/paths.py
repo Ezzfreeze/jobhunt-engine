@@ -77,3 +77,28 @@ def prefs_file() -> Path:
 def cv_content_file() -> Path:
     p = cv_content_path()
     return p if p.exists() else resource("cv_content.example.json")
+
+
+# ------------------------------------------------------------------ chat, error log, bug reports
+def chat_dir() -> Path:
+    return _d("data", "chat")
+
+
+def chat_db() -> Path:
+    return data_dir() / "chat.db"
+
+
+def logs_dir() -> Path:
+    return _d("data", "logs")
+
+
+def errors_log() -> Path:
+    return logs_dir() / "errors.jsonl"
+
+
+def bug_reports_dir() -> Path:
+    return _d("data", "bug_reports")
+
+
+def backups_dir() -> Path:
+    return _d("profile", "backups")

@@ -28,3 +28,88 @@ def demo_home(tmp_path_factory):
 def in_demo(demo_home, monkeypatch):
     monkeypatch.setenv("JOBHUNT_HOME", str(demo_home))
     return demo_home
+
+
+@pytest.fixture(autouse=True)
+def fake_user_dirs(tmp_path, monkeypatch):
+    """Every test gets a fake HOME / USERPROFILE / APPDATA so no real AI tool config is ever read or written."""
+    u = tmp_path / "userhome"
+    (u / "AppData" / "Roaming").mkdir(parents=True)
+    (u / "AppData" / "Local").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(u))
+    monkeypatch.setenv("USERPROFILE", str(u))
+    monkeypatch.setenv("APPDATA", str(u / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(u / "AppData" / "Local"))
+    monkeypatch.delenv("JOBHUNT_FAKE_CHAT", raising=False)
+    from jobhunt import errlog, redact, web_guard
+    errlog._last.clear(); errlog._skipped.clear()
+    redact._cache.update(key=None, val=None)
+    web_guard.reset()
+    return u
+
+
+@pytest.fixture()
+def chat_server(home, monkeypatch):
+    """A live dashboard on an ephemeral port with a scripted FakeChat. Yields a small client."""
+    import json as _json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from jobhunt import app, chat, chat_providers, demo
+
+    demo.build(home)
+    servers = []
+
+    def start(script=None, read_only=False, chat_on=True, provider=None, **kw):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+        srv.daemon_threads = True
+        port = srv.server_address[1]
+        monkeypatch.setattr(app, "PORT", port)
+        monkeypatch.setattr(app, "READ_ONLY", read_only)
+        p = provider or chat_providers.FakeChat(script or [], **kw)
+        monkeypatch.setattr(app, "CHAT", chat.Chat(read_only=read_only, provider=p) if chat_on else None)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        servers.append(srv)
+        return Client(port, p)
+
+    class Client:
+        def __init__(self, port, provider):
+            self.port, self.provider = port, provider
+            from jobhunt import web_guard
+            self.token = web_guard.TOKEN
+            self.origin = f"http://127.0.0.1:{port}"
+
+        def raw(self, path, body=None, headers=None, method=None):
+            data = None if body is None else (body if isinstance(body, bytes) else _json.dumps(body).encode())
+            h = {"Origin": self.origin, "X-JobHunt-Token": self.token, "Content-Type": "application/json"}
+            h.update(headers or {})
+            h = {k: v for k, v in h.items() if v is not None}
+            req = urllib.request.Request(self.origin + path, data=data, headers=h, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+
+        def post(self, path, body=None, **kw):
+            code, b = self.raw(path, body if body is not None else {}, **kw)
+            try:
+                return code, _json.loads(b or b"{}")
+            except ValueError:
+                return code, {"_raw": b}
+
+        def get(self, path, headers=None):
+            return self.raw(path, None, headers or {"Origin": None, "X-JobHunt-Token": None, "Content-Type": None})
+
+        def events(self, turn_id, after=0):
+            code, b = self.raw("/chat/stream", {"turn_id": turn_id, "after": after})
+            return [_json.loads(x) for x in b.decode().splitlines() if x.strip()]
+
+    yield start
+    for s in servers:
+        s.shutdown()
+        s.server_close()
+    from jobhunt import app as _app
+    if _app.CHAT:
+        _app.CHAT.shutdown()
