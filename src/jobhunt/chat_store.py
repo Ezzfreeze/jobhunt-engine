@@ -136,6 +136,15 @@ def tainted(c, tid) -> bool:
     return bool(r and r["tainted"])
 
 
+def conv_tainted(c, cid) -> bool:
+    """True once any turn or message in this conversation read untrusted text. It stays set until the
+    person starts a new conversation: the history fed back to the AI still carries that text."""
+    if not cid:
+        return False
+    return c.execute("SELECT 1 FROM turns WHERE conv_id=? AND tainted=1 UNION ALL "
+                     "SELECT 1 FROM messages WHERE conv_id=? AND tainted=1 LIMIT 1", (cid, cid)).fetchone() is not None
+
+
 # ------------------------------------------------------------------ consent / viewer
 def consent_given(c, key) -> bool:
     return c.execute("SELECT 1 FROM consent WHERE provider_key=?", (key,)).fetchone() is not None

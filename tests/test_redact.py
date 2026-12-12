@@ -88,3 +88,33 @@ def test_known_literals_from_profile(in_demo):
     lit = redact.known_literals(refresh=True)
     assert "Alex Morgan" in lit["NAME"] and "alex.morgan@example.com" in lit["EMAIL"]
     assert "Bristol" in lit["PLACE"] and lit["COMPANY"]
+
+
+@pytest.mark.parametrize("text,gone,tag", [
+    ("I live at bs1 4dj near the centre", "bs1 4dj", "<POSTCODE>"),
+    ("postcode Bs14dj", "bs14dj", "<POSTCODE>"),
+    ("I live at 12 gloucester road", "gloucester road", "<ADDRESS>"),
+])
+def test_lowercase_postcodes_and_addresses(r, text, gone, tag):
+    out = r.scrub(text)
+    assert gone not in out.lower() and tag in out
+    assert not redact.leak_scan(out, LIT)
+
+
+def test_leak_scan_catches_location_patterns():
+    for text in ("I live at bs1 4dj", "come to 12 gloucester road", "BS1 4DJ", "my box is 192.168.1.20"):
+        assert redact.leak_scan(text, {}), text
+    assert not redact.leak_scan("error E-a1b2cd in BR-20261212-ab12, rows 3 in place", {})   # ids are not postcodes
+
+
+def test_known_literals_cover_commutable_towns_contact_place_and_roles(in_demo):
+    from jobhunt import paths, tools
+    lit = redact.known_literals(refresh=True)
+    low = {p.lower() for p in lit["PLACE"]}
+    assert {"keynsham", "portishead", "bristol"} <= low and "remote" not in low
+    apps = tools.list_applications(50)
+    title = next(a["title"] for a in apps if a.get("title") and len(a["title"]) >= 6)
+    assert title in lit["ROLE"]
+    r = redact.Redactor(lit)
+    out = r.scrub(f"I live near Keynsham. Finished task #3: {title} at somewhere")
+    assert "keynsham" not in out.lower() and title.lower() not in out.lower()

@@ -29,6 +29,7 @@ MAX_ADDS = 10
 MAX_PENDING = 5
 TAINT_NOTE = ("Suggested after reading a job advert. Adverts can contain text aimed at AI. "
               "Check this is what you asked for.")
+NEW_CHAT = "start a New chat (the ⋯ menu) and ask again if you meant it"
 WORD_RE = re.compile(r"^[\w &'.\-]{2,60}$")
 
 # path -> (ops, type, bounds, label)
@@ -156,8 +157,8 @@ def validate(ops, prefs, tainted=False) -> tuple[list, list, list]:
                 refused.append({"path": path, "why": f"'{val[:40]}' isn't a valid entry ({lo}-{hi} letters, numbers, spaces)."})
                 continue
             if tainted and kind == "remove" and path in ("scoring.hard_exclude", "scoring.employer_exclude"):
-                refused.append({"path": path, "why": "Removing a filter right after reading an advert is blocked - "
-                                                     "ask again in a new message if you meant it."})
+                refused.append({"path": path, "why": "Removing a filter in a chat that has read an advert is blocked - "
+                                                     + NEW_CHAT + "."})
                 continue
             lst = list(_get(work, path) or [])
             if kind == "add":
@@ -252,8 +253,8 @@ def create_settings(c, conv_id, turn_id, ops, reason, tainted=False) -> dict:
 
 def create_handoff(c, conv_id, turn_id, job_id, reason, tainted=False) -> dict:
     if tainted:
-        return {"error": "Preparing an application right after reading an advert is blocked. "
-                         "Ask the person to repeat the request in a new message."}
+        return {"error": "Preparing an application in a chat that has read an advert is blocked. "
+                         "Ask the person to " + NEW_CHAT + "."}
     from . import db as dbmod
     if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", str(job_id or "")):
         return {"error": "bad job_id"}
@@ -277,17 +278,37 @@ def create_automation(c, conv_id, turn_id, automation_key, action, reason, taint
     if action == "run_rescore" and automation_key != "daily_scan":
         return {"error": "only the daily scan can be re-run from chat (as a rescore, no harvest)"}
     if tainted and action == "pause":
-        return {"error": "Pausing an automation right after reading untrusted text is blocked. "
-                         "Ask the person to repeat the request in a new message."}
+        return {"error": "Pausing an automation in a chat that has read untrusted text is blocked. "
+                         "Ask the person to " + NEW_CHAT + "."}
     name = automation.BY_KEY[automation_key][1]
     title = {"pause": f"Pause {name}", "resume": f"Resume {name}", "run_rescore": "Re-score the board now"}[action]
     return {"proposal_id": _insert(c, conv_id, turn_id, "automation", {"automation": automation_key, "action": action},
                                    {"title": title}, reason, tainted)}
 
 
-def create_bug_card(c, conv_id, turn_id, report_id, title) -> dict:
+def create_review(c, conv_id, turn_id, args: dict, tainted=True) -> dict:
+    """A likelihood read the AI wants to store, as a card (used whenever the chat has read advert text,
+    which can ask an AI to 'record likelihood 100')."""
+    from . import db as dbmod
+    job_id = str(args.get("job_id") or "")
+    r = dbmod.init_db().execute("SELECT title, company, score FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    if not r:
+        return {"error": f"no job {job_id!r}"}
+    n = int(args["likelihood"])
+    ops = {k: args.get(k) for k in ("job_id", "likelihood", "reason", "haves", "gaps")}
+    bits = [f"Chance of landing it: {n}/100 (score now {r['score']})"]
+    if args.get("haves"):
+        bits.append("Matches: " + ", ".join(args["haves"][:6]))
+    if args.get("gaps"):
+        bits.append("Gaps: " + ", ".join(args["gaps"][:6]))
+    preview = {"title": f"Save the AI's read of {r['title']} @ {r['company']}", "detail": " · ".join(bits)}
+    return {"proposal_id": _insert(c, conv_id, turn_id, "review", ops, preview, args.get("reason", ""), tainted),
+            "note": "Saved as a card: the person applies it."}
+
+
+def create_bug_card(c, conv_id, turn_id, report_id, title, tainted=False) -> dict:
     return {"proposal_id": _insert(c, conv_id, turn_id, "bug_report", {"report_id": report_id},
-                                   {"title": title, "report_id": report_id}, "", False)}
+                                   {"title": title, "report_id": report_id}, "", tainted)}
 
 
 # ------------------------------------------------------------------ read
@@ -459,6 +480,16 @@ def decide(c, pid, decision, read_only=False, rescore=True) -> tuple[int, dict]:
         c.execute("UPDATE proposals SET status='applied', decided_at=? WHERE id=?", (now().isoformat(), pid))
         c.commit()
         _runlog(f"Apply hand-off queued for {job_id}")
+    elif r["kind"] == "review":
+        from . import tools
+        o = json.loads(r["ops_json"])
+        res = tools.record_review(o["job_id"], o["likelihood"], o.get("reason") or "", o.get("haves"), o.get("gaps"))
+        if "error" in res:
+            return 409, {"ok": False, "error": res["error"]}
+        effect = res
+        c.execute("UPDATE proposals SET status='applied', decided_at=? WHERE id=?", (now().isoformat(), pid))
+        c.commit()
+        _runlog(f"Saved AI read for {o['job_id']}: {o['likelihood']}/100")
     elif r["kind"] == "automation":
         from . import automation
         o = json.loads(r["ops_json"])

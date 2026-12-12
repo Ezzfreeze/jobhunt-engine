@@ -64,3 +64,33 @@ def test_security_headers(chat_server):
     with urllib.request.urlopen(cl.origin + "/stats", timeout=30) as r:
         assert r.headers["X-Frame-Options"] == "DENY" and r.headers["X-Content-Type-Options"] == "nosniff"
         assert r.headers["Referrer-Policy"] == "no-referrer"
+
+
+def test_lan_bind_serves_pages_to_any_host_but_keeps_chat_strict(chat_server, monkeypatch):
+    """serve --host 0.0.0.0: a browser on the LAN sends Host 192.168.x.y:PORT or mypc.local:PORT."""
+    from jobhunt import app
+    cl = chat_server()
+    monkeypatch.setattr(app, "HOST", "0.0.0.0")
+    web_guard.set_bind("0.0.0.0")
+    for host in (f"192.168.1.20:{cl.port}", f"mypc.local:{cl.port}", f"127.0.0.1:{cl.port}"):
+        assert cl.get("/", headers={"Host": host})[0] == 200, host
+        assert cl.get("/stats", headers={"Host": host})[0] == 200, host
+    lan = f"192.168.1.20:{cl.port}"
+    assert cl.post("/chat/state", {}, headers={"Host": lan, "Origin": f"http://{lan}"})[0] == 421
+    assert cl.post("/chat/state", {})[0] == 200
+
+
+def test_loopback_bind_still_refuses_rebinding(chat_server):
+    cl = chat_server()
+    web_guard.set_bind("127.0.0.1")
+    assert cl.get("/", headers={"Host": f"192.168.1.20:{cl.port}"})[0] == 421
+
+
+def test_allow_remote_chat_accepts_real_lan_host_values(monkeypatch):
+    monkeypatch.setattr(web_guard.socket, "gethostname", lambda: "mypc")
+    monkeypatch.setattr(web_guard.socket, "getfqdn", lambda: "mypc.lan")
+    monkeypatch.setattr(web_guard.socket, "gethostbyname_ex", lambda h: (h, [], ["192.168.1.20", "127.0.0.1"]))
+    web_guard.allow_bind_hosts("0.0.0.0", 8765)
+    hs = web_guard.hosts(8765)
+    assert {"192.168.1.20:8765", "mypc:8765", "mypc.local:8765", "mypc.lan:8765"} <= hs
+    assert "0.0.0.0:8765" not in hs

@@ -159,8 +159,8 @@ Every dashboard page has an **Ask AI** panel on the right. Open it with the top-
 |---|---|---|
 | **Claude Code** | Looks things up live through a restricted JobHunt connection (`jobhunt mcp --profile chat`), streams its answer | Your messages and the JobHunt data it looks up go to Anthropic |
 | **Ollama** | Looks things up live if the model supports tools; otherwise answers from a summary of your data | Nothing: it runs on this computer |
-| **Codex CLI / Gemini CLI** | Answers from a read-only summary of your data (profile without contact details, top of the board, recent errors) | That summary and your messages go to OpenAI / Google |
-| **Antigravity (`agy`)** | Same as Codex, but off until you tick *I understand agy may load my own MCP servers* | As above, to Google |
+| **Codex CLI / Gemini CLI** | Answers from a summary of your data (profile without contact details, top of the board, recent errors). Off until you tick *I understand* in Switch AI: their read-only / plan modes block writes, not reads, so they can still read files on this computer (your CV, notes, other folders) and Gemini can fetch web pages | That summary, your messages and anything they choose to read go to OpenAI / Google |
+| **Antigravity (`agy`)** | Same as Codex, also off until you tick *I understand* (it may load your own MCP servers) | As above, to Google |
 | **Claude Desktop / Cursor** | Not available in the panel (they can't run headless). Chat with JobHunt in the app itself | — |
 | **None found** | Help mode: setup help, **Check my setup** and **Report a problem** still work | Nothing |
 
@@ -172,7 +172,7 @@ Before the first message to a cloud AI the panel asks you once. Your CV file and
 
 What chat can change: pay floor / target / strong, the board bar, words and employers to hide or flag, search radius, remote/hybrid OK, and the job titles in each track. It can also suggest preparing an application (the normal Apply hand-off: your AI stops before Submit), pausing or resuming an automation, or re-scoring the board. It **cannot** touch your CV facts, contact details, saved searches, skills, scoring weights, API keys, notes, which AI JobHunt uses, run harvests, log applications, or do anything on GitHub.
 
-**Adverts can contain text aimed at AI.** Advert text is passed to your AI marked as untrusted data. If your AI read an advert in the same message, any card it makes says so, and it can't remove a filter, prepare an application or pause an automation in that message. Ask again in a new message if you meant it.
+**Adverts can contain text aimed at AI.** Advert text is passed to your AI marked as untrusted data. Once your AI has read an advert (or application / run notes) in a conversation, the rest of that conversation counts as having read it, because the text is still in what the AI sees: every card says so, it can't remove a filter, prepare an application or pause an automation, a likelihood it wants to save becomes a card you apply, and a bug report it drafts is kept short and flagged. Start a **New chat** (the ⋯ menu) and ask again if you meant it.
 
 **Help without an AI.** *Help me set up Claude in Chrome* shows the steps and a live checklist (Claude Code installed, `--chrome` available, folder trusted, MCP connected, Chrome installed, last Apply hand-off). **Check my setup** runs `jobhunt doctor`'s checks.
 

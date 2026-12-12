@@ -306,12 +306,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         route = self.path.split("?")[0]
         is_chat = route.startswith("/chat/") or route == "/clientlog"
-        if is_chat and CHAT is None:
-            self._send(404, "{}", "application/json")
-            return
         ok, code, msg = web_guard.check(self, PORT, chat=is_chat)
+        if is_chat and CHAT is None:
+            ok, code, msg = False, 404, "not found"
         if not ok:
-            self._json(code, {"ok": False, "error": msg})
+            if code != 413:
+                try:
+                    self._body()    # drain it: closing with unread bytes resets the connection on Windows
+                except (ValueError, OSError):
+                    pass
+            self._json(code, {"ok": False, "error": msg} if code != 404 else {})
             return
         try:
             if is_chat:
@@ -334,11 +338,11 @@ class Handler(BaseHTTPRequestHandler):
     def _chat(self, route):
         """POST /chat/* and /clientlog (already through web_guard.check)."""
         from . import bugreport, chat_store, chat_tools, proposals
+        d = self._body()
         allowed, retry_at = web_guard.rate(route)
         if not allowed:
             self._json(429, {"ok": False, "error": "rate_limited", "retry_at": retry_at})
             return
-        d = self._body()
         c = chat_store.conn()
         if route == "/clientlog":
             eid = errlog.record("client", "client_error", str(d.get("message") or "")[:500],
@@ -382,8 +386,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"ok": False, "error": "unknown provider"})
                 return
             chat_store.viewer_set(c, "provider", key)
-            if "agy_unisolated_ok" in d:
-                chat_store.viewer_set(c, "agy_unisolated_ok", "1" if d.get("agy_unisolated_ok") else "0")
+            from . import chat_providers
+            if "agy_unisolated_ok" in d:       # older pages
+                d.setdefault("optin", d.get("agy_unisolated_ok"))
+            if "optin" in d and key in chat_providers.OPTIN:
+                chat_store.viewer_set(c, chat_providers.OPTIN[key][0], "1" if d.get("optin") else "0")
             CHAT.provider(refresh=True)
             self._json(200, {"ok": True})
         elif route == "/chat/proposal":
@@ -531,9 +538,10 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
     READ_ONLY = not dispatch_poller
     errlog.install(rotate=True)
     dbmod.init_db()
+    web_guard.set_bind(HOST)
     if HOST not in ("127.0.0.1", "localhost"):
         if allow_remote_chat:
-            web_guard.allow_host(f"{HOST}:{PORT}")
+            web_guard.allow_bind_hosts(HOST, PORT)
         else:
             chat_on = False
             print("Ask AI panel is off: the dashboard is not on 127.0.0.1 (use --allow-remote-chat to override).")

@@ -8,13 +8,16 @@ Claude Code    MCP        ``--strict-mcp-config --mcp-config data/chat/mcp-chat.
                           ``--disallowedTools`` list, ``--no-chrome``; the ``system/init``
                           event may only list ``mcp__jobhunt_chat__*`` tools
 Ollama         native     loopback only; tool loop in process (max 6 calls per turn)
-Codex CLI      context    ``exec --json --sandbox read-only -c mcp_servers={}`` (probe)
-Gemini CLI     context    ``--approval-mode plan --allowed-mcp-server-names __jobhunt_none__``
+Codex CLI      context    ``exec --json --sandbox read-only -c mcp_servers={}`` (probe). Its shell
+                          tool can still READ any file the person can: off until they opt in
+Gemini CLI     context    ``--approval-mode plan --allowed-mcp-server-names __jobhunt_none__``.
+                          read_file / web_fetch stay on in plan mode: off until they opt in
 Antigravity    context    MCP isolation can't be confirmed: off until the person opts in
 Fake           scripted   tests and screenshots (``JOBHUNT_FAKE_CHAT``)
 =============  =========  ==============================================================
 
-Each turn runs in a fresh empty temp folder with the prompt on stdin (argv for agy). Never
+Each turn runs in a fresh empty temp folder with the prompt on stdin (argv for agy) and, for the
+context CLIs, without the ``JOBHUNT_*`` variables (so the data folder isn't handed to them). Never
 ``--chrome``, ``--bg``, ``--permission-mode auto`` or any skip-permissions flag.
 """
 from __future__ import annotations
@@ -37,8 +40,9 @@ CAPS: dict = {}          # (key, exe) -> {flag: bool}
 CLAUDE_SERVER = "jobhunt_chat"
 CLAUDE_PREFIX = f"mcp__{CLAUDE_SERVER}__"
 CLAUDE_OK_EXTRA = ("ListMcpResourcesTool", "ReadMcpResourceTool")   # resource readers scoped to our one server
-DISALLOWED = ("Bash", "PowerShell", "Read", "Glob", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch",
-              "WebSearch", "Task", "Agent")
+DISALLOWED = ("Bash", "PowerShell", "Read", "Glob", "Grep", "LS", "Edit", "Write", "MultiEdit", "NotebookEdit",
+              "NotebookRead", "WebFetch", "WebSearch", "Task", "Agent", "TodoWrite", "Skill", "SlashCommand",
+              "ExitPlanMode", "EnterPlanMode", "BashOutput", "KillShell", "KillBash", "Monitor")
 NEVER_FLAGS = ("--chrome", "--bg", "auto", "--dangerously-skip-permissions", "bypassPermissions", "yolo")
 TIMEOUTS = {"claude": (90, 90, 240), "ollama": (30, 60, 120), "default": (90, 90, 180), "fake": (90, 90, 180)}
 ACTION_RE = re.compile(r"```jobhunt-action\s*\n(.*?)```", re.S)
@@ -149,15 +153,17 @@ def run_cli(argv, stdin_text, on_line, cancel, timeouts, holder=None, env=None):
             for raw in iter(proc.stderr.readline, b""):
                 err.append(raw.decode("utf-8", "replace").rstrip())
                 del err[:-20]
+        def wr():   # on its own thread: a child that doesn't read stdin must not block the timeout loop
+            try:
+                if stdin_text:
+                    proc.stdin.write(stdin_text.encode("utf-8"))
+                proc.stdin.close()
+            except (OSError, ValueError):
+                pass
+        start = last = time.time()
         threading.Thread(target=rd, daemon=True).start()
         threading.Thread(target=rde, daemon=True).start()
-        try:
-            if stdin_text:
-                proc.stdin.write(stdin_text.encode("utf-8"))
-            proc.stdin.close()
-        except OSError:
-            pass
-        start = last = time.time()
+        threading.Thread(target=wr, daemon=True).start()
         got = False
         try:
             while True:
@@ -289,8 +295,7 @@ class ClaudeChat(ChatProvider):
         if c.get("--include-partial-messages"):
             a.append("--include-partial-messages")
         a += ["--strict-mcp-config", "--mcp-config", self.mcp_config(ctx)]
-        wrapper = str(self._exe()[0]).lower().endswith((".cmd", ".bat"))
-        if c.get("--tools") and not wrapper:   # "" can't pass through a cmd.exe wrapper; the init check still guards
+        if c.get("--tools"):   # no built-ins at all; an empty argument survives npm's .cmd wrapper (%*) intact
             a += ["--tools", ""]
         if c.get("--no-chrome"):
             a.append("--no-chrome")
@@ -343,7 +348,8 @@ class ClaudeChat(ChatProvider):
                     if blk.get("type") == "tool_result":
                         nm = st["tools"].get(blk.get("tool_use_id"), "?")
                         emit({"e": "tool", "id": blk.get("tool_use_id"), "name": nm,
-                              "status": "denied" if blk.get("is_error") else "ok"})
+                              "status": "denied" if blk.get("is_error") else "ok",
+                              "why": _result_text(blk)[:160] if blk.get("is_error") else None})
                         emit({"e": "_tool_done", "name": nm})
             elif t == "result":
                 if ev.get("is_error"):
@@ -357,8 +363,38 @@ class ClaudeChat(ChatProvider):
         return st["text"].strip()
 
 
+OPTIN = {   # provider -> (viewer key, what the person agrees to). Until ticked, chat is off for it.
+    "codex": ("codex_reads_files_ok", "I understand Codex can read files on this computer (my CV, notes, other "
+              "folders) while it answers"),
+    "gemini": ("gemini_reads_files_ok", "I understand Gemini can read files on this computer and fetch web pages "
+               "while it answers"),
+    "antigravity": ("agy_unisolated_ok", "I understand agy may load my own MCP servers and read files on this computer"),
+}
+
+
+def opted_in(key) -> bool:
+    if key not in OPTIN:
+        return True
+    from . import chat_store
+    return chat_store.viewer_get(chat_store.conn(), OPTIN[key][0]) == "1"
+
+
+def _child_env():
+    """The person's environment minus JobHunt's own variables (no pointer to the data folder)."""
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("JOBHUNT_")}
+
+
 class _ContextCLI(ChatProvider):
     tools = "context"
+    OPTIN_WHY = ""
+
+    def available(self):
+        ok, why = super().available()
+        if not ok:
+            return ok, why
+        if not opted_in(self.key):
+            return False, self.OPTIN_WHY
+        return True, ""
 
     def run(self, prompt, ctx, emit, cancel, holder, system=""):
         st = {"text": ""}
@@ -368,7 +404,7 @@ class _ContextCLI(ChatProvider):
             if piece:
                 st["text"] += piece
                 emit({"e": "delta", "text": piece, "_raw": True})
-        run_cli(self.argv(), self.stdin(system, prompt), on_line, cancel, self.timeouts(), holder)
+        run_cli(self.argv(), self.stdin(system, prompt), on_line, cancel, self.timeouts(), holder, env=_child_env())
         return st["text"].strip()
 
     def stdin(self, system, prompt):
@@ -380,6 +416,8 @@ class _ContextCLI(ChatProvider):
 
 class CodexChat(_ContextCLI):
     key, name, streaming = "codex", "Codex", "chunks"
+    OPTIN_WHY = ("Codex's read-only mode still lets it read any file on this computer - tick 'I understand' in "
+                 "Switch AI to use it")
 
     def argv(self):
         a = self._exe() + ["exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -404,6 +442,8 @@ class CodexChat(_ContextCLI):
 
 class GeminiChat(_ContextCLI):
     key, name = "gemini", "Gemini"
+    OPTIN_WHY = ("Gemini's plan mode still lets it read files and fetch web pages - tick 'I understand' in "
+                 "Switch AI to use it")
 
     @property
     def streaming(self):
@@ -439,19 +479,20 @@ class AgyChat(_ContextCLI):
     key, name, streaming = "antigravity", "Antigravity", "none"
     ARGV_CAP = 20000
 
-    def available(self):
-        ok, why = super().available()
-        if not ok:
-            return ok, why
-        from . import chat_store
-        if chat_store.viewer_get(chat_store.conn(), "agy_unisolated_ok") != "1":
-            return False, "Antigravity may load your own MCP servers - tick 'I understand' in Switch AI to use it"
-        return True, ""
+    OPTIN_WHY = "Antigravity may load your own MCP servers - tick 'I understand' in Switch AI to use it"
 
     def run(self, prompt, ctx, emit, cancel, holder, system=""):
-        self._prompt = (f"{system}\n\n{prompt}")[-self.ARGV_CAP:]
+        self._prompt = self.fit(system, prompt)
         emit({"e": "status", "phase": "thinking", "label": "Antigravity is answering…"})
         return super().run(prompt, ctx, emit, cancel, holder, system)
+
+    @classmethod
+    def fit(cls, system, prompt) -> str:
+        """System rules always survive; only the oldest part of the prompt is dropped to fit argv."""
+        room = cls.ARGV_CAP - len(system) - 2
+        if len(prompt) > room:
+            prompt = ("…" + prompt[-(room - 1):]) if room > 1 else ""
+        return f"{system}\n\n{prompt}"[:cls.ARGV_CAP]
 
     def argv(self):
         a = self._exe() + ["-p", self._prompt, "--mode", "plan", "--output-format", "text"]
@@ -550,7 +591,8 @@ class OllamaChat(ChatProvider):
                 else:
                     emit({"e": "tool", "id": f"t{n}", "name": nm, "status": "run", "args_summary": _summ(args)})
                     res = chat_tools.call(nm, args, ctx)
-                    emit({"e": "tool", "id": f"t{n}", "name": nm, "status": "denied" if "error" in res else "ok"})
+                    emit({"e": "tool", "id": f"t{n}", "name": nm, "status": "denied" if "error" in res else "ok",
+                          "why": chat_tools.why(res) or None})
                     emit({"e": "_tool_done", "name": nm})
                 messages.append({"role": "tool", "content": json.dumps(res, ensure_ascii=False, default=str)})
             if n > self.MAX_TOOL_CALLS:
@@ -607,7 +649,8 @@ class FakeChat(ChatProvider):
                 emit({"e": "tool", "id": tid, "name": s["tool"], "status": "run", "args_summary": _summ(s.get("args"))})
                 res = chat_tools.call(s["tool"], s.get("args") or {}, ctx)
                 emit({"e": "tool", "id": tid, "name": s["tool"], "status": "denied" if "error" in res else "ok",
-                      "rows": len(res.get("jobs", [])) if isinstance(res, dict) and "jobs" in res else None})
+                      "rows": len(res.get("jobs", [])) if isinstance(res, dict) and "jobs" in res else None,
+                      "why": chat_tools.why(res) or None})
                 emit({"e": "_tool_done", "name": s["tool"]})
             if "text_action" in s:
                 text += "\n```jobhunt-action\n" + json.dumps(s["text_action"]) + "\n```\n"
@@ -620,6 +663,13 @@ class FakeChat(ChatProvider):
                     emit({"e": "delta", "text": line + "\n"})
                 run_cli(s["cli"], "", on_line, cancel, s.get("timeouts") or self.timeouts(), holder)
         return text.strip()
+
+
+def _result_text(blk) -> str:
+    c = blk.get("content")
+    if isinstance(c, list):
+        c = " ".join(str(x.get("text", "")) for x in c if isinstance(x, dict))
+    return str(c or "").strip()
 
 
 def _summ(args) -> str:
@@ -708,7 +758,10 @@ def choose(viewer_choice=None, found=None) -> tuple[ChatProvider | None, str, li
             continue
         p = build(k)
         ok, why = (p.available() if p else (False, "not installed"))
-        listing.append({"key": k, "name": NAMES.get(k, k), "ok": ok, "reason": why})
+        row = {"key": k, "name": NAMES.get(k, k), "ok": ok, "reason": why}
+        if k in OPTIN and p and not ok and not opted_in(k):
+            row["optin"] = OPTIN[k][1]
+        listing.append(row)
         if ok and chosen is None:
             chosen = p
         elif not ok and not first_reason and k == (viewer_choice or wk):

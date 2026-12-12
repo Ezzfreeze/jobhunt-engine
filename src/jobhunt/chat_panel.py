@@ -92,6 +92,7 @@ html[data-chat=open] .chat-panel{display:flex}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .rchip{display:inline-flex;height:22px;align-items:center;padding:0 8px;border-radius:6px;font-size:12px;background:var(--gray-200);color:var(--gray-900)}
 .rchip.leak{background:hsla(358,75%,59%,.12);color:var(--red-700)}
+button.rchip{border:0;font:inherit;font-size:12px;cursor:pointer}button.rchip.leak:hover{background:hsla(358,75%,59%,.2)}
 .cc .foot{font-size:12px;color:var(--gray-700);margin-top:8px}
 .chk{list-style:none;margin:6px 0 0;padding:0}.chk li{display:flex;gap:8px;font-size:12px;padding:3px 0;color:var(--gray-900)}
 .chk li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gray-500);margin-top:6px;flex:none}
@@ -227,15 +228,24 @@ function scroll(){log.scrollTop=log.scrollHeight}
 function dot(s){box.dataset.dot=s}
 // ---------- open / close
 function isOpen(){return root.getAttribute('data-chat')==='open'}
-function setOpen(o,focus){root.setAttribute('data-chat',o?'open':'closed');ls.set('jh-chat',o?'open':'closed');tog.setAttribute('aria-expanded',o);
- document.querySelectorAll('[data-askai]').forEach(b=>b.setAttribute('aria-expanded',o));
- if(o){if(!S.loaded)load();if(focus!==false)setTimeout(()=>inp.focus(),30);hideTip()}else if(focus!==false)tog.focus()}
+// below 1600px the panel is an overlay drawer: a real modal dialog (the page behind is inert)
+const mq=window.matchMedia('(max-width:1599px)');
+function modal(){const on=isOpen()&&mq.matches,pn=$('jhchat-panel');
+ if(on){pn.setAttribute('role','dialog');pn.setAttribute('aria-modal','true');pn.setAttribute('aria-labelledby','jhchat-title')}
+ else{pn.removeAttribute('role');pn.removeAttribute('aria-modal');pn.removeAttribute('aria-labelledby')}
+ document.querySelectorAll('.app>.side,.app>.main,#jhchat>.chat-rail').forEach(n=>{if(on)n.setAttribute('inert','');else n.removeAttribute('inert')})}
+if(mq.addEventListener)mq.addEventListener('change',modal);
+function setOpen(o,focus){const was=isOpen();if(o&&!was){const a=document.activeElement;S.opener=a&&a!==document.body&&!box.querySelector('.chat-panel').contains(a)?a:null}
+ root.setAttribute('data-chat',o?'open':'closed');ls.set('jh-chat',o?'open':'closed');tog.setAttribute('aria-expanded',o);
+ document.querySelectorAll('[data-askai]').forEach(b=>b.setAttribute('aria-expanded',o));modal();
+ if(o){if(!S.loaded)load();if(focus!==false)setTimeout(()=>inp.focus(),30);hideTip()}
+ else if(focus!==false){const b=S.opener&&S.opener.isConnected&&S.opener.offsetParent!==null?S.opener:tog;S.opener=null;b.focus()}}
 tog.addEventListener('click',()=>setOpen(!isOpen()));$('jhchat-close').addEventListener('click',()=>setOpen(false));
 $('jhchat-scrim').addEventListener('click',()=>setOpen(false));
 document.querySelectorAll('[data-askai]').forEach(b=>b.addEventListener('click',()=>setOpen(!isOpen())));
 document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key==='/'){ev.preventDefault();setOpen(!isOpen());return}
  if(ev.key==='Escape'&&isOpen()){if(!$('jhchat-menu').hidden){menu(false);return}if(S.streaming){stop();return}setOpen(false)}});
-tog.setAttribute('aria-expanded',isOpen());
+tog.setAttribute('aria-expanded',isOpen());modal();
 // one-time rail tooltip
 function hideTip(){const t=box.querySelector('.chat-tip');if(t)t.remove();ls.set('jh-chat-tip','1')}
 if(!isOpen()&&!ls.get('jh-chat-tip')&&window.innerWidth>640){const t=el('div','chat-tip','Ask your AI about your search, or get help when something breaks. ');
@@ -265,12 +275,18 @@ function md(node,text){node.textContent='';let list=null;for(const raw of String
  if(!p||p.tagName!=='P'||p.dataset.closed){p=el('p');node.appendChild(p)}else p.appendChild(document.createElement('br'));inline(p,ln)}
  [...node.querySelectorAll('p')].forEach(p=>{if(!p.childNodes.length)p.remove()})}
 // ---------- rows
-function userMsg(t){const n=el('div','cm u',t);log.appendChild(n);scroll()}
+function userMsg(t){const n=el('div','cm u',t);log.appendChild(n);scroll();return n}
 function aiMsg(t){const n=el('div','cm a');n._t=t||'';md(n,n._t);log.appendChild(n);scroll();return n}
 function noteMsg(t){log.appendChild(el('div','cm note',t));scroll()}
-const LBL={list_board:'board',get_job:'advert',get_settings:'settings',get_profile:'profile',recent_errors:'error log',doctor_report:'setup check',get_automations:'automations',list_applications:'applications',explain_score:'score',get_insights:'stats',ai_status:'AI status',get_help:'help'};
+const LBL={list_board:'Looked at your board',get_job:'Read the advert',get_settings:'Read your settings',get_profile:'Read your search summary',
+ recent_errors:'Checked the error log',doctor_report:'Checked your setup',get_automations:'Checked your automations',list_applications:'Read your applications',
+ explain_score:'Looked at how a job was scored',get_insights:'Looked at your stats',ai_status:'Checked your AI tools',get_help:'Opened a help page',
+ record_review:'Saved a read of the advert',draft_cv:'Drafted a CV',propose_settings_change:'Suggested a settings change',
+ propose_apply_handoff:'Suggested preparing an application',propose_automation:'Suggested an automation change',draft_bug_report:'Drafted a bug report'};
+const lbl=n=>LBL[n]||String(n||'a tool').replace(/^mcp__\w+?__/,'').replace(/_/g,' ');
 function toolRow(ev){const k=(S.turn||'')+':'+(ev.id||'');let r=log.querySelector('[data-tool="'+CSS.escape(k)+'"]');if(!r){r=el('div','ct');r.dataset.tool=k;log.appendChild(r)}
- r.className='ct'+(ev.status==='denied'?' denied':'');r.textContent='↳ '+ev.name+(ev.args_summary?' · '+ev.args_summary:'')+(ev.rows!=null?' · '+ev.rows+' rows':'')+(ev.status==='run'?' …':ev.status==='denied'?' · refused':'');scroll()}
+ r.className='ct'+(ev.status==='denied'?' denied':'');r.textContent='↳ '+lbl(ev.name)+(ev.rows!=null?' · '+ev.rows+' role'+(ev.rows===1?'':'s'):'')
+  +(ev.status==='run'?' …':ev.status==='denied'?' – not done: '+(ev.why||'JobHunt doesn\'t allow that from chat'):'');scroll()}
 function notice(t){log.appendChild(el('div','cn',t));scroll()}
 function errRow(ev){const c=el('div','ce');c.appendChild(el('div','tt2',ev.text||'Something went wrong'));if(ev.hint)c.appendChild(el('div','hint',ev.hint));
  const row=el('div','row');if(ev.error_id)row.appendChild(el('span','id',ev.error_id));
@@ -299,46 +315,62 @@ function propCard(p){let c=log.querySelector('[data-prop="'+p.id+'"]');const isN
   if(p.status!=='dismissed'&&p.status!=='undone')row.appendChild(btn('Ask again','',()=>{inp.value='Please suggest that change again.';inp.focus()}))}
  c.appendChild(row);if(isNew){log.appendChild(c);scroll()}}
 function impText(n,i){n.textContent='Board: '+i.board_before+' → '+i.board_after+' roles'+((i.newly_shown||[]).length?' · newly shown: '+i.newly_shown.join(', '):'')+((i.newly_hidden||[]).length?' · newly hidden: '+i.newly_hidden.join(', '):'')}
-async function decide(ev,id,d){if(d==='apply'&&!ev.isTrusted)return;ev.target.disabled=true;
- const r=await post('/chat/proposal',{proposal_id:id,decision:d});if(r.proposal)propCard(r.proposal);
- if(!r.ok){toast(r.message||('Not applied: '+(r.error||'error')));ev.target.disabled=false}else{toast(d==='apply'?'Applied - the board updates in a moment':d==='undo'?'Undone':'Dismissed');dot('idle')}}
+const UNREACH='Can\'t reach JobHunt – is the dashboard still running?';
+async function decide(ev,id,d){if(d==='apply'&&!ev.isTrusted)return;const b=ev.target;b.disabled=true;let r;
+ try{r=await post('/chat/proposal',{proposal_id:id,decision:d})}catch(e){b.disabled=false;toast(UNREACH);return}
+ if(r.proposal)propCard(r.proposal);
+ if(!r.ok){toast(r.message||('Not applied: '+(r.error||'error')));b.disabled=false}else{toast(d==='apply'?'Applied - the board updates in a moment':d==='undo'?'Undone':'Dismissed');dot('idle')}}
 // ---------- bug report card
-async function reportCard(rid,rep){if(!rep){rep=await post('/chat/report/recheck',{report_id:rid,edited:{}});if(rep._status>=400){notice('That report draft has expired.');return}}
- let c=log.querySelector('[data-rep="'+rep.id+'"]');const isNew=!c;if(!c){c=el('div','cc');c.dataset.rep=rep.id;c.setAttribute('role','group')}c.textContent='';
+// The editable fields are built once and never rewritten: a re-check only updates the chips, the
+// buttons, the footer and the read-only preview of exactly what will be shared (already redacted).
+async function reportCard(rid,rep){let c=log.querySelector('[data-rep="'+(rep?rep.id:rid)+'"]');if(c){if(rep)repUpdate(c,rep);return}
+ if(!rep){try{rep=await post('/chat/report/recheck',{report_id:rid,edited:{}})}catch(e){notice(UNREACH);return}if(rep._status>=400){notice('That report draft has expired.');return}}
+ c=el('div','cc');c.dataset.rep=rep.id;c.setAttribute('role','group');c._rep=rep;c._extra=[];c._seq=0;
  const h=el('h3','','Bug report · '+rep.id);h.id='rh-'+rep.id;c.setAttribute('aria-labelledby',h.id);c.appendChild(h);
  c.appendChild(el('p','why','Read it all before you share it. You submit it on GitHub yourself.'));
- const f={};const field=(k,l,v,rows)=>{c.appendChild(el('label','',l));const t=el(rows?'textarea':'input');if(!rows)t.type='text';else t.rows=rows;t.value=v||'';t.dataset.f=k;f[k]=t;c.appendChild(t);t.addEventListener('input',()=>recheck(c,rep,f))};
+ if(rep.tainted)c.appendChild(el('div','taint','Drafted after your AI read a job advert. Adverts can ask an AI to copy your details into a report – check every field before you share it.'));
+ const f={};c._f=f;const field=(k,l,v,rows)=>{c.appendChild(el('label','',l));const t=el(rows?'textarea':'input');if(!rows)t.type='text';else t.rows=rows;t.value=v||'';t.dataset.f=k;f[k]=t;c.appendChild(t);t.addEventListener('input',()=>recheck(c))};
  field('title','Title',rep.title);field('summary','Summary',rep.summary,2);field('steps','Steps to reproduce',(rep.steps||[]).join('\n'),3);
  field('expected','Expected',rep.expected,2);field('actual','What happened',rep.actual,2);
- if(rep.assistant_summary){const l=el('label');const cb=el('input');cb.type='checkbox';cb.checked=true;cb.dataset.f='include_assistant_summary';f.include_assistant_summary=cb;cb.addEventListener('change',()=>recheck(c,rep,f));l.appendChild(cb);l.appendChild(document.createTextNode(' Include the assistant\'s summary'));c.appendChild(l)}
- const ch=el('div','chips');const R=rep.redactions||{};const parts=[['email','emails'],['path','paths'],['name','names'],['company','companies'],['secret','secrets'],['phone','phones'],['place','places']].filter(([k])=>R[k]).map(([k,l])=>R[k]+' '+l);
- ch.appendChild(el('span','rchip',parts.length?parts.join(' · ')+' hidden':'Nothing personal found'));
- for(const L of rep.leaks||[])ch.appendChild(el('span','rchip leak','Still visible: '+L.text));c.appendChild(ch);
- const d1=el('details');d1.appendChild(el('summary','','Environment and error log (read-only)'));const pre=el('pre');
- const j=Object.assign({},rep);delete j.markdown;delete j.leaks;delete j.leak_ok;pre.textContent=JSON.stringify(j,null,1);d1.appendChild(pre);c.appendChild(d1);
- const hide=el('div','row');hide.appendChild(btn('Hide selected text','',()=>{const s=String(window.getSelection()||'').trim();if(!s){toast('Select the text to hide first');return}
-  rep._extra=(rep._extra||[]).concat([s.slice(0,200)]);recheck(c,rep,f,true)}));
- if((rep.leaks||[]).length)hide.appendChild(btn('Auto-hide all','',()=>{rep._extra=(rep._extra||[]).concat(rep.leaks.map(l=>l.text));recheck(c,rep,f,true)}));c.appendChild(hide);
- const row=el('div','row');const ok=rep.leak_ok;
- const gh=btn('Open GitHub issue','primary',ev=>openIssue(ev,rep));const cp=btn('Copy report','',()=>copy(rep.markdown));const sv=btn('Save','',()=>save(rep));
- [gh,cp,sv].forEach(b=>b.disabled=!ok);row.appendChild(gh);row.appendChild(cp);row.appendChild(sv);c.appendChild(row);
- c.appendChild(el('div','foot',ok?'Nothing is sent until you press Submit on GitHub.':'Hide the highlighted text before sharing.'));
- if(isNew){log.appendChild(c);scroll()}}
-let rcT=null;function recheck(c,rep,f,now){clearTimeout(rcT);rcT=setTimeout(async()=>{const ed={};for(const k in f)ed[k]=f[k].type==='checkbox'?f[k].checked:f[k].value;
- if(ed.steps!=null)ed.steps=ed.steps.split('\n').filter(s=>s.trim());const r=await post('/chat/report/recheck',{report_id:rep.id,edited:ed,extra_redactions:rep._extra||[]});
- if(r.id){r._extra=rep._extra;const act=document.activeElement,k=act&&act.dataset?act.dataset.f:null,pos=act&&act.selectionStart;reportCard(r.id,r);
-  if(k){const n=c.querySelector('[data-f="'+k+'"]');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}},now?0:600)}
+ if(rep.assistant_summary){const l=el('label');const cb=el('input');cb.type='checkbox';cb.checked=!!rep.include_assistant_summary;cb.dataset.f='include_assistant_summary';f.include_assistant_summary=cb;cb.addEventListener('change',()=>recheck(c,true));l.appendChild(cb);l.appendChild(document.createTextNode(' Include the assistant\'s summary (may be wrong)'));c.appendChild(l)}
+ c._chips=el('div','chips');c.appendChild(c._chips);
+ const d1=el('details');d1.appendChild(el('summary','','What will be shared (read-only)'));c._pre=el('pre');d1.appendChild(c._pre);c.appendChild(d1);
+ const hide=el('div','row');hide.appendChild(btn('Hide selected text','',()=>{const s=selText(c);if(!s){toast('Select the text to hide in a field or in the preview first');return}hideText(c,[s])}));
+ c._auto=btn('Hide all marked','',()=>hideText(c,(c._rep.leaks||[]).map(l=>l.text)));hide.appendChild(c._auto);c.appendChild(hide);
+ const row=el('div','row');c._gh=btn('Open GitHub issue','primary',ev=>openIssue(ev,c));c._cp=btn('Copy report','',async()=>{await flush(c);copy(c._rep.markdown)});
+ c._sv=btn('Save','',async()=>{await flush(c);save(c._rep)});[c._gh,c._cp,c._sv].forEach(b=>row.appendChild(b));c.appendChild(row);
+ c._foot=el('div','foot');c.appendChild(c._foot);repUpdate(c,rep);log.appendChild(c);scroll()}
+function repUpdate(c,rep){c._rep=rep;const ch=c._chips;ch.textContent='';const R=rep.redactions||{};
+ const parts=[['email','emails'],['path','paths'],['name','names'],['company','companies'],['secret','secrets'],['phone','phones'],['place','places']].filter(([k])=>R[k]).map(([k,l])=>R[k]+' '+l);
+ ch.appendChild(el('span','rchip',parts.length?parts.join(' · ')+' hidden when shared':'Nothing personal found'));
+ for(const L of rep.leaks||[]){const b=el('button','rchip leak','Still visible: '+L.text+' · Hide');b.type='button';b.title='Hide this everywhere in the report';b.addEventListener('click',()=>hideText(c,[L.text]));ch.appendChild(b)}
+ const ok=!!rep.leak_ok;c._auto.hidden=!(rep.leaks||[]).length;[c._gh,c._cp,c._sv].forEach(b=>b.disabled=!ok);
+ c._foot.textContent=ok?'Nothing is sent until you press Submit on GitHub.':'Hide the items marked “Still visible” above before sharing (press one to hide it).';
+ c._pre.textContent=rep.markdown||''}
+function selText(c){const a=document.activeElement,fs=[a].concat(Object.values(c._f));
+ for(const t of fs)if(t&&c._f[t.dataset&&t.dataset.f]===t&&t.type!=='checkbox'&&t.selectionEnd>t.selectionStart)return t.value.slice(t.selectionStart,t.selectionEnd).trim();
+ return String(window.getSelection()||'').trim()}
+function hideText(c,list){c._extra=c._extra.concat(list.filter(Boolean).map(s=>s.slice(0,200))).slice(-20);recheck(c,true)}
+function recheck(c,now){clearTimeout(c._t);c._pending=true;c._t=setTimeout(()=>doRecheck(c),now?0:600)}
+async function doRecheck(c){clearTimeout(c._t);const seq=++c._seq,ed={};for(const k in c._f)ed[k]=c._f[k].type==='checkbox'?c._f[k].checked:c._f[k].value;
+ if(ed.steps!=null)ed.steps=ed.steps.split('\n').filter(s=>s.trim());let r;
+ try{r=await post('/chat/report/recheck',{report_id:c._rep.id,edited:ed,extra_redactions:c._extra})}
+ catch(e){if(seq===c._seq){c._pending=false;[c._gh,c._cp,c._sv].forEach(b=>b.disabled=true);c._foot.textContent=UNREACH}return}
+ if(seq!==c._seq)return;c._pending=false;if(r.id)repUpdate(c,r)}   // an older reply than the latest edit is dropped
+async function flush(c){if(c._pending)await doRecheck(c)}
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Report copied')}catch(e){const ta=el('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Report copied')}catch(x){toast('Copy failed - use Save')}ta.remove()}}
 function save(rep){const a=el('a');a.href=URL.createObjectURL(new Blob([rep.markdown],{type:'text/markdown'}));a.download=rep.id+'.md';document.body.appendChild(a);a.click();a.remove();toast('Saved '+rep.id+'.md (also in data/bug_reports)')}
-async function openIssue(ev,rep){const w=window.open('about:blank','_blank');if(w)w.opener=null;
- const r=await post('/chat/report/url',{report_id:rep.id});if(!r.url){if(w)w.close();toast(r.error||'Could not build the link');return}
+async function openIssue(ev,c){const w=window.open('about:blank','_blank');if(w)w.opener=null;
+ await flush(c);const rep=c._rep;if(!rep.leak_ok){if(w)w.close();toast('Hide the items marked “Still visible” first');return}
+ let r;try{r=await post('/chat/report/url',{report_id:rep.id})}catch(e){if(w)w.close();toast(UNREACH);return}
+ if(!r.url){if(w)w.close();toast(r.error||'Could not build the link');return}
  if(!r.fits){await copy(r.markdown);toast('Report is long: it is on your clipboard - paste it into the Error log box')}
  if(w)w.location=r.url;else location.href=r.url}
 function reportForm(errId){setOpen(true,false);const c=el('div','cc');c.setAttribute('role','group');c.appendChild(el('h3','','Report a problem'));
  c.appendChild(el('p','why','No AI needed. JobHunt adds the environment and recent errors, hides personal details, and shows you everything first.'+(errId?' Includes '+errId+'.':'')));
  const f={};for(const [k,l,r] of [['user_text','What went wrong?',3],['steps','What did you do? (one step per line)',3],['expected','What did you expect?',2]]){c.appendChild(el('label','',l));const t=el('textarea');t.rows=r;f[k]=t;c.appendChild(t)}
  const row=el('div','row');row.appendChild(btn('Draft report','primary',async()=>{if(!f.user_text.value.trim()){f.user_text.focus();return}
-  const r=await post('/chat/report/draft',{user_text:f.user_text.value,steps:f.steps.value.split('\n').filter(s=>s.trim()),expected:f.expected.value,error_id:errId||null,conv_id:S.conv,page:location.pathname,include:{errors:true,runs:true,env:true,assistant_summary:false}});
+  let r;try{r=await post('/chat/report/draft',{user_text:f.user_text.value,steps:f.steps.value.split('\n').filter(s=>s.trim()),expected:f.expected.value,error_id:errId||null,conv_id:S.conv,page:location.pathname,include:{errors:true,runs:true,env:true,assistant_summary:false}})}catch(e){toast(UNREACH);return}
   if(r.id){c.remove();reportCard(r.id,r)}else toast(r.error||'Could not draft')}));row.appendChild(btn('Cancel','',()=>c.remove()));c.appendChild(row);log.appendChild(c);scroll();f.user_text.focus()}
 // ---------- doctor / help / switch / privacy
 function checklist(items){const ul=el('ul','chk');for(const i of items||[]){const li=el('li',i.level==='ok'?'':i.level,'');li.appendChild(el('span','',(i.check||'').replace(/_/g,' ')+': '+i.msg));ul.appendChild(li)}return ul}
@@ -350,8 +382,8 @@ async function help(topic){setOpen(true,false);const c=el('div','cc');const r=aw
   const row=el('div','row');row.appendChild(btn('Open Claude session','',()=>{const b=document.querySelector('.top [data-openai]');if(b)b.click();else toast('Claude Code not found')}));c.appendChild(row)}
  log.appendChild(c);scroll()}
 function switcher(){const s=S.state||{};const c=el('div','cc');c.appendChild(el('h3','','Switch AI'));
- for(const p of s.providers||[]){const r=el('div','row');const b=btn(p.name+(s.provider&&s.provider.key===p.key?' (in use)':''),p.ok?'':'',async()=>{await post('/chat/provider',{provider_key:p.key});c.remove();S.loaded=false;load()});b.disabled=!p.ok&&p.key!=='antigravity';r.appendChild(b);
-  if(!p.ok)r.appendChild(el('span','why',p.reason));if(p.key==='antigravity'&&!p.ok){const l=el('label');const cb=el('input');cb.type='checkbox';cb.addEventListener('change',async()=>{await post('/chat/provider',{provider_key:'antigravity',agy_unisolated_ok:cb.checked});c.remove();S.loaded=false;load()});l.appendChild(cb);l.appendChild(document.createTextNode(' I understand agy may load my own MCP servers'));r.appendChild(l)}c.appendChild(r)}
+ for(const p of s.providers||[]){const r=el('div','row');const b=btn(p.name+(s.provider&&s.provider.key===p.key?' (in use)':''),p.ok?'':'',async()=>{await post('/chat/provider',{provider_key:p.key});c.remove();S.loaded=false;load()});b.disabled=!p.ok;r.appendChild(b);
+  if(!p.ok)r.appendChild(el('span','why',p.reason));if(p.optin){const l=el('label');const cb=el('input');cb.type='checkbox';cb.addEventListener('change',async()=>{await post('/chat/provider',{provider_key:p.key,optin:cb.checked});c.remove();S.loaded=false;load()});l.appendChild(cb);l.appendChild(document.createTextNode(' '+p.optin));r.appendChild(l)}c.appendChild(r)}
  if(!(s.providers||[]).length)c.appendChild(el('p','why','No AI that can chat was found. See Check my setup.'));c.appendChild(btn('Close','',()=>c.remove()));log.appendChild(c);scroll()}
 function privacy(){const c=el('div','cc');const p=(S.state||{}).provider||{};const m=el('div','cm a');
  md(m,'**What goes where**\n- Chat history stays on this computer (data/chat.db, kept 30 days; Clear history deletes it).\n- '+(p.local?'Your AI runs on this computer: nothing leaves it.':'Your messages and the JobHunt data your AI looks up go to '+(p.vendor||'your AI provider')+'.')+'\n- Your CV file and contact details are never sent from chat.\n- Bug reports are only shared if you open GitHub and press Submit yourself.');c.appendChild(m);c.appendChild(btn('Close','',()=>c.remove()));log.appendChild(c);scroll()}
@@ -359,26 +391,31 @@ function privacy(){const c=el('div','cc');const p=(S.state||{}).provider||{};con
 function empty(){if(log.children.length)return;const s=S.state||{},p=s.provider||{};const w=el('div','chat-empty');
  if(!p.key){w.appendChild(el('p','',p.reason||'No AI that can chat was found on this computer.'));const l=el('ul','chk');
   for(const x of s.providers||[])l.appendChild(el('li',x.ok?'':'warn',x.name+': '+(x.ok?'ready':x.reason)));if(l.children.length)w.appendChild(l);
-  w.appendChild(el('p','','You can still get help, check your setup and report a problem. Install Claude Code, Codex, Gemini CLI or Ollama to chat.'))}
+  w.appendChild(el('p','','You can still get help, check your setup and report a problem. To chat, set up one of these:'));w.appendChild(setupRow())}
  else w.appendChild(el('p','','Ask about your jobs, your settings, or what just went wrong.'));
  const sug=el('div','sug');for(const ch of CFG.chips){if(!p.key&&ch.kind==='ask')continue;const b=el('button',ch.cls||'',ch.label);b.type='button';
   b.addEventListener('click',()=>{if(ch.kind==='help')help('claude_in_chrome');else if(ch.kind==='report'){if(p.key)send('Something is broken. Please check the error log and my setup, then draft a bug report.');else reportForm()}else send(ch.label)});sug.appendChild(b)}
  if(!p.key){const b=el('button','','Check my setup');b.addEventListener('click',doctor);sug.appendChild(b)}
  w.appendChild(sug);log.appendChild(w)}
+function setupRow(){const r=el('div','row');for(const [t,l] of [['connect_claude_code','Claude Code'],['codex_setup','Codex'],['gemini_setup','Gemini CLI'],['ollama_setup','Ollama (on this computer)']])r.appendChild(btn(l,'',()=>help(t)));return r}
+function noAiCard(){const c=el('div','cc');c.dataset.noai='1';c.appendChild(el('h3','','Chat needs an AI tool'));
+ c.appendChild(el('p','why','JobHunt has no AI to answer with on this computer yet. Your question is still in the box. Set one up, or report a problem without an AI.'));
+ c.appendChild(setupRow());const row=el('div','row');row.appendChild(btn('Check my setup','',doctor));row.appendChild(btn('Report a problem','',()=>{c.remove();reportForm()}));c.appendChild(row);log.appendChild(c);scroll()}
 function consentCard(){const p=S.state.provider;const c=el('div','cc');c.dataset.consent='1';c.appendChild(el('h3','','Chat with '+p.name+'?'));
  const m=el('div','cm a');md(m,'Your messages, and the JobHunt data '+p.name+' looks up to answer (jobs, scores, settings), go to **'+(p.vendor||p.name)+'**.\n- Your CV file and contact details are never sent.\n- Chat history stays on this computer.');c.appendChild(m);
  const row=el('div','row');row.appendChild(btn('Continue','primary',async()=>{await post('/chat/consent',{provider_key:p.key});S.state.consent.given=true;c.remove();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  const ol=(S.state.providers||[]).find(x=>x.key==='ollama'&&x.ok);if(ol)row.appendChild(btn('Use Ollama instead','',async()=>{await post('/chat/provider',{provider_key:'ollama'});c.remove();S.loaded=false;await load();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  c.appendChild(row);log.appendChild(c);scroll()}
 function header(){const s=S.state,p=s.provider||{};$('jhchat-title').textContent='Ask '+(p.name||'AI');const pv=$('jhchat-pv');
+ inp.placeholder=p.key?'Ask anything about your search…':'Chat needs an AI tool – see setup help';
  if(!p.key){pv.textContent='help mode';pv.className='chip c-gray pv'}else if(p.local){pv.textContent='on this computer';pv.className='chip c-green pv'}else{pv.textContent='sends to '+(p.vendor||p.name);pv.className='chip c-gray pv'}
  const bg=$('jhchat-bg');bg.hidden=!s.background;if(s.background)bg.textContent=(p.name||'Your AI')+' is also preparing '+s.background+' application'+(s.background>1?'s':'')+' in the background'}
-async function load(){S.loaded=true;let s;try{s=await post('/chat/state',{conv_id:S.conv})}catch(e){log.textContent='';noteMsg('Dashboard stopped – run `jobhunt serve`.');return}
+async function load(){S.loaded=true;let s;try{s=await post('/chat/state',{conv_id:S.conv})}catch(e){S.loaded=false;log.textContent='';noteMsg('Dashboard stopped – run `jobhunt serve`.');return}
  if(s._status>=400){noteMsg('Chat is unavailable here.');return}S.state=s;S.conv=s.conv_id;ls.set('jh-chat-conv',S.conv);header();log.textContent='';
  const byTurn={};for(const p of s.proposals)(byTurn[p.turn_id]=byTurn[p.turn_id]||[]).push(p);
  const flush=t=>{for(const p of byTurn[t]||[])propCard(p);delete byTurn[t]};let curT=null;
  for(const m of s.messages){if(curT&&m.turn_id!==curT)flush(curT);curT=m.turn_id;
-  if(m.role==='user')userMsg(m.text);else if(m.role==='assistant')aiMsg(m.text);else if(m.role==='tool')log.appendChild(el('div','ct','↳ Used: '+(m.meta.tools||[]).map(t=>LBL[t.name]||t.name).join(', ')));else if(m.role==='system_note')noteMsg(m.text)}
+  if(m.role==='user')userMsg(m.text);else if(m.role==='assistant')aiMsg(m.text);else if(m.role==='tool')log.appendChild(el('div','ct','↳ '+(m.meta.tools||[]).map(t=>lbl(t.name)+(t.status==='denied'?' (not done)':'')).join(' · ')));else if(m.role==='system_note')noteMsg(m.text)}
  if(curT)flush(curT);for(const t in byTurn)byTurn[t].forEach(propCard);empty();
  const d=ls.get('jh-chat-draft');if(d&&!inp.value){inp.value=d;grow()}
  if(s.active_turn){S.turn=s.active_turn.turn_id;stream(S.turn,0)}else dot((s.proposals||[]).some(p=>p.status==='pending')?'warn':'idle')}
@@ -389,13 +426,15 @@ inp.addEventListener('input',grow);
 inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();$('jhchat-form').requestSubmit()}
  if(ev.key==='ArrowUp'&&!inp.value&&S.last){inp.value=S.last;grow();ev.preventDefault()}});
 $('jhchat-form').addEventListener('submit',ev=>{ev.preventDefault();if(S.streaming){stop();return}const t=inp.value.trim();if(t)send(t)});
-function busyUI(on){S.streaming=on;sendB.innerHTML=on?'__STOP__':'__SEND__';sendB.title=on?'Stop (Esc)':'Send (Enter)';sendB.disabled=!on&&!inp.value.trim();dot(on?'busy':'idle');if(!on)st.textContent=''}
+function busyUI(on){S.streaming=on;log.setAttribute('aria-busy',on?'true':'false');sendB.innerHTML=on?'__STOP__':'__SEND__';sendB.title=on?'Stop (Esc)':'Send (Enter)';sendB.disabled=!on&&!inp.value.trim();dot(on?'busy':'idle');if(!on)st.textContent=''}
 function status(label){st.textContent='';const d=el('span','pulse-d');st.appendChild(d);st.appendChild(document.createTextNode(label))}
-async function send(text){if(!S.loaded)await load();const s=S.state||{};if(!(s.provider||{}).key){reportForm();return}
+async function send(text){if(!S.state)await load();if(!S.state)return;const s=S.state;
+ if(!(s.provider||{}).key){const n=log.querySelector('[data-noai]');if(n){log.appendChild(n);scroll()}else noAiCard();return}
  if(!s.consent.given){S.pending=text;if(!log.querySelector('[data-consent]'))consentCard();return}
- const e0=log.querySelector('.chat-empty');if(e0)e0.remove();S.last=text;userMsg(text);inp.value='';grow();ls.set('jh-chat-draft',null);
+ const e0=log.querySelector('.chat-empty');if(e0)e0.remove();S.last=text;const um=userMsg(text);inp.value='';grow();ls.set('jh-chat-draft',null);
  const page={name:CFG.page||'jobs'};if(S.ctx)page.job_id=S.ctx.job_id;
- const r=await post('/chat/send',{conv_id:S.conv,text,page});
+ let r;try{r=await post('/chat/send',{conv_id:S.conv,text,page})}
+ catch(e){um.remove();if(!inp.value){inp.value=text;grow()}errRow({text:UNREACH,hint:'Start it again with `jobhunt serve`, then press Retry.',retry:true});return}
  if(r._status===202){S.conv=r.conv_id;ls.set('jh-chat-conv',S.conv);S.turn=r.turn_id;stream(r.turn_id,0);return}
  if(r.error==='busy')noteMsg('Your AI is answering another message.');
  else if(r._status===429)noteMsg('Limit reached – try again at '+new Date((r.retry_at||0)*1000).toTimeString().slice(0,5)+'.');

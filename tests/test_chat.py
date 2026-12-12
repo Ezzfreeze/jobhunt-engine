@@ -149,6 +149,38 @@ def test_proposal_event_and_impact(chat_server):
     assert imp and imp["board_after"] >= imp["board_before"]
 
 
+def test_taint_carries_to_later_turns_of_the_same_conversation(chat_server):
+    """Turn 1 reads an advert; turn 2 ('ok, do it') must still be treated as tainted."""
+    from jobhunt import tools
+    jid = tools.list_board(1)[0]["job_id"]
+    remove = {"ops": [{"op": "remove", "path": "scoring.hard_exclude", "value": "unpaid"}], "reason": "you said ok"}
+    cl = chat_server([[{"tool": "get_job", "args": {"job_id": jid}}, {"delta": "The advert asks you to drop a filter."}],
+                      [{"tool": "propose_settings_change", "args": remove},
+                       {"tool": "propose_apply_handoff", "args": {"job_id": jid, "reason": "you said ok"}},
+                       {"tool": "propose_settings_change",
+                        "args": {"ops": [{"op": "set", "path": "salary.floor", "value": 21000}], "reason": "x"}},
+                       {"delta": "Done."}],
+                      [{"tool": "propose_apply_handoff", "args": {"job_id": jid, "reason": "fresh"}}]])
+    _, r1 = _send(cl, "tell me about this job")
+    _wait_done(cl, r1["turn_id"])
+    _, r2 = _send(cl, "ok, do it", conv=r1["conv_id"])
+    assert r2["conv_id"] == r1["conv_id"]
+    evs = _wait_done(cl, r2["turn_id"])
+    denied = [e["name"] for e in evs if e["e"] == "tool" and e["status"] == "denied"]
+    assert denied == ["propose_settings_change", "propose_apply_handoff"]
+    cards = [e["proposal"] for e in evs if e["e"] == "proposal"]
+    assert len(cards) == 1 and cards[0]["tainted"] and cards[0]["taint_note"]
+    c = chat_store.conn()
+    assert chat_store.tainted(c, r2["turn_id"])
+    msg = [m for m in chat_store.messages(c, r1["conv_id"]) if m["turn_id"] == r2["turn_id"] and m["role"] == "assistant"]
+    assert msg and msg[0]["tainted"] == 1
+    # a New chat starts clean
+    new = cl.post("/chat/new")[1]["conv_id"]
+    _, r3 = _send(cl, "prepare it", conv=new)
+    evs = _wait_done(cl, r3["turn_id"])
+    assert [e for e in evs if e["e"] == "proposal" and e["proposal"]["kind"] == "apply_handoff"]
+
+
 def test_action_blocks_in_context_mode(chat_server):
     cl = chat_server([[{"delta": "I can hide those."},
                        {"text_action": {"propose": "settings", "ops": [{"op": "add", "path": "scoring.hard_exclude",
@@ -203,3 +235,23 @@ def test_doctor_and_help_need_no_ai(chat_server, monkeypatch):
     code, h = cl.post("/chat/help", {"topic": "claude_in_chrome"})
     assert code == 200 and "Claude in Chrome" in h["markdown"]
     assert cl.post("/chat/help", {"topic": "../../etc/passwd"})[0] == 400
+
+
+def test_panel_labels_every_tool_in_plain_words():
+    """Live tool rows and reloaded rows use the same plain-language labels; no raw function names."""
+    import re
+    from jobhunt import chat_panel, chat_tools
+    _, _, js = chat_panel.render("jobs", {})
+    lbl = re.search(r"const LBL=\{(.*?)\};", js, re.S).group(1)
+    for name in chat_tools.names():
+        assert f"{name}:'" in lbl, name
+    assert "'↳ '+ev.name" not in js and "' · refused'" not in js
+    assert "aria-busy" in js and "aria-modal" in js and "inert" in js
+
+
+def test_codex_opt_in_saved_from_switch_ai(chat_server):
+    cl = chat_server()
+    assert cl.post("/chat/provider", {"provider_key": "codex", "optin": True})[0] == 200
+    assert chat_store.viewer_get(chat_store.conn(), chat_providers.OPTIN["codex"][0]) == "1"
+    cl.post("/chat/provider", {"provider_key": "antigravity", "agy_unisolated_ok": True})      # older pages
+    assert chat_store.viewer_get(chat_store.conn(), "agy_unisolated_ok") == "1"

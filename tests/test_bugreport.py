@@ -83,3 +83,40 @@ def test_cli_bug_report_writes_same_text(in_demo, tmp_path, capsys):
     text = out.read_text(encoding="utf-8")
     assert text.strip() in printed and "### Summary\nStats page is blank" in text
     assert "github.com/Ezzfreeze/jobhunt-engine/issues/new" in printed and "Nothing has been sent" in printed
+
+
+def test_assistant_summary_can_be_unticked_and_ticked_back(in_demo):
+    asum = {"text": "Probably the scorer", "suspected_cause": "a bad regex", "confidence": "low"}
+    rep = bugreport.draft("Board empty", assistant_summary=asum)
+    assert rep["include_assistant_summary"] and "Probably the scorer" in rep["markdown"]
+    off = bugreport.recheck(rep, {"include_assistant_summary": False})
+    assert off["assistant_summary"]["text"] == "Probably the scorer"         # kept on the draft
+    assert "Probably the scorer" not in off["markdown"]
+    assert "Probably the scorer" not in urllib.parse.unquote(bugreport.issue_url(off)[0])
+    on = bugreport.recheck(off, {"include_assistant_summary": True})
+    assert "Probably the scorer" in on["markdown"]
+    assert "include_assistant_summary" not in json.loads(bugreport.error_json(on))
+
+
+def test_recheck_does_not_double_count_redactions(in_demo):
+    rep = bugreport.draft("Apply fails for Alex Morgan")
+    n = rep["redactions"].get("name", 0)
+    for _ in range(3):
+        rep = bugreport.recheck(rep, {"summary": "Apply fails for Alex Morgan"})
+    assert rep["redactions"].get("name", 0) == n
+
+
+def test_tainted_chat_report_is_clipped_flagged_and_leaves_out_ai_prose(in_demo):
+    from jobhunt import chat_store, chat_tools, tools
+    c = chat_store.conn()
+    cid = chat_store.new_conv(c, "fake")
+    ctx = chat_tools.TurnCtx(conv_id=cid, turn_id=chat_store.start_turn(c, cid, "fake"), store=c)
+    chat_tools.call("get_job", {"job_id": tools.list_board(1)[0]["job_id"]}, ctx)      # reads an advert
+    out = chat_tools.call("draft_bug_report", {"summary": "Board broke", "actual": "z" * 2000, "component": "scoring",
+                                               "suspected_cause": "salary floor is 30000 and towns are x, y"}, ctx)
+    rep = chat_store.get_report(c, out["report_id"])
+    assert rep["tainted"] and len(rep["actual"]) <= bugreport.TAINT_CLIP
+    assert not rep["include_assistant_summary"] and "salary floor" not in rep["markdown"]
+    assert "salary floor" not in urllib.parse.unquote(bugreport.issue_url(rep)[0])
+    row = c.execute("SELECT tainted FROM proposals WHERE id=?", (out["proposal_id"],)).fetchone()
+    assert row["tainted"] == 1

@@ -34,7 +34,7 @@ Chat is disabled for a provider unless every condition holds; the `--help` outpu
 
 - **Claude Code:** `-p --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --mcp-config data/chat/mcp-chat.json --tools "" --no-chrome --no-session-persistence --allowedTools mcp__jobhunt_chat__<each tool> --disallowedTools Bash PowerShell Read Glob Grep Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task Agent`. The prompt goes on stdin. Never `--chrome`, `--bg`, `--permission-mode` or a skip-permissions flag. If the `system/init` event lists any tool other than `mcp__jobhunt_chat__*` (or the two MCP resource readers), the turn stops with `isolation_failed`.
 - **Ollama:** loopback URL only; `/api/show` decides native tools vs context mode; at most 6 tool calls per message.
-- **Codex:** `exec --json --skip-git-repo-check --sandbox read-only -c approval_policy="never" -c mcp_servers={} -` (needs `-c`, `--sandbox`, `--json` in `codex exec --help`).
+- **Codex:** `exec --json --skip-git-repo-check --sandbox read-only -c approval_policy="never" -c mcp_servers={} -` (needs `-c`, `--sandbox`, `--json` in `codex exec --help`). The read-only sandbox still lets Codex's shell READ files, so Codex (and Gemini, whose plan mode keeps read_file / web_fetch) stays off until the person opts in; context CLIs run without the `JOBHUNT_*` variables.
 - **Gemini:** `-p … --approval-mode plan [--output-format stream-json] [--extensions none] --allowed-mcp-server-names __jobhunt_none__`.
 - **Antigravity:** `-p <prompt ≤20,000 chars> --mode plan --output-format text`; off until the viewer opts in, because MCP isolation can't be confirmed.
 

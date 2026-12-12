@@ -31,7 +31,7 @@ COMPONENTS = ("app", "chat", "dispatch", "automation", "cv", "ai_runner", "mcp",
 KINDS = ("exception", "failed_run", "failed_task", "provider_error", "timeout", "client_error", "warning")
 
 _lock = threading.Lock()
-_last: dict[str, float] = {}
+_last: dict[str, tuple[float, str]] = {}   # fingerprint -> (time written, id of the line written)
 _skipped: dict[str, int] = {}
 _rotator = {"on": False}       # only the dashboard server rotates (one writer that owns the file)
 _installed = {"on": False}
@@ -60,10 +60,22 @@ def _frames(exc) -> list[dict]:
     return out
 
 
-def fingerprint(exc_type: str, where: str, frames: list[dict]) -> str:
+def fingerprint(exc_type: str, where: str, frames: list[dict], msg: str = "") -> str:
+    """Same bug -> same fingerprint. With no stack frames to tell errors apart, the (normalised) start
+    of the message is part of it, so different provider failures stay separate lines."""
     w = re.sub(r"#\d+|[0-9a-f]{8,}|\d+", "", where or "")
     top = [f"{f['file']}:{f.get('func')}" for f in frames if f.get("file", "").startswith("jobhunt/")][-3:]
-    return hashlib.sha1(f"{exc_type}|{w}|{'|'.join(top)}".encode()).hexdigest()[:10]
+    m = "" if top else _msg_key(msg)
+    return hashlib.sha1(f"{exc_type}|{w}|{'|'.join(top)}|{m}".encode()).hexdigest()[:10]
+
+
+def _msg_key(msg) -> str:
+    """A short, data-free key for a message: its leading ``code:`` or its first three plain words."""
+    t = str(msg or "")
+    m = re.match(r"\s*([a-z][a-z_]{2,40}):", t)
+    if m:
+        return m.group(1)
+    return " ".join(re.findall(r"[a-z]{2,}", t.lower())[:3])
 
 
 def _new_id() -> str:
@@ -85,14 +97,15 @@ def record(component: str, kind: str, msg, exc: BaseException | None = None, ctx
         frames = _frames(exc)
         exc_type = type(exc).__name__ if exc is not None else (kind if kind != "exception" else "Error")
         where = where or f"{component}"
-        fp = fingerprint(exc_type, where, frames)
+        fp = fingerprint(exc_type, where, frames, msg if msg else (str(exc) if exc else ""))
         eid = _new_id()
         now = time.time()
         with _lock:
-            if now - _last.get(fp, 0) < THROTTLE_S:
+            prev = _last.get(fp)
+            if prev and now - prev[0] < THROTTLE_S:
                 _skipped[fp] = _skipped.get(fp, 0) + 1
-                return eid
-            _last[fp] = now
+                return prev[1]          # the line that IS in the log, so errlog.get() finds it
+            _last[fp] = (now, eid)
             suppressed = _skipped.pop(fp, 0)
         lit = redact.known_literals()
         r = redact.Redactor(lit)

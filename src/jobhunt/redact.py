@@ -40,9 +40,13 @@ _SECRETS = [
 SECRET_RE = re.compile("|".join(f"(?:{p})" for p in _SECRETS))
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?<![\w+])(?:(?:\+44\s?|0)7\d{3}\s?\d{3}\s?\d{3}|(?:\+44\s?|0)(?:1|2|3)\d{2,3}\s?\d{3}\s?\d{3,4}|\+\d{10,15})(?!\w)")
-POSTCODE_RE = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b")
+# any case ("bs1 4dj"); not glued to "-" or "_" so ids such as E-a1b2cd are left alone
+POSTCODE_RE = re.compile(r"(?<![\w\-])[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}(?![\w\-])", re.I)
 ADDRESS_RE = re.compile(r"\b\d{1,4}[A-Za-z]?\s+(?:[A-Z][a-z]+\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Close|Drive|Dr|"
                         r"Way|Court|Ct|Crescent|Cres|Place|Pl|Terrace|Gardens|Grove|Hill|Row|Square|Sq)\b")
+# lower-case addresses ("12 gloucester road"): only street words that are rarely ordinary prose
+ADDRESS_LC_RE = re.compile(r"\b\d{1,4}[a-z]?\s+(?:[a-z]+\s+){1,3}(?:street|road|avenue|lane|drive|crescent|terrace|"
+                           r"gardens|grove|square)\b", re.I)
 NINO_RE = re.compile(r"\b(?!BG|GB|NK|KN|TN|NT|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z]\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b")
 URL_RE = re.compile(r"\b(?:https?|file)://[^\s<>\"')\]]+", re.I)
 WINPATH_RE = re.compile(r"(?<![\w/])[A-Za-z]:[\\/][^\s\"'<>|*?)\]]*")
@@ -56,7 +60,9 @@ PLACEHOLDER_RE = re.compile(r"<[A-Z_]+(?:_\d+)?>")
 KIND_COUNT = {"EMAIL": "email", "PATH": "path", "JOBHUNT_HOME": "path", "NAME": "name", "SECRET": "secret",
               "COMPANY": "company", "EMPLOYER": "company", "PHONE": "phone", "PLACE": "place", "POSTCODE": "place",
               "ADDRESS": "place", "NINO": "secret", "IP": "other", "REF": "other", "URL": "other", "USER": "name",
-              "HOST": "other"}
+              "HOST": "other", "ROLE": "other"}
+NOT_PLACES = {"remote", "hybrid", "uk", "united kingdom", "england", "wales", "scotland", "anywhere", "home", "onsite",
+              "on-site", "various", "nationwide"}
 
 
 def entropy(s: str) -> float:
@@ -92,7 +98,7 @@ def known_literals(refresh: bool = False) -> dict[str, list[str]]:
     if not refresh and _cache["key"] == key and time.time() - _cache["at"] < 60 and _cache["val"] is not None:
         return _cache["val"]
     lit: dict[str, list[str]] = {"NAME": [], "EMAIL": [], "PHONE": [], "PLACE": [], "EMPLOYER": [], "COMPANY": [],
-                                 "USER": [], "HOST": []}
+                                 "ROLE": [], "USER": [], "HOST": []}
     prefs, cv = {}, {}
     try:
         prefs = json.loads(paths.prefs_file().read_text(encoding="utf-8"))
@@ -116,14 +122,18 @@ def known_literals(refresh: bool = False) -> dict[str, list[str]]:
         lit["PHONE"].append(cand["phone"])
     if cand.get("linkedin"):
         lit["NAME"].append(cand["linkedin"])
+    places = [cand.get("base_location"), (prefs.get("location") or {}).get("search_town")]
+    places += [x for x in ((prefs.get("location") or {}).get("commutable") or []) if isinstance(x, str)]
     for part in str(cv.get("contact") or "").split("|"):
         part = part.strip()
         if EMAIL_RE.fullmatch(part):
             lit["EMAIL"].append(part)
         elif PHONE_RE.search(part):
             lit["PHONE"].append(part)
-    for place in (cand.get("base_location"), (prefs.get("location") or {}).get("search_town")):
-        if place and len(place) >= 3:
+        elif "/" not in part.split("(")[0] and re.fullmatch(r"[A-Za-z][A-Za-z .'\-]{2,40}", part.split("(")[0].strip()):
+            places.append(part.split("(")[0].strip())          # "Bristol (remote / hybrid)" -> Bristol
+    for place in places:
+        if place and len(place.strip()) >= 3 and place.strip().lower() not in NOT_PLACES:
             lit["PLACE"].append(place)
     emp: list[str] = []
     _collect(cv, {"company", "employer", "organisation", "organization", "school", "institution", "university"}, emp)
@@ -134,6 +144,14 @@ def known_literals(refresh: bool = False) -> dict[str, list[str]]:
             for (co,) in c.execute("SELECT DISTINCT company FROM jobs UNION SELECT DISTINCT company FROM applications"):
                 if co and len(co.strip()) >= 3:
                     lit["COMPANY"].append(co.strip())
+            for (ti,) in c.execute("SELECT DISTINCT title FROM applications"):     # roles the person applied for
+                if ti and len(ti.strip()) >= 6:
+                    lit["ROLE"].append(ti.strip())
+            for (loc,) in c.execute("SELECT DISTINCT j.location FROM jobs j JOIN applications a ON a.job_id=j.job_id"):
+                for piece in re.split(r"[,/;()]", loc or ""):
+                    piece = piece.strip()
+                    if len(piece) >= 3 and piece.lower() not in NOT_PLACES and not re.search(r"\d", piece):
+                        lit["PLACE"].append(piece)
             c.close()
     except Exception:
         pass
@@ -229,8 +247,8 @@ class Redactor:
         # 5. known literals
         for v in self.extra:
             t = re.sub(r"(?i)" + re.escape(v), lambda m: self._tag("REDACTED", v, False), t)
-        order = (("EMPLOYER", True), ("COMPANY", True), ("HOST", False), ("USER", False), ("NAME", False),
-                 ("PHONE", True), ("PLACE", False))
+        order = (("EMPLOYER", True), ("COMPANY", True), ("ROLE", True), ("HOST", False), ("USER", False),
+                 ("NAME", False), ("PHONE", True), ("PLACE", False))
         for kind, numbered in order:
             for v in self.literals.get(kind, []):
                 if len(v) < 3:
@@ -243,6 +261,7 @@ class Redactor:
         t = NINO_RE.sub(lambda m: self._tag("NINO", "", False), t)
         t = POSTCODE_RE.sub(lambda m: self._tag("POSTCODE", "", False), t)
         t = ADDRESS_RE.sub(lambda m: self._tag("ADDRESS", "", False), t)
+        t = ADDRESS_LC_RE.sub(lambda m: self._tag("ADDRESS", "", False), t)
         # 8. IPs, session ids, long random strings
         t = IP_RE.sub(lambda m: self._tag("IP", "", False), t)
         t = UUID_RE.sub(lambda m: self._tag("REF", "", False), t)
@@ -314,6 +333,7 @@ def leak_scan(text: str, literals: dict | None = None, extra: list[str] | None =
             for m in re.finditer(re.escape(n), flat):
                 add(idx[m.start()], idx[m.end() - 1] + 1, kind)
     for rx, kind in ((EMAIL_RE, "EMAIL"), (PHONE_RE, "PHONE"), (SECRET_RE, "SECRET"), (NINO_RE, "NINO"),
+                     (POSTCODE_RE, "POSTCODE"), (ADDRESS_RE, "ADDRESS"), (ADDRESS_LC_RE, "ADDRESS"), (IP_RE, "IP"),
                      (WINPATH_RE, "PATH"), (UNC_RE, "PATH"), (POSIXPATH_RE, "PATH")):
         for m in rx.finditer(text):
             add(m.start(), m.end(), kind)

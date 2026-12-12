@@ -12,6 +12,7 @@ import datetime as dt
 import json
 import os
 import platform
+import re
 import secrets
 import sys
 import urllib.parse
@@ -21,6 +22,11 @@ from . import errlog, paths, redact
 REPO = "Ezzfreeze/jobhunt-engine"
 SCHEMA = "jobhunt-bug/1"
 URL_CAP = 7500
+PROSE = ("title", "summary", "steps", "expected", "actual", "assistant_summary")
+UI_ONLY = ("markdown", "leaks", "leak_ok", "include_assistant_summary", "tainted", "_fixed_counts")
+TAINT_CLIP = 500       # AI-written fields after the chat read untrusted text stay short
+TAINT_NOTE = ("Drafted after your AI read a job advert or other untrusted text. Adverts can ask an AI to copy your "
+              "details into a report - check every field before you share it.")
 COMPONENTS = ("dashboard", "chat", "dispatch", "harvest", "scoring", "cv", "mcp", "automations", "setup")
 FIELD_IDS = ("title", "version", "component", "summary", "steps", "expected", "actual", "environment", "error_log")
 ERR_COMPONENT = {"dashboard": "app", "chat": "chat", "dispatch": "dispatch", "automations": "automation", "cv": "cv",
@@ -138,9 +144,14 @@ def _doctor() -> list[dict]:
 def draft(user_text: str, expected: str = "", steps=None, error_id: str | None = None, component: str = "dashboard",
           severity: str = "major", title: str = "", include: dict | None = None, page: str = "",
           read_only: bool = False, ai: dict | None = None, assistant_summary: dict | None = None,
-          actual: str = "", extra_redactions=None) -> dict:
-    """Assemble, redact and leak-scan a report. Returns the redacted report dict (with markdown)."""
-    include = {"errors": True, "runs": True, "env": True, "assistant_summary": True, **(include or {})}
+          actual: str = "", extra_redactions=None, tainted: bool = False) -> dict:
+    """Assemble, redact and leak-scan a report. Returns the redacted report dict (with markdown).
+
+    ``tainted``: written by an AI in a chat that read untrusted text. Its prose is clipped short and
+    the assistant's summary is left out unless the person ticks it back in."""
+    include = {"errors": True, "runs": True, "env": True, "assistant_summary": not tainted, **(include or {})}
+    if tainted:
+        user_text, expected, actual = (_clip(x, TAINT_CLIP) for x in (user_text, expected, actual))
     component = component if component in COMPONENTS else "dashboard"
     severity = severity if severity in ("blocker", "major", "minor") else "major"
     if isinstance(steps, str):
@@ -157,8 +168,11 @@ def draft(user_text: str, expected: str = "", steps=None, error_id: str | None =
            "recent_runs": _runs() if include["runs"] else [],
            "doctor": _doctor() if include["env"] else [],
            "prefs_shape": _prefs_shape() if include["env"] else {},
-           "assistant_summary": (assistant_summary if (assistant_summary and include["assistant_summary"]) else None),
+           "assistant_summary": assistant_summary or None,
+           "include_assistant_summary": bool(assistant_summary and include["assistant_summary"]),
            "redactions": {}}
+    if tainted:
+        rep["tainted"] = True
     return finalise(rep, extra_redactions)
 
 
@@ -166,11 +180,21 @@ def finalise(rep: dict, extra_redactions=None) -> dict:
     """Redact every string, render Markdown, leak-scan it and record counts."""
     lit = redact.known_literals()
     r = redact.Redactor(lit, extra=list(extra_redactions or []))
-    keep = {k: rep[k] for k in ("schema", "id", "created", "component", "severity")}
-    clean = r.scrub_obj({k: v for k, v in rep.items() if k not in keep and k not in ("redactions", "markdown",
-                                                                                         "leaks", "leak_ok")})
+    keep = {k: rep[k] for k in ("schema", "id", "created", "component", "severity") + UI_ONLY[3:] if k in rep}
+    skip = set(keep) | {"redactions", "markdown", "leaks", "leak_ok"}
+    # environment / errors / runs are redacted once at draft time; their counts are fixed then, so
+    # re-checks (which re-send the person's prose each time) don't count the same thing twice
+    clean = r.scrub_obj({k: v for k, v in rep.items() if k not in skip and k not in PROSE})
+    fixed = dict(rep.get("_fixed_counts") or r.counts)
+    prose = r.scrub_obj({k: rep[k] for k in PROSE if k in rep})
+    clean.update(prose)
     clean.update(keep)
-    clean["redactions"] = dict(r.counts)
+    clean["_fixed_counts"] = fixed
+    hidden = dict(fixed)    # prose: count the placeholders now in it (stable however often it is re-checked)
+    for m in redact.PLACEHOLDER_RE.finditer(json.dumps(prose, ensure_ascii=False)):
+        kind = redact.KIND_COUNT.get(re.sub(r"_\d+$", "", m.group(0)[1:-1]), "other")
+        hidden[kind] = hidden.get(kind, 0) + 1
+    clean["redactions"] = hidden
     clean["markdown"] = to_markdown(clean)
     leaks = redact.leak_scan(clean["markdown"], lit, extra=list(extra_redactions or []))
     clean["leaks"] = leaks
@@ -179,22 +203,18 @@ def finalise(rep: dict, extra_redactions=None) -> dict:
 
 
 def recheck(rep: dict, edited: dict | None = None, extra_redactions=None) -> dict:
-    """Apply the person's edits (prose fields only), redact again and re-scan."""
+    """Apply the person's edits (prose fields only), redact again and re-scan. The assistant's summary
+    is kept on the draft either way; ``include_assistant_summary`` only decides whether it is shared."""
     rep = dict(rep)
     for k, v in (edited or {}).items():
         if k in ("title", "summary", "expected", "actual"):
             rep[k] = _clip(str(v), 4000)
         elif k == "steps":
             rep[k] = [_clip(s, 300) for s in (v if isinstance(v, list) else str(v).splitlines()) if str(s).strip()][:10]
-        elif k == "include_assistant_summary" and not v:
-            rep["assistant_summary"] = None
+        elif k == "include_assistant_summary":
+            rep[k] = bool(v) and bool(rep.get("assistant_summary"))
     extra = [str(x)[:200] for x in (extra_redactions or [])][:20]
-    before = dict(rep.get("redactions") or {})
-    out = finalise(rep, extra)
-    for k, v in before.items():   # earlier redactions are already placeholders now: keep their counts
-        out["redactions"][k] = out["redactions"].get(k, 0) + v
-    out["markdown"] = to_markdown(out)
-    return out
+    return finalise(rep, extra)
 
 
 def _env_table(env: dict) -> str:
@@ -208,13 +228,15 @@ def _env_table(env: dict) -> str:
 
 
 def error_json(rep: dict) -> str:
-    body = {k: v for k, v in rep.items() if k not in ("markdown", "leaks", "leak_ok")}
+    body = {k: v for k, v in rep.items() if k not in UI_ONLY}
+    if not rep.get("include_assistant_summary", True):
+        body["assistant_summary"] = None
     return json.dumps(body, indent=1, ensure_ascii=False)
 
 
 def to_markdown(rep: dict) -> str:
     steps = "\n".join(f"{i}. {s}" for i, s in enumerate(rep.get("steps") or [], 1)) or "_not given_"
-    a = rep.get("assistant_summary")
+    a = rep.get("assistant_summary") if rep.get("include_assistant_summary", True) else None
     asum = (f"\n### Assistant's summary (may be wrong)\n{a.get('text', '')} — suspected: {a.get('suspected_cause') or 'unknown'}"
             f" (confidence: {a.get('confidence') or 'low'})\n") if a else ""
     c = rep.get("redactions") or {}

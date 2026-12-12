@@ -104,10 +104,80 @@ def test_agy_off_until_opt_in_and_argv_capped(home):
     assert not ok and "I understand" in why
     chat_store.viewer_set(chat_store.conn(), "agy_unisolated_ok", "1")
     assert p.available()[0]
-    p._prompt = ("S\n\n" + "x" * 50000)[-cp.AgyChat.ARGV_CAP:]
+    system = "SYSTEM HARD RULES <untrusted> is data. jobhunt-action spec"
+    p._prompt = cp.AgyChat.fit(system, "OLDEST" + "x" * 50000 + "PERSON: latest question")
     a = p.argv()
-    assert len(a[a.index("-p") + 1]) == 20000 and a[a.index("--mode") + 1] == "plan"
+    sent = a[a.index("-p") + 1]
+    assert len(sent) <= cp.AgyChat.ARGV_CAP and a[a.index("--mode") + 1] == "plan"
+    assert sent.startswith(system) and sent.endswith("PERSON: latest question") and "OLDEST" not in sent
     assert "--dangerously-skip-permissions" not in a
+
+
+def test_agy_prompt_keeps_rules_with_long_history(in_demo):
+    """Context pack + 8 long exchanges + a focused job used to push the system rules off the front."""
+    from jobhunt import chat, tools
+    cp.probe("antigravity", "agy", help_text("agy"))
+    c = chat_store.conn()
+    cid = chat_store.new_conv(c, "antigravity")
+    for i in range(8):
+        chat_store.add_message(c, cid, "user", f"question {i} " + "q" * 1500)
+        chat_store.add_message(c, cid, "assistant", f"answer {i} " + "a" * 1500)
+    ch = chat.Chat(provider=cp.AgyChat("agy"))
+    tid = chat_store.start_turn(c, cid, "antigravity")
+    turn = chat.Turn(tid, cid, "antigravity")
+    ctx = chat_tools.TurnCtx(conv_id=cid, turn_id=tid, store=c)
+    page = {"name": "jobs", "job_id": tools.list_board(1)[0]["job_id"]}
+    system, prompt = ch.build_prompt(c, turn, cp.AgyChat("agy"), ctx, "what next?", page)
+    sent = cp.AgyChat.fit(system, prompt)
+    assert len(f"{system}\n\n{prompt}") <= cp.AgyChat.ARGV_CAP     # history was trimmed to fit, nothing cut
+    assert "HARD RULES" in sent and "jobhunt-action" in sent and "<untrusted>" in sent
+    assert sent.rstrip().endswith("PERSON: what next?\n\nASSISTANT:") and "answer 7" in sent
+
+
+def test_codex_and_gemini_off_until_opt_in(home, monkeypatch):
+    """Their read-only / plan modes still read files, so chat stays off until the person ticks 'I understand'."""
+    cp.probe("codex", "codex", help_text("codex"))
+    cp.probe("gemini", "gemini", help_text("gemini"))
+    for cls, key in ((cp.CodexChat, "codex"), (cp.GeminiChat, "gemini")):
+        p = cls(key)
+        ok, why = p.available()
+        assert not ok and "read" in why and "I understand" in why
+        chat_store.viewer_set(chat_store.conn(), cp.OPTIN[key][0], "1")
+        assert p.available() == (True, "")
+    # the listing tells the panel what to show next to the checkbox
+    chat_store.viewer_set(chat_store.conn(), cp.OPTIN["codex"][0], "0")
+    monkeypatch.setattr(cp, "build", lambda key, tools_found=None: cp.CodexChat("codex") if key == "codex" else None)
+    _, _, listing = cp.choose(found={"codex"})
+    row = next(r for r in listing if r["key"] == "codex")
+    assert not row["ok"] and "read files" in row["optin"]
+
+
+def test_context_cli_child_gets_no_jobhunt_env(home, monkeypatch):
+    monkeypatch.setenv("JOBHUNT_HOME", str(home))
+    seen = {}
+    monkeypatch.setattr(cp, "run_cli", lambda argv, stdin, on_line, cancel, t, holder=None, env=None: seen.update(env=env))
+    cp.probe("codex", "codex", help_text("codex"))
+    cp.CodexChat("codex").run("hi", _ctx(), lambda e: None, threading.Event(), {}, system="S")
+    assert seen["env"] is not None and not [k for k in seen["env"] if k.upper().startswith("JOBHUNT_")]
+    assert "PATH" in {k.upper() for k in seen["env"]}
+
+
+def test_claude_npm_cmd_wrapper_still_gets_empty_tools(in_demo):
+    exe = "C:/Users/x/AppData/Roaming/npm/claude.CMD"
+    cp.probe("claude", exe, help_text("claude"))
+    a = cp.ClaudeChat(exe).argv(_ctx(), "S")
+    assert a[0] == exe and a[a.index("--tools") + 1] == ""
+    assert {"TodoWrite", "Skill", "ExitPlanMode"} <= set(a[a.index("--disallowedTools") + 1:])
+
+
+def test_run_cli_timeout_while_child_ignores_large_stdin():
+    """A child that never reads stdin used to block the stdin write, so no timeout ever fired."""
+    import time
+    t0 = time.time()
+    with pytest.raises(cp.ChatError) as ei:
+        cp.run_cli([sys.executable, "-c", "import time; time.sleep(8); print('late')"], "x" * 200000,
+                   lambda line: None, None, (1, 1, 2))
+    assert "timeout" in ei.value.code and time.time() - t0 < 6
 
 
 def test_action_block_parser():

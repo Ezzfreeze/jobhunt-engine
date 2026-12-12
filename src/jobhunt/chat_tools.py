@@ -7,7 +7,8 @@ false``), applies the taint rule and caps every result at 8,000 characters.
 
 * **read** tools run straight away (advert text, application notes and run notes come back wrapped
   in ``<untrusted>`` and mark the turn as tainted);
-* two already-safe local **writes** stay automatic (``record_review``, ``draft_cv``);
+* two local **writes** (``draft_cv``; ``record_review`` only in a chat that has not read untrusted
+  text - otherwise it becomes a card, and every direct save is shown in the chat and the run log);
 * **propose** tools only create a proposal card. Nothing changes until the person clicks Apply.
 
 Deliberately absent: search/harvest, log_application, log_outcome, finish_task, notes edits, MCP or
@@ -53,9 +54,13 @@ class TurnCtx:
         return self.store
 
     def is_tainted(self) -> bool:
+        """This turn read untrusted text, or an earlier turn of the same conversation did (its text is
+        still in the history the AI sees). Also picks up taint set by the MCP child process."""
         if self.tainted:
             return True
         if self.turn_id and chat_store.tainted(self.db(), self.turn_id):   # set by the MCP child
+            self.tainted = True
+        elif self.conv_id and chat_store.conv_tainted(self.db(), self.conv_id):
             self.tainted = True
         return self.tainted
 
@@ -265,8 +270,17 @@ def _get_help(args, ctx):
 
 
 def _record_review(args, ctx):
+    """Straight write only in a clean chat. Once the chat has read advert text (the usual case: it is
+    called after get_job) it becomes a card, so an advert can't push its own job up the board."""
     from . import tools
-    return tools.record_review(args["job_id"], args["likelihood"], args["reason"], args.get("haves"), args.get("gaps"))
+    if ctx.is_tainted():
+        return proposals.create_review(ctx.db(), ctx.conv_id, ctx.turn_id, args, True)
+    out = tools.record_review(args["job_id"], args["likelihood"], args["reason"], args.get("haves"), args.get("gaps"))
+    if "error" not in out:
+        proposals._runlog(f"Chat saved a read for {args['job_id']}: {args['likelihood']}/100")
+        ctx.events.append({"e": "notice", "level": "info",
+                           "text": f"Saved your AI's read: {args['likelihood']}/100 (score now {out.get('new_score')})"})
+    return out
 
 
 def _draft_cv(args, ctx):
@@ -298,14 +312,19 @@ def _propose_automation(args, ctx):
 
 def _draft_bug_report(args, ctx):
     from . import bugreport
-    rep = bugreport.draft(args["summary"], expected=args.get("expected", ""), steps=args.get("steps"),
+    tainted = ctx.is_tainted()
+    steps = args.get("steps")
+    if tainted and steps:
+        steps = [s[:200] for s in steps][:6]
+    rep = bugreport.draft(args["summary"], expected=args.get("expected", ""), steps=steps,
                           component=args.get("component", "dashboard"), actual=args.get("actual", ""),
                           page=ctx.page, read_only=ctx.read_only, ai=ctx.ai, error_id=args.get("error_id"),
                           assistant_summary={"text": args.get("summary", ""),
-                                             "suspected_cause": args.get("suspected_cause") or "unknown",
-                                             "confidence": args.get("confidence") or "low"})
+                                             "suspected_cause": (args.get("suspected_cause") or "unknown")[:300],
+                                             "confidence": args.get("confidence") or "low"},
+                          tainted=tainted)
     chat_store.save_report(ctx.db(), rep)
-    card = proposals.create_bug_card(ctx.db(), ctx.conv_id, ctx.turn_id, rep["id"], rep["title"])
+    card = proposals.create_bug_card(ctx.db(), ctx.conv_id, ctx.turn_id, rep["id"], rep["title"], tainted)
     return {"report_id": rep["id"], "proposal_id": card["proposal_id"], "leak_ok": rep["leak_ok"],
             "note": "The person reviews the redacted report and opens the GitHub issue themselves."}
 
@@ -426,6 +445,15 @@ def call(name: str, args: dict | None, ctx: TurnCtx) -> dict:
         eid = errlog.record("chat", "exception", f"tool {name} failed: {e}", e, where=f"chat:tool:{name}")
         return {"error": f"{name} failed ({type(e).__name__}); logged as {eid}"}
     return cap(out)
+
+
+def why(res) -> str:
+    """A short, plain reason for a refused call (shown on the tool row in the panel)."""
+    if not isinstance(res, dict) or "error" not in res:
+        return ""
+    refused = res.get("refused") or []
+    text = refused[0].get("why") if refused and isinstance(refused[0], dict) else res["error"]
+    return str(text or "")[:160]
 
 
 def cap(out) -> dict:

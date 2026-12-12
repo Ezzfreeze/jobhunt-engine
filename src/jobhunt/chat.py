@@ -164,6 +164,9 @@ class Chat:
         ctx = chat_tools.TurnCtx(conv_id=turn.conv_id, turn_id=turn.turn_id, read_only=self.read_only,
                                  page=page.get("name") or "", store=c,
                                  ai={"provider": p.key, "version": None, "mode": _mode(p)})
+        if chat_store.conv_tainted(c, turn.conv_id):   # earlier advert text is still in this conversation's history
+            ctx.tainted = True
+            chat_store.taint(c, turn.turn_id)
         started = time.time()
         tool_rows = []
         context_mode = _mode(p) == "context"
@@ -254,11 +257,10 @@ class Chat:
             tid = f"a{i}"
             turn.emit({"e": "tool", "id": tid, "name": name, "status": "run", "args_summary": cp._summ(args)})
             res = chat_tools.call(name, args, ctx)
-            row = {"e": "tool", "id": tid, "name": name, "status": "denied" if "error" in res else "ok"}
+            row = {"e": "tool", "id": tid, "name": name, "status": "denied" if "error" in res else "ok",
+                   "why": chat_tools.why(res) or None}
             turn.emit(row)
             tool_rows.append(row)
-            if "error" in res:
-                turn.emit({"e": "notice", "level": "warn", "text": f"Not suggested: {res['error']}"})
             for n in ctx.events:
                 turn.emit(n)
             ctx.events.clear()
@@ -303,7 +305,10 @@ class Chat:
             pre.append("RECENT ERRORS: " + ", ".join(f"{g['latest_record']['id']} {g['latest_record']['where']}" for g in errs))
         if mode == "context":
             pre.append("CONTEXT PACK (read-only data):\n" + self.context_pack(ctx, page))
-        hist = self.history(c, turn, HISTORY_CHARS if p.key != "antigravity" else 20000)
+        budget = HISTORY_CHARS
+        if p.key == "antigravity":   # the whole prompt goes on argv: history gets what system + context leave
+            budget = max(0, cp.AgyChat.ARGV_CAP - len(system) - len("\n".join(pre)) - len(text) - 200)
+        hist = self.history(c, turn, budget)
         prompt = "\n".join(pre) + ("\n\nCONVERSATION SO FAR:\n" + hist if hist else "") + f"\n\nPERSON: {text}\n\nASSISTANT:"
         return system, prompt
 

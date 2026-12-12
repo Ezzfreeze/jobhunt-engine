@@ -96,3 +96,14 @@ def test_failed_run_lands_in_errlog(home):
     automation.log_run(automation.conn(), "gmail", None, None, "captcha wall", "failed", "manual")
     rec = _lines()[-1]
     assert rec["kind"] == "failed_run" and rec["where"] == "automation:gmail"
+
+
+def test_throttled_ids_resolve_and_different_messages_stay_apart(home):
+    """Two provider failures inside one minute: both ids must resolve, and both messages must be logged."""
+    a = errlog.record("chat", "provider_error", "isolation_failed: Claude loaded tools", where="chat:claude")
+    b = errlog.record("chat", "provider_error", "not_signed_in: exited with code 1", where="chat:claude")
+    assert errlog.get(a) and errlog.get(b)
+    msgs = [d["message"] for d in _lines()]
+    assert any("isolation_failed" in m for m in msgs) and any("not_signed_in" in m for m in msgs)
+    again = errlog.record("chat", "provider_error", "not_signed_in: exited with code 1", where="chat:claude")
+    assert again == b and errlog.get(again) and len(_lines()) == 2     # a repeat points at the line that exists
