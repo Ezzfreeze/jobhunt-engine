@@ -191,12 +191,14 @@ ICONS = {
     "apps": '<svg viewBox="0 0 16 16"><path d="M3 2.5h7l3 3v8H3z"/><path d="M10 2.5v3h3M5.5 8.5h5M5.5 11h3"/></svg>',
     "play": '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>',
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
+    "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
 }
 MARK = ('<svg width="20" height="20" viewBox="0 0 20 20"><rect x=".5" y=".5" width="19" height="19" rx="5" fill="#000" '
         'stroke="hsl(0,0%,27%)"/><path d="M6 13.5l3-3 2 2 3.5-5" fill="none" stroke="hsl(0,0%,93%)" stroke-width="1.6" '
         'stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
-NAV = [("jobs", "/", "Jobs", "jobs"), ("stats", "/stats", "Stats", "stats"), ("automations", "/automations", "Automations", "auto")]
+NAV = [("jobs", "/", "Jobs", "jobs"), ("stats", "/stats", "Stats", "stats"), ("automations", "/automations", "Automations", "auto"),
+       ("profile", "/profile", "Profile", "profile")]
 
 e = lambda s: html.escape(str(s if s is not None else ""))
 

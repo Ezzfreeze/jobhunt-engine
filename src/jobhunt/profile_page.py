@@ -1,0 +1,495 @@
+"""Profile page (/profile): keep CV facts, interview answers and settings current.
+
+Every change is previewed as a diff and confirmed; every save snapshots the profile first
+(jobhunt.profile). The page talks to /profile/action (JSON) and /profile/upload (multipart),
+both same-origin only and requiring the X-JobHunt header (blocks cross-site form posts).
+"""
+from __future__ import annotations
+
+import json
+
+from . import profile, ui
+from .ui import e
+
+ICON_EDIT = '<svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/></svg>'
+EDIT_BTN = f'<button class="btn xs icon ghost" data-edit title="Edit this line">{ICON_EDIT}</button>'
+ICON_UP = ('<svg viewBox="0 0 16 16" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.75">'
+           '<path d="M8 11V3M4.5 6.5L8 3l3.5 3.5M3 13.5h10"/></svg>')
+
+CSS = r"""
+.pf-g{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.pf-sec{padding:12px 16px;border-top:1px solid var(--gray-300)}
+.ph+.pf-sec{border-top:0}
+.pf-lab{font-size:12px;color:var(--gray-900);margin:0 0 6px}
+.pf-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pf-chips .chip{height:22px}
+.pf-contact{font:400 12px var(--mono);color:var(--gray-900);word-break:break-word}
+table.t.pf-roles td{height:auto;padding:8px 16px;white-space:normal;vertical-align:top}
+table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--gray-900)}
+.pf-bl{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.pf-bl li{display:flex;gap:8px;align-items:flex-start;color:var(--gray-900);font-size:12px;line-height:18px}
+.pf-bl li .tx{flex:1;min-width:0}
+.pf-bl li .btn{flex:none;opacity:0}.pf-bl li:hover .btn,.pf-bl li .btn:focus-visible{opacity:1}
+.pf-edit{display:flex;gap:8px;align-items:center;width:100%}
+.pf-in,.pf-ta{width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--gray-300);border-radius:6px;color:var(--gray-1000);font:400 13px var(--sans);padding:6px 10px}
+.pf-in{height:32px;padding:0 10px}
+.pf-ta{min-height:32px;height:32px;resize:vertical;line-height:18px;padding:6px 10px;overflow:hidden}
+.pf-in:focus,.pf-ta:focus{outline:2px solid var(--blue-700);outline-offset:-1px;border-color:transparent}
+.pf-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;padding:16px}
+.pf-form .full{grid-column:1/-1}.pf-form .half{grid-column:span 2}
+.pf-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--gray-900)}
+.pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;height:32px}
+.pf-tog input{accent-color:var(--blue-700);width:14px;height:14px}
+.pf-chipin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:32px;border:1px solid var(--gray-300);border-radius:6px;padding:4px 6px}
+.pf-chipin .chip{background:var(--gray-200);color:var(--gray-1000);height:22px;padding:0 4px 0 8px}
+.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:400 13px var(--sans);padding:0 2px}
+.pf-chipin .chip button:hover{color:var(--gray-1000)}
+.pf-chipin input{flex:1;min-width:120px;background:transparent;border:0;color:var(--gray-1000);font:400 13px var(--sans);height:22px;outline:none}
+.pf-acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--gray-300)}
+.pf-acts .note{margin-right:auto;color:var(--gray-700);font-size:12px}
+.pf-diff{border-top:1px solid var(--gray-300)}
+.pf-diff[hidden]{display:none}
+.pf-dh{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:13px;font-weight:500}
+.pf-dh .sub{font-weight:400;color:var(--gray-700);font-size:12px}
+.pf-ch{display:flex;gap:10px;align-items:flex-start;padding:5px 16px;font-size:12px;line-height:18px;color:var(--gray-1000)}
+.pf-ch input{accent-color:var(--blue-700);margin-top:2px;flex:none}
+.pf-ch .k{font:400 11px var(--mono);color:var(--gray-700);flex:none;width:64px;padding-top:1px}
+.pf-ch.rm{color:var(--gray-900)}
+.pf-rmgrp{margin:4px 0 0;border-top:1px solid var(--gray-300)}
+.pf-rmgrp summary{cursor:pointer;padding:8px 16px;font-size:12px;color:var(--gray-900);list-style:none}
+.pf-rmgrp summary::before{content:"▸  "}.pf-rmgrp[open] summary::before{content:"▾  "}
+.pf-rmgrp summary:hover{color:var(--gray-1000)}
+.pf-dl{margin:0;padding:4px 16px 8px;list-style:none;font:400 12px/20px var(--mono);color:var(--gray-1000)}
+.pf-dl li.add{color:var(--green-700)}.pf-dl li.rm{color:var(--red-700)}
+.pf-prog{display:flex;align-items:center;gap:10px;padding:12px 16px;color:var(--gray-900);font-size:12px}
+.pf-err{padding:8px 16px;color:var(--red-700);font-size:12px}
+.pf-rep{padding:0 16px 8px;color:var(--amber-700);font-size:12px;line-height:18px}
+.pf-qa{padding:10px 16px;border-top:1px solid var(--gray-300);display:flex;flex-direction:column;gap:6px}
+.ph+.pf-qa{border-top:0}
+.pf-qa .q{font-size:12px;color:var(--gray-900);line-height:18px}
+.pf-tpl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pf-tpl button{text-align:left;border:1px solid var(--gray-300);border-radius:6px;background:transparent;color:var(--gray-1000);padding:8px 10px;cursor:pointer;font:400 12px var(--sans);display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-tpl button:hover{border-color:var(--gray-400);background:var(--gray-100)}
+.pf-tpl button.on{border-color:var(--blue-700)}
+.pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 11px var(--mono)}
+.pf-prev{width:100%;height:420px;border:1px solid var(--gray-300);border-radius:6px;background:#fff;margin-top:8px}
+.pf-empty{padding:16px;color:var(--gray-700);font-size:12px}
+.pf-more{background:none;border:0;color:var(--gray-700);font:400 12px var(--sans);cursor:pointer;padding:0 4px}
+.pf-more:hover{color:var(--gray-1000)}
+.pf-chips [hidden]{display:none}
+@media (max-width:1100px){.pf-g{grid-template-columns:minmax(0,1fr)}.pf-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+"""
+
+
+def _strip(s: dict, hist_n: int) -> str:
+    upd = ui.ago(s["updated"]) if s["updated"] else "never"
+    todo = s["todo"] + s["unverified"]
+    cells = [
+        ("CV facts", f"{s['n_roles']} roles", f"{len(s['skills'])} skills · {len(s['certs'])} certs"),
+        ("Last updated", upd, (f"{s['age_days']} days old" if s["age_days"] is not None else "no CV facts yet")),
+        ("To check", str(todo), f"{s['todo']} TODO · {s['unverified']} unverified"),
+        ("History", f"{hist_n} saves", "every change can be undone"),
+    ]
+    return '<div class="strip">' + "".join(
+        f'<div class="st"><span class="l">{e(l)}</span><span class="v">{e(v)}</span><span class="s">{e(x)}</span></div>'
+        for l, v, x in cells) + "</div>"
+
+
+def _nudges(ns: list) -> str:
+    if not ns:
+        return ""
+    rows = []
+    for n in ns:
+        chip = {"warn": "c-amber", "suggest": "c-blue"}.get(n["level"], "c-gray")
+        word = {"warn": "Check", "suggest": "Suggestion"}.get(n["level"], "Note")
+        act = ""
+        if n.get("action") == "upload":
+            act = f'<button class="btn sm" data-upload>{e(n["action_label"])}</button>'
+        elif n.get("action") == "edit":
+            act = f'<a class="btn sm" href="#cv">{e(n["action_label"])}</a>'
+        elif n.get("action") == "patch":
+            act = f'<button class="btn sm" data-nudge="{e(n["id"])}">{e(n["action_label"])}</button>'
+        rows.append(f'<div class="alert" style="height:auto;min-height:44px"><span class="chip {chip}"><i></i>{word}</span>'
+                    f'<span class="aw" style="white-space:normal;padding:10px 0">{e(n["text"])}</span><span class="aa">{act}</span></div>')
+    return (f'<section class="panel" id="nudges"><div class="ph"><h2>Suggestions</h2><span class="sub">'
+            f'{len(ns)} - nothing changes until you confirm</span></div>{"".join(rows)}'
+            f'<div class="pf-diff" id="nudgediff" hidden></div></section>')
+
+
+def _cv_card(s: dict, content: dict) -> str:
+    if not s["exists"]:
+        body = ('<div class="pf-empty">No CV facts yet. Upload your CV - it is read by your AI (or the '
+                'rule-based importer), checked line by line against the file, and shown to you before anything is saved.</div>')
+    else:
+        exp = profile._primary(content)
+        var = next((k for k in profile.VARIANTS if (content.get("variants") or {}).get(k, {}).get("experience")), "dream")
+        trs = []
+        for start, end in profile._role_rows(exp):
+            r = exp[start]
+            bl = "".join(
+                f'<li data-path="variants.{var}.experience.{i}.1"><span class="tx">{e(exp[i][1])}</span>'
+                f'{EDIT_BTN}</li>'
+                for i in range(start + 1, end) if exp[i] and exp[i][0] == "bullet")
+            trs.append(f'<tr><td><ul class="pf-bl" style="margin:0"><li data-path="variants.{var}.experience.{start}.1" style="color:var(--gray-1000);font-size:13px">'
+                       f'<span class="tx" style="font-weight:500">{e(r[1])}</span>{EDIT_BTN}</li></ul>'
+                       f'<div class="sub2">{e(r[2] if len(r) > 2 else "")}</div><ul class="pf-bl">{bl}</ul></td>'
+                       f'<td class="d">{e(r[3] if len(r) > 3 else "")}</td></tr>')
+        roles = (f'<table class="t pf-roles"><thead><tr><th>Role</th><th>Dates</th></tr></thead><tbody>{"".join(trs)}</tbody></table>'
+                 if trs else '<div class="pf-empty">No roles found in your CV facts.</div>')
+        sk = [f'<span class="chip c-gray"{" hidden" if i >= 24 else ""}>{e(x)}</span>' for i, x in enumerate(s["skills"])]
+        if len(sk) > 24:
+            sk.append(f'<button type="button" class="pf-more" data-more>+{len(sk) - 24} more</button>')
+
+        skills = "".join(sk) or '<span class="dimmer">none yet</span>'
+        certs = " · ".join(e(x) for x in s["certs"]) or '<span class="dimmer">none</span>'
+        edu = " · ".join(e(x) for x in s["education"]) or '<span class="dimmer">none</span>'
+        body = (f'<div class="pf-sec"><div class="pf-lab">Name and contact</div>'
+                f'<ul class="pf-bl"><li data-path="name" style="color:var(--gray-1000);font-size:13px"><span class="tx" style="font-weight:500">{e(s["name"])}</span>{EDIT_BTN}</li>'
+                f'<li data-path="contact"><span class="tx pf-contact">{e(profile.SEP.join(s["contact"]))}</span>{EDIT_BTN}</li></ul></div>'
+                f'{roles}'
+                f'<div class="pf-sec"><div class="pf-lab">Skills</div><div class="pf-chips">{skills}</div></div>'
+                f'<div class="pf-sec"><div class="pf-lab">Certificates</div><div class="dim" style="font-size:12px">{certs}</div></div>'
+                f'<div class="pf-sec"><div class="pf-lab">Education</div><div class="dim" style="font-size:12px">{edu}</div></div>')
+    return (f'<section class="panel" id="cv"><div class="ph"><h2>Your CV</h2><span class="sub">the facts every tailored CV is built from</span>'
+            f'<div class="tools"><input type="file" id="cvfile" accept=".pdf,.docx,.txt" hidden>'
+            f'<button class="btn sm" data-upload>{ICON_UP}Upload a new CV</button></div></div>'
+            f'<div class="pf-diff" id="cvdiff" hidden></div>{body}</section>')
+
+
+def _interview_card(qa: list) -> str:
+    if qa:
+        items = "".join(
+            f'<div class="pf-qa"><div class="q">{e(x["q"])}</div>'
+            f'<textarea class="pf-ta" data-q="{e(x["q"])}" rows="1">{e(x["a"])}</textarea></div>' for x in qa)
+    else:
+        items = ('<div class="pf-empty">You haven\'t answered the questions yet. They tell JobHunt what you want, '
+                 'what you won\'t do and your pay - things a CV can\'t.</div>')
+    return (f'<section class="panel" id="want"><div class="ph"><h2>What you want</h2><span class="sub">your interview answers</span>'
+            f'<div class="tools"><button class="btn sm" data-retake>Re-take the questions</button></div></div>'
+            f'<div id="qalist">{items}</div>'
+            f'<div class="pf-acts"><span class="note">Change an answer, then preview what it changes.</span>'
+            f'<button class="btn sm" data-remap {"" if qa else "disabled"}>Preview changes</button></div>'
+            f'<div class="pf-diff" id="ivdiff" hidden></div></section>')
+
+
+def _chips_input(name: str, items: list, placeholder: str) -> str:
+    chips = "".join(f'<span class="chip" data-v="{e(x)}">{e(x)}<button type="button" aria-label="Remove {e(x)}">&times;</button></span>'
+                    for x in items)
+    return f'<div class="pf-chipin" data-chips="{name}">{chips}<input placeholder="{e(placeholder)}" aria-label="{e(placeholder)}"></div>'
+
+
+def _template_picker(sv: dict, tpls) -> str:
+    if tpls is None:
+        return ('<div class="pf-empty" style="padding:0">CV templates are coming soon - your CVs use the standard '
+                'ATS-friendly layout meanwhile.</div>')
+    if not tpls:
+        return '<div class="pf-empty" style="padding:0">No CV templates installed.</div>'
+    btns = "".join(
+        f'<button type="button" data-tpl="{e(t["name"])}" class="{"on" if t["name"] == sv["cv_template"] else ""}">'
+        f'<span class="n">{e(t["label"] or t["name"])}</span>'
+        f'<span class="m">{"ATS-safe" if t["ats_safe"] else "designed"}{" · photo" if t["photo"] else ""}</span></button>'
+        for t in tpls)
+    return (f'<div class="pf-tpl">{btns}</div>'
+            f'<div style="display:flex;gap:12px;margin-top:8px"><label style="flex:1">Colour scheme<select class="pf-in" name="cv_palette" id="palette"></select></label>'
+            f'<label style="flex:1">Photo (optional, file path)<input class="pf-in" name="cv_photo" value="{e(sv["cv_photo"])}" placeholder="off - recommended in the UK"></label></div>'
+            f'<input type="hidden" name="cv_template" value="{e(sv["cv_template"])}">'
+            f'<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>')
+
+
+def _settings_card(sv: dict, tpls) -> str:
+    return (f'<section class="panel" id="settings"><div class="ph"><h2>Quick settings</h2><span class="sub">what the search uses</span></div>'
+            f'<form class="pf-form" id="setform" autocomplete="off">'
+            f'<label>Pay floor (£/year)<input class="pf-in num" name="floor" inputmode="numeric" value="{e(sv["floor"] or "")}"></label>'
+            f'<label>Pay target (£/year)<input class="pf-in num" name="target" inputmode="numeric" value="{e(sv["target"] or "")}"></label>'
+            f'<label>Home town<input class="pf-in" name="town" value="{e(sv["town"])}"></label>'
+            f'<label>Search radius (miles)<input class="pf-in num" name="radius" inputmode="numeric" value="{e(sv["radius"] or "")}"></label>'
+            f'<label class="pf-tog"><input type="checkbox" name="remote_ok" {"checked" if sv["remote_ok"] else ""}>Open to remote roles</label>'
+            f'<label class="pf-tog"><input type="checkbox" name="hybrid_ok" {"checked" if sv["hybrid_ok"] else ""}>Open to hybrid roles</label>'
+            f'<span class="half"></span>'
+            f'<label class="half">Main job titles{_chips_input("main_titles", sv["main_titles"], "add a title, press Enter")}</label>'
+            f'<label class="half">Stop-gap job titles{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label>'
+            f'<label class="half">Employers to avoid{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label>'
+            f'<label class="half">Sectors / words to avoid{_chips_input("sector_exclude", sv["sector_exclude"], "e.g. betting, press Enter")}</label>'
+            f'<div class="full"><div class="pf-lab">CV look</div>{_template_picker(sv, tpls)}</div>'
+            f'</form><div class="pf-acts"><span class="note" id="seterr"></span>'
+            f'<button class="btn sm" data-setprev>Preview changes</button></div>'
+            f'<div class="pf-diff" id="setdiff" hidden></div></section>')
+
+
+def _history_card(hist: list) -> str:
+    if not hist:
+        rows = '<tr><td colspan="3" class="dimmer" style="height:40px">No saves yet - the first change you confirm will appear here.</td></tr>'
+    else:
+        rows = "".join(
+            f'<tr style="--fade:{max(0.5, 1 - i * 0.07):.2f}"><td class="mono num">{e(ui.when(h["at"]))}</td>'
+            f'<td class="trunc" style="max-width:520px">{e(h["reason"] or "-")}</td>'
+            f'<td class="r"><button class="btn xs ghost" data-restore="{e(h["ts"])}">Restore</button></td></tr>'
+            for i, h in enumerate(hist))
+    return (f'<section class="panel" id="history"><div class="ph"><h2>History</h2>'
+            f'<span class="sub">last {profile.HISTORY_KEEP} saves · the state just before each change</span></div>'
+            f'<table class="t dense jobs"><thead><tr><th style="width:160px">Saved</th><th>What changed next</th>'
+            f'<th class="r"></th></tr></thead><tbody>{rows}</tbody></table>'
+            f'<div class="pf-diff" id="histdiff" hidden></div></section>')
+
+
+def build(prefs=None, stats=None) -> tuple[str, str]:
+    content = profile.load_content()
+    s = profile.summary(content)
+    prefs = prefs if prefs is not None else profile.load_prefs()
+    sv = profile.settings_view(prefs)
+    hist = profile.history()
+    tpls = profile.templates()
+    ns = profile.nudges(prefs, content, stats)
+    qa = profile.interview_answers()
+    data = {"templates": tpls or [], "palette": sv["cv_palette"]}
+    blob = json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")
+    body = (f'<style>{CSS}</style>'
+            f'<div class="head"><div><h1>Profile</h1><p class="lede">Keep your CV facts, what you want and your search '
+            f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div></div>'
+            f'{_strip(s, len(hist))}{_nudges(ns)}'
+            f'<div class="pf-g"><div>{_cv_card(s, content)}</div><div>{_interview_card(qa)}</div></div>'
+            f'{_settings_card(sv, tpls)}{_history_card(hist)}'
+            f'<script type="application/json" id="pfdata">{blob}</script>')
+    return body, JS
+
+
+JS = r"""
+const PF=JSON.parse(document.getElementById('pfdata').textContent);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
+ if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+function show(id,html){const b=document.getElementById(id);b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}
+function difflist(lines){if(!lines||!lines.length)return '<div class="pf-prog">No changes.</div>';
+ return '<ul class="pf-dl">'+lines.map(l=>{const c=l.startsWith('+')?'add':l.startsWith('-')?'rm':'';return `<li class="${c}">${esc(l)}</li>`}).join('')+'</ul>'}
+function confirmBar(id,label,attr){return `<div class="pf-acts"><span class="note">Saved changes can be undone from History.</span>
+ <button class="btn sm" data-cancel="${id}">Cancel</button><button class="btn sm primary" ${attr}>${esc(label)}</button></div>`}
+document.addEventListener('click',e=>{const c=e.target.closest('[data-cancel]');if(c)show(c.dataset.cancel,'')});
+async function poll(job,box,step){for(;;){await new Promise(r=>setTimeout(r,900));
+ const j=await fetch('/profile/job/'+job,{cache:'no-store'}).then(r=>r.json()).catch(()=>({state:'failed',error:'lost connection'}));
+ if(j.state==='running'){show(box,`<div class="pf-prog"><span class="dot pulse" style="background:var(--blue-900)"></span>${esc(j.step||step)}</div>`);continue}
+ return j}}
+// ---- CV upload -> diff -> apply selected
+const fileIn=document.getElementById('cvfile');
+document.querySelectorAll('[data-upload]').forEach(b=>b.addEventListener('click',()=>fileIn.click()));
+fileIn.addEventListener('change',async()=>{const f=fileIn.files[0];if(!f)return;
+ if(f.size>5*1024*1024){toast('That file is over 5 MB');return}
+ show('cvdiff','<div class="pf-prog"><span class="dot pulse" style="background:var(--blue-900)"></span>Uploading…</div>');
+ const fd=new FormData();fd.append('cv',f,f.name);
+ const r=await fetch('/profile/upload',{method:'POST',headers:{'X-JobHunt':'1'},body:fd}).then(r=>r.json()).catch(()=>({ok:false,error:'upload failed'}));
+ fileIn.value='';if(!r.ok){show('cvdiff',`<div class="pf-err">${esc(r.error)}</div>`);return}
+ const j=await poll(r.job,'cvdiff','Reading your CV…');
+ if(j.state!=='done'){show('cvdiff',`<div class="pf-err">Couldn't read that CV: ${esc(j.error)}</div>`);return}
+ const res=j.result,ch=res.changes||[];
+ let h=`<div class="pf-dh">Changes from ${esc(res.file)}<span class="sub">read with ${esc(res.method)} · additions ticked, removals unticked</span></div>`;
+ if(res.error)h+=`<div class="pf-rep">AI read failed (${esc(res.error)}) - used the rule-based importer instead.</div>`;
+ if(res.report&&res.report.length)h+=`<div class="pf-rep">Not found in the file, so left out: ${res.report.slice(0,8).map(esc).join(' · ')}</div>`;
+ if(!ch.length)h+='<div class="pf-prog">Your CV facts already match this file - nothing to change.</div>'+confirmBar('cvdiff','Close','data-cancel="cvdiff"');
+ else{const row=c=>`<label class="pf-ch ${c.kind.endsWith('remove')?'rm':''}"><input type="checkbox" value="${esc(c.id)}" ${c.default?'checked':''}><span>${esc(c.label)}</span></label>`;
+  const adds=ch.filter(c=>!c.kind.endsWith('remove')),rms=ch.filter(c=>c.kind.endsWith('remove'));
+  h+=adds.length?adds.map(row).join(''):'<div class="pf-prog">Nothing new in this file.</div>';
+  if(rms.length)h+=`<details class="pf-rmgrp"><summary>${rms.length} thing(s) in your current CV aren't in this file - kept unless you tick them</summary>${rms.map(row).join('')}</details>`;
+  h+=confirmBar('cvdiff','Apply selected',`data-applycv="${esc(r.job)}"`)}
+ show('cvdiff',h)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-applycv]');if(!b)return;
+ const sel=[...document.querySelectorAll('#cvdiff input[type=checkbox]:checked')].map(x=>x.value);
+ b.disabled=true;const r=await pact('apply_cv',{job:b.dataset.applycv,selected:sel});
+ if(!r.ok){toast(r.error||'Could not save');b.disabled=false;return}toast(`Saved ${r.applied} change(s)`);setTimeout(()=>location.reload(),600)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;
+ b.parentElement.querySelectorAll('[hidden]').forEach(c=>c.hidden=false);b.remove()});
+// ---- inline edit of one line
+document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const li=b.closest('[data-path]');
+ const tx=li.querySelector('.tx');const old=tx.textContent;
+ li.innerHTML=`<div class="pf-edit"><input class="pf-in" value="${esc(old)}"><button class="btn xs" data-x>Cancel</button><button class="btn xs primary" data-s>Save</button></div>`;
+ const inp=li.querySelector('input');inp.focus();
+ li.querySelector('[data-x]').onclick=()=>location.reload();
+ li.querySelector('[data-s]').onclick=async()=>{const r=await pact('edit',{path:li.dataset.path,value:inp.value});
+  if(!r.ok){toast(r.error||'Not saved');return}toast('Saved');setTimeout(()=>location.reload(),400)}});
+// ---- interview answers -> remap -> confirm
+function answers(){return [...document.querySelectorAll('#qalist textarea')].map(t=>({q:t.dataset.q,a:t.value}))}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-remap]');if(!b)return;b.disabled=true;
+ const r=await pact('remap',{answers:answers()});b.disabled=false;if(!r.ok){toast(r.error);return}
+ const j=await poll(r.job,'ivdiff','Working out what your answers change…');
+ if(j.state!=='done'){show('ivdiff',`<div class="pf-err">${esc(j.error)}</div>`);return}
+ const res=j.result;let h=`<div class="pf-dh">What your answers change<span class="sub">mapped with ${esc(res.method)}</span></div>`;
+ if(res.note)h+=`<div class="pf-rep">${esc(res.note)}</div>`;
+ h+=difflist(res.diff)+confirmBar('ivdiff',res.diff.length?'Save answers and changes':'Save answers',`data-saveiv="${esc(r.job)}"`);show('ivdiff',h)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-saveiv]');if(!b)return;b.disabled=true;
+ const r=await pact('save_remap',{job:b.dataset.saveiv});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Saved');setTimeout(()=>location.reload(),500)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-retake]');if(!b)return;b.disabled=true;
+ const r=await pact('questions',{});b.disabled=false;if(!r.ok){toast(r.error);return}
+ const j=await poll(r.job,'ivdiff','Writing questions for you…');show('ivdiff','');
+ if(j.state!=='done'){toast(j.error||'Could not get questions');return}
+ document.getElementById('qalist').innerHTML=j.result.questions.map(q=>`<div class="pf-qa"><div class="q">${esc(q)}</div><textarea class="pf-ta" data-q="${esc(q)}" rows="1"></textarea></div>`).join('');
+ document.querySelectorAll('#qalist .pf-ta').forEach(t=>t.addEventListener('input',()=>grow(t)));
+ document.querySelector('[data-remap]').disabled=false;toast(`${j.result.questions.length} questions from ${j.result.method}`)});
+const grow=t=>{t.style.height='32px';t.style.height=Math.max(32,t.scrollHeight+2)+'px'};
+document.querySelectorAll('.pf-ta').forEach(t=>{grow(t);t.addEventListener('input',()=>grow(t))});
+// ---- quick settings
+document.querySelectorAll('[data-chips]').forEach(box=>{const inp=box.querySelector('input');
+ const add=v=>{v=v.trim();if(!v)return;if([...box.querySelectorAll('.chip')].some(c=>c.dataset.v.toLowerCase()===v.toLowerCase()))return;
+  const c=document.createElement('span');c.className='chip';c.dataset.v=v;c.innerHTML=`${esc(v)}<button type="button" aria-label="Remove ${esc(v)}">&times;</button>`;box.insertBefore(c,inp)};
+ inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===','){ev.preventDefault();add(inp.value);inp.value=''}
+  else if(ev.key==='Backspace'&&!inp.value){const cs=box.querySelectorAll('.chip');if(cs.length)cs[cs.length-1].remove()}});
+ inp.addEventListener('blur',()=>{add(inp.value);inp.value=''});
+ box.addEventListener('click',ev=>{const x=ev.target.closest('.chip button');if(x)x.parentElement.remove();else inp.focus()})});
+function form(){const f=document.getElementById('setform');const o={};
+ f.querySelectorAll('input.pf-in,select.pf-in,input[type=hidden]').forEach(i=>{if(i.name)o[i.name]=i.value});
+ f.querySelectorAll('input[type=checkbox]').forEach(i=>o[i.name]=i.checked);
+ f.querySelectorAll('[data-chips]').forEach(b=>o[b.dataset.chips]=[...b.querySelectorAll('.chip')].map(c=>c.dataset.v));return o}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setprev]');if(!b)return;
+ const r=await pact('settings_preview',{form:form()});document.getElementById('seterr').textContent=(r.errors||[]).join(' · ');
+ if(!r.ok){show('setdiff','');return}
+ show('setdiff','<div class="pf-dh">Proposed changes</div>'+difflist(r.diff)+(r.diff.length?confirmBar('setdiff','Save settings','data-setsave'):''))});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setsave]');if(!b)return;b.disabled=true;
+ const r=await pact('settings_save',{form:form()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
+ toast('Settings saved');setTimeout(()=>location.reload(),500)});
+// template picker (only when cv_render is installed)
+(function(){const pal=document.getElementById('palette');if(!pal)return;const hid=document.querySelector('input[name=cv_template]');
+ const fill=name=>{const t=PF.templates.find(x=>x.name===name);pal.innerHTML='<option value="">default</option>'+((t&&t.palettes)||[]).map(p=>`<option ${p===PF.palette?'selected':''}>${esc(p)}</option>`).join('')};
+ const prev=()=>{const f=document.getElementById('tplprev');if(!hid.value){f.hidden=true;return}f.hidden=false;
+  f.src='/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value)};
+ fill(hid.value);if(hid.value)prev();
+ document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tpl]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');hid.value=b.dataset.tpl;fill(b.dataset.tpl);prev()}));pal.addEventListener('change',prev)})();
+// ---- nudges
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-nudge]');if(!b)return;
+ const r=await pact('nudge_preview',{id:b.dataset.nudge});if(!r.ok){toast(r.error);return}
+ show('nudgediff','<div class="pf-dh">Proposed changes</div>'+difflist(r.diff)+(r.diff.length?confirmBar('nudgediff','Apply suggestion',`data-nudgesave="${esc(b.dataset.nudge)}"`):''))});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-nudgesave]');if(!b)return;b.disabled=true;
+ const r=await pact('nudge_save',{id:b.dataset.nudgesave});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Applied');setTimeout(()=>location.reload(),500)});
+// ---- history restore
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-restore]');if(!b)return;
+ const r=await pact('restore_preview',{ts:b.dataset.restore});if(!r.ok){toast(r.error);return}
+ let h=`<div class="pf-dh">Restore the state saved ${esc(r.when)}<span class="sub">your current state is saved first, so this can be undone too</span></div>`;
+ if(r.settings.length)h+='<div class="pf-lab" style="padding:4px 16px 0">Settings</div>'+difflist(r.settings);
+ if(r.cv.length)h+='<div class="pf-lab" style="padding:4px 16px 0">CV facts</div>'+difflist(r.cv);
+ if(r.interview)h+='<div class="pf-prog">Interview answers will change back too.</div>';
+ if(!r.settings.length&&!r.cv.length&&!r.interview)h+='<div class="pf-prog">That save matches what you have now.</div>';
+ h+=confirmBar('histdiff','Restore',`data-restoreok="${esc(b.dataset.restore)}"`);show('histdiff',h)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-restoreok]');if(!b)return;b.disabled=true;
+ const r=await pact('restore',{ts:b.dataset.restoreok});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Restored');setTimeout(()=>location.reload(),500)});
+"""
+
+
+# ------------------------------------------------------------------ actions (POST /profile/action, /profile/upload)
+def public_job(j: dict | None) -> dict:
+    """A background job as the page sees it (private payloads - keys starting '_' - stay on the server)."""
+    if not j:
+        return {"state": "failed", "error": "unknown or expired job"}
+    out = {k: v for k, v in j.items() if k != "result"}
+    res = j.get("result")
+    out["result"] = {k: v for k, v in res.items() if not k.startswith("_")} if isinstance(res, dict) else res
+    return out
+
+
+def _upload_job(path, progress):
+    res = profile.parse_cv_job(path, progress, provider_factory=PROVIDER)
+    res["_new_content"] = res.pop("new_content")
+    return res
+
+
+def _remap_job(qa, progress):
+    from . import interview
+    fixed_qs = [q for _, q in interview.FIXED]
+    provider = PROVIDER()
+    note = ""
+    if provider is None and any(x["q"] and x["q"] not in fixed_qs for x in qa):
+        # rule mapping works by position on the standard questions only - don't guess
+        note = ("No AI is available to read answers to custom questions, so settings were not changed. "
+                "Re-take the questions to get the standard set, or connect an AI.")
+        prefs = profile.load_prefs()
+        return {"diff": [], "method": "no AI", "note": note, "_qa": qa, "_patch": {}, "_prefs": prefs}
+    progress(f"mapping your answers with {provider.name if provider else 'simple rules'}")
+    r = profile.remap_preview(qa, provider)
+    return {"diff": r["diff"], "method": provider.name if provider else "simple rules", "note": note,
+            "_qa": qa, "_patch": r["patch"], "_prefs": r["prefs"]}
+
+
+def _questions_job(progress):
+    from . import interview
+    provider = PROVIDER()
+    progress(f"writing questions with {provider.name if provider else 'the standard set'}")
+    g = None
+    content = profile.load_content()
+    if content:
+        f = profile.facts(content)
+        g = {"name": f["name"], "roles": f["roles"], "skills": f["skills"], "certs": f["certs"]}
+    qs = interview.questions(provider, g)
+    return {"questions": qs, "method": provider.name if provider and qs != [q for _, q in interview.FIXED] else "standard questions"}
+
+
+PROVIDER = profile.worker_provider   # tests swap this for a fake AI
+
+
+def handle_upload(filename: str, data: bytes) -> tuple[int, dict]:
+    try:
+        path = profile.store_upload(filename, data)
+    except ValueError as e:
+        return 400, {"ok": False, "error": str(e)}
+    return 200, {"ok": True, "job": profile.start_job("cv", _upload_job, path)}
+
+
+def handle_action(data: dict) -> tuple[int, dict]:
+    a = (data or {}).get("action")
+    try:
+        if a == "apply_cv":
+            j = profile.job_get(str(data.get("job", "")))
+            if not j or j.get("state") != "done" or j.get("kind") != "cv":
+                return 400, {"ok": False, "error": "that CV read has expired - upload it again"}
+            res = j["result"]
+            new = profile.apply_changes(profile.load_content(), res["changes"], data.get("selected") or [])
+            if not data.get("selected"):
+                return 200, {"ok": True, "applied": 0}
+            profile.save_content(new, f"CV updated from {res['file']} ({len(data['selected'])} change(s))")
+            return 200, {"ok": True, "applied": len(data["selected"])}
+        if a == "edit":
+            new = profile.edit_everywhere(profile.load_content(), str(data.get("path", "")), data.get("value"))
+            profile.save_content(new, f"edited {data.get('path')}")
+            return 200, {"ok": True}
+        if a == "remap":
+            qa = profile.clean_answers(data.get("answers"))
+            if not any(x["a"] for x in qa):
+                return 400, {"ok": False, "error": "answer at least one question first"}
+            return 200, {"ok": True, "job": profile.start_job("remap", _remap_job, qa)}
+        if a == "save_remap":
+            j = profile.job_get(str(data.get("job", "")))
+            if not j or j.get("state") != "done" or j.get("kind") != "remap":
+                return 400, {"ok": False, "error": "that preview has expired - preview again"}
+            r = j["result"]
+            profile.save_interview(r["_qa"], r["_patch"], r["method"], r["_prefs"] if r["diff"] else None)
+            return 200, {"ok": True}
+        if a == "questions":
+            return 200, {"ok": True, "job": profile.start_job("questions", _questions_job)}
+        if a in ("settings_preview", "settings_save"):
+            old = profile.load_prefs()
+            new, errs = profile.apply_settings(old, data.get("form") or {})
+            if errs:
+                return 200 if a == "settings_preview" else 400, {"ok": False, "errors": errs}
+            diff = profile.settings_diff(old, new)
+            if a == "settings_save":
+                if diff:
+                    profile.save_prefs(new, "quick settings: " + "; ".join(diff)[:150])
+                return 200, {"ok": True, "saved": bool(diff)}
+            return 200, {"ok": True, "diff": diff, "errors": []}
+        if a in ("nudge_preview", "nudge_save"):
+            n = next((x for x in profile.nudges() if x["id"] == data.get("id") and x.get("patch")), None)
+            if not n:
+                return 400, {"ok": False, "error": "that suggestion no longer applies"}
+            old = profile.load_prefs()
+            new = profile.apply_nudge(old, n["patch"])
+            diff = profile.settings_diff(old, new)
+            if a == "nudge_save":
+                profile.save_prefs(new, "suggestion: " + n["text"][:120])
+                return 200, {"ok": True}
+            return 200, {"ok": True, "diff": diff}
+        if a == "restore_preview":
+            r = profile.restore_preview(str(data.get("ts", "")))
+            when = next((ui.when(h["at"]) for h in profile.history() if h["ts"] == r["ts"]), r["ts"])
+            return 200, {"ok": True, **r, "when": when}
+        if a == "restore":
+            safety = profile.restore(str(data.get("ts", "")))
+            return 200, {"ok": True, "safety": safety}
+    except ValueError as e:
+        return 400, {"ok": False, "error": str(e)}
+    return 400, {"ok": False, "error": "bad action"}
