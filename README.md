@@ -25,6 +25,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 - **Read:** after every harvest your AI automatically reads the full advert of each role that could reach the board, after the filters run and within a daily budget, and rescores it. "Not for me" on any role teaches it what to rank lower next time ([advert reading](docs/ADVERT_READING.md)).
 - **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience. Pick from 12 CV designs and 58 colour combinations ([CV templates](docs/CV_TEMPLATES.md)).
 - **Cover letters:** your AI drafts a UK-style letter for the role, then a second pass checks every claim against your CV and the advert. Anything it can't trace is highlighted for you to check, never silently kept. DOCX, PDF in your CV's design, a text copy for application forms and a short version for Easy Apply ([cover letters](docs/COVER_LETTERS.md)).
+- **Interview prep:** when an application reaches screening or interview, a prep pack is built: a checklist, a brief of the role from the advert, "tell me about yourself", likely questions with answers linked to your real STAR stories, the awkward points handled honestly, and questions to ask. A checker removes phrases your notes ban and flags any number it can't trace back to you. Then practise in a mock interview and log how it went ([interview prep](docs/INTERVIEW_PREP.md)).
 - **Learn:** every reply (acknowledgement, screening, interview, rejection) is logged as an event with its source. The Stats page breaks conversion down by role type, pay band, work style, track and channel, and those numbers feed back into the scoring weights.
 - **Operate:** an Automations page shows every sweep's last run, health and cadence, with run, queue and pause controls. A scheduled daily run harvests and rescores unattended.
 - **Ask your AI:** a collapsible side panel on every page (Ctrl+/) talks to the AI you already use (Claude Code, Codex, Gemini, Antigravity or Ollama). It can read your board, suggest settings changes you confirm with one click (and undo), and draft a redacted bug report you file on GitHub yourself. See [the chat panel](docs/AI_ASSISTANTS.md#chat-panel) and [bug reports](docs/BUG_REPORTS.md).
@@ -69,6 +70,7 @@ Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_ST
 | `jobhunt cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
 | `jobhunt apply-log <id> --method "company site"` | Record an application you submitted |
 | `jobhunt outcome <app> interview --source gmail --ref <msg id>` | Log a reply, with its evidence |
+| `jobhunt prep <app>` / `jobhunt mock <app>` | Interview prep pack / practise with your AI as the interviewer |
 | `jobhunt stats` | What is converting |
 | `jobhunt schedule --install` | Run every morning (Task Scheduler, launchd or cron) |
 | `jobhunt doctor` | Check the install, profile, database and connectivity |

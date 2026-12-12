@@ -5,6 +5,8 @@ import pytest
 # Advert reading runs after every `run`; in tests it would call a real AI CLI. Tests that
 # exercise it opt back in with a fake provider.
 os.environ.setdefault("JOBHUNT_AUTO_READ", "0")
+# Same for interview prep packs, built when an application reaches screening/interview.
+os.environ.setdefault("JOBHUNT_AUTO_PREP", "0")
 
 
 @pytest.fixture()

@@ -85,7 +85,9 @@ class _CLIProvider(Provider):
         return stdout
 
     def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
-        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-") as cwd:
+        # ignore_cleanup_errors: on Windows a child the CLI spawned can still hold the folder for a moment
+        # after it exits (WinError 32) - that must not throw away an answer we already have.
+        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", ignore_cleanup_errors=True) as cwd:
             try:
                 r = subprocess.run(self.argv(), input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=timeout, cwd=cwd)

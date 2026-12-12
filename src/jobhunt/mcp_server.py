@@ -86,7 +86,7 @@ def build_server(profile: str = "full"):
     mcp = Server("jobhunt", instructions=INSTRUCTIONS)
     for fn in (tools.get_profile, tools.list_board, tools.get_job, tools.record_review, tools.search_jobs,
                tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job,
-               tools.draft_cover_letter):
+               tools.draft_cover_letter, tools.get_interview_prep, tools.build_story_bank):
         mcp.tool()(_logged(fn.__name__, fn))
 
     @mcp.tool()

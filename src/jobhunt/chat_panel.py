@@ -461,7 +461,8 @@ async function stop(){if(S.turn)await post('/chat/cancel',{turn_id:S.turn})}
 function setCtx(c){S.ctx=c;const n=$('jhchat-ctx');n.hidden=!c;if(c)n.querySelector('span').textContent=c.label}
 $('jhchat-ctx').querySelector('button').addEventListener('click',()=>setCtx(null));
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-askjob]');if(!b)return;setCtx({job_id:b.dataset.askjob,label:(CFG.page==='jobs'?'Jobs · ':'')+b.dataset.label});setOpen(true)});
-window.jhChat={open:()=>setOpen(true),setCtx,send,reportForm,doctor,help};
+window.jhChat={open:()=>setOpen(true),setCtx,send,reportForm,doctor,help,
+ useConv:async id=>{S.conv=id;ls.set('jh-chat-conv',id);S.state=null;setOpen(true);await load()}};
 // background: rail dot for a turn running after a page change, or a pending card
 if(isOpen())load();else post('/chat/state',{conv_id:S.conv}).then(s=>{if(s.active_turn)dot('busy');else if((s.proposals||[]).some(p=>p.status==='pending'))dot('warn')}).catch(()=>{});
 })();

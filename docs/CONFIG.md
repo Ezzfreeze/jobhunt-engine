@@ -174,3 +174,18 @@ See [COVER_LETTERS.md](COVER_LETTERS.md).
 | `max_rounds` | `2` | Reviewer rounds: draft, review, revise, review |
 | `timeout` | `180` | Seconds per AI call |
 | `cliches` | `[]` | Extra phrases to ban on top of the built-in list |
+
+## `interview_prep` (optional): interview prep packs
+
+Packs are built when an application reaches screening, assessment or interview. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | Build a pack automatically when an outcome moves an application to screening/assessment/interview |
+| `provider` | (your advert-reading AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (template, no AI) |
+| `daily_cap` | `6` | Automatic packs per day. Building one yourself isn't capped |
+| `max_rounds` | `2` | Draft + review/revision rounds (2 = draft, review, one revision) |
+| `follow_up_days` | `7` | Days after the interview for the follow-up reminder on the Jobs page |
+| `banned_phrases` | `[]` | Extra phrases never to use, on top of any your `profile/notes.md` bans (e.g. "never say 'made redundant'") |
+
+`candidate.notice` (if set) is used for the notice/availability line. `JOBHUNT_AUTO_PREP=0` turns automatic packs off for one shell.

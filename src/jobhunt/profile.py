@@ -60,7 +60,7 @@ def _write_json(p: Path, data) -> None:
 
 
 # ------------------------------------------------------------------ history
-TRACKED = ("preferences.json", "cv_content.json", "interview.json")
+TRACKED = ("preferences.json", "cv_content.json", "interview.json", "stories.json")
 
 
 def history_dir() -> Path:

@@ -288,6 +288,10 @@ def log_application(job_id: str | None = None, title: str | None = None, company
 def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = "", ref: str = "",
                 note: str = "") -> dict:
     """Log a reply with its evidence (e.g. source='gmail', ref=<message id>). Moves the stage forward."""
+    return _log_outcome(app_id, stage, date, source, ref, note, auto_prep=True)
+
+
+def _log_outcome(app_id, stage, date=None, source="", ref="", note="", auto_prep=True) -> dict:
     stage = stage.lower()
     if stage not in STAGES:
         return {"error": f"stage must be one of {', '.join(STAGES)}"}
@@ -301,7 +305,14 @@ def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = 
     else:
         outcomes.log(oc, app_id, stage, date or dt.date.today().isoformat(), source, ref, note)
     r = oc.execute("SELECT app_id, title, company, stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
-    return dict(r)
+    out = dict(r)
+    if auto_prep and stage in ("screening", "assessment", "interview"):
+        try:   # an interview is coming: build its prep pack in the background (once; daily cap; can be turned off)
+            from . import interview_prep
+            out["prep"] = interview_prep.auto_trigger(int(app_id), stage)["state"]
+        except Exception as e:
+            out["prep"] = f"not started ({e})"[:120]
+    return out
 
 
 def list_applications(limit: int = 50) -> list[dict]:
@@ -378,3 +389,33 @@ def write_prefs_atomic(data: dict, backup: bool = True, keep: int = 20):
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, p)
+
+
+def get_interview_prep(app_id: int | None = None, job_id: str | None = None) -> dict:
+    """The interview prep pack for an application (or a job): logistics, brief, likely questions with
+    story-linked answers, gaps, questions to ask. Read-only - build it on the dashboard (/prep/<app_id>)
+    or with `jobhunt prep <id>`."""
+    from . import interview_prep
+    try:
+        key = interview_prep.key_for(app_id, job_id)
+    except ValueError as e:
+        return {"error": str(e)}
+    p = interview_prep.load_pack(key)
+    if not p:
+        return {"error": f"no prep pack yet for {key} - open /prep/{app_id or 'job/' + str(job_id)} or run `jobhunt prep`"}
+    return {"key": key, "title": p.get("title"), "company": p.get("company"), "status": p.get("status"),
+            "method": p.get("method"), "flags": p.get("flags", []),
+            "sections": {k: (v or {}).get("text", "") for k, v in (p.get("sections") or {}).items()},
+            "questions": p.get("questions", [])}
+
+
+def build_story_bank() -> dict:
+    """Draft STAR stories from the CV facts (grounded: invented facts are flagged UNVERIFIED). Drafts wait for
+    the person's approval on the dashboard (/stories) - the approved story bank is never changed by this."""
+    from . import stories, interview_prep
+    _, prov = interview_prep.pick_provider()
+    res = stories.build(provider=prov, log=lambda *a, **k: None)
+    if res.get("stories"):
+        stories.save_drafts(res["stories"])
+    return {"drafted": len(res.get("stories", [])), "flagged": res.get("flagged", 0), "method": res.get("method"),
+            "error": res.get("error"), "next": "Review and approve them on /stories (Profile > Story bank)."}

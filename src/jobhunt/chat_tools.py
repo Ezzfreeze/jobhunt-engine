@@ -438,6 +438,9 @@ def call(name: str, args: dict | None, ctx: TurnCtx) -> dict:
         kind = REGISTRY[name][0]
         if kind == "write" and ctx.read_only:
             return {"error": "read-only dashboard: this change is not available here"}
+        if kind in ("write", "propose") and ctx.conv_id and \
+                chat_store.conv_mode(ctx.db(), ctx.conv_id).startswith("mock:"):
+            return {"error": "mock interview: nothing can be changed in this mode - start a new chat for that"}
         out = REGISTRY[name][3](args, ctx)
     except ToolError as e:
         return {"error": str(e)}
