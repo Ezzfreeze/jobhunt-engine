@@ -10,22 +10,31 @@ JobHunt includes an [MCP](https://modelcontextprotocol.io) server. Once it's con
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
 ```
 
-## Claude Code
+## The easy way: `jobhunt setup`
+
+`jobhunt setup` finds the AI tools you have and offers to connect each one. It shows the exact change first, asks you, backs up any file it edits, and never removes your other MCP servers. Run it again any time; if JobHunt is already connected, it changes nothing.
 
 ```bash
-claude mcp add jobhunt -- jobhunt mcp
+jobhunt ai                              # what's installed, and is JobHunt connected?
+jobhunt setup --connect claude          # connect just one tool
+jobhunt setup --connect all --dry-run   # preview every change without making it
 ```
 
-If `jobhunt` isn't on your PATH (for example, it's inside a virtual environment), give the full path instead:
+It registers the **absolute path** to your `jobhunt` program, so apps that don't share your terminal's PATH (like Claude Desktop) can still start it.
 
-```bash
-claude mcp add jobhunt -- /home/you/jobhunt-env/bin/jobhunt mcp          # macOS / Linux
-claude mcp add jobhunt -- C:\Users\you\jobhunt-env\Scripts\jobhunt.exe mcp   # Windows
-```
+## Connecting by hand
 
-## Claude Desktop
+| Tool | How JobHunt is registered | File or command |
+|---|---|---|
+| **Claude Code** | its own command | `claude mcp add --scope user jobhunt -- /full/path/to/jobhunt mcp` |
+| **Google Antigravity** (`agy` CLI) | its own command | `agy mcp add jobhunt -- /full/path/to/jobhunt mcp` |
+| **OpenAI Codex CLI** | TOML | `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`), see below |
+| **Gemini CLI** | JSON, `mcpServers` | `~/.gemini/settings.json` |
+| **Claude Desktop** | JSON, `mcpServers` | Windows `%APPDATA%\Claude\claude_desktop_config.json` · macOS `~/Library/Application Support/Claude/claude_desktop_config.json` · Linux `~/.config/Claude/claude_desktop_config.json` |
+| **Cursor** | JSON, `mcpServers` | `~/.cursor/mcp.json` |
+| **Ollama** | (not an MCP host) | used only to read your CV and run the interview locally |
 
-Open **Settings → Developer → Edit Config** and add a `jobhunt` entry to `claude_desktop_config.json`:
+JSON tools (Claude Desktop, Cursor, Gemini) take an entry like this:
 
 ```json
 {
@@ -38,13 +47,31 @@ Open **Settings → Developer → Edit Config** and add a `jobhunt` entry to `cl
 }
 ```
 
-On macOS or Linux, use the path to `jobhunt-env/bin/jobhunt`. Restart Claude Desktop, and "jobhunt" appears in the tools list.
+Codex takes:
 
-To keep your data somewhere other than `~/.jobhunt`, add `"env": {"JOBHUNT_HOME": "/path/to/folder"}` to the entry.
+```toml
+[mcp_servers.jobhunt]
+command = "/home/you/jobhunt-env/bin/jobhunt"
+args = ["mcp"]
+```
 
-## Other MCP clients
+Restart a desktop app after changing its config. To keep your data somewhere other than `~/.jobhunt`, add `"env": {"JOBHUNT_HOME": "/path/to/folder"}` (JSON) or `env = { JOBHUNT_HOME = "/path" }` (TOML).
 
-Any client that can launch a stdio server works: the command is `jobhunt mcp`.
+Any other client that can launch a stdio MCP server works too: the command is `jobhunt mcp`.
+
+## Reading your CV with AI
+
+During `jobhunt setup` the AI you choose reads your CV once, headlessly. Each tool runs in its own way, in an empty temporary folder, asked for JSON only:
+
+| Tool | How it's run |
+|---|---|
+| Claude Code | `claude -p ... --output-format json` (file and web tools disabled) |
+| Codex | `codex exec --sandbox read-only -` |
+| Gemini CLI | `gemini -p ... --approval-mode plan` |
+| Antigravity | `agy -p ... --mode plan` |
+| Ollama | local HTTP API, any chat model you've pulled (`--model` to choose) |
+
+Every fact it returns is then checked against your CV text. What can't be traced is dropped or marked UNVERIFIED. **Only the tool you choose sees your CV; Ollama keeps it on your computer.**
 
 ## The tools
 

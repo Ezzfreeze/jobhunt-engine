@@ -54,29 +54,38 @@ jobhunt demo
 
 This builds a fictional candidate ("Alex Morgan", Bristol) with invented jobs, applications and outcomes in its own folder (`~/.jobhunt-demo`), then opens the dashboard in your browser. It never touches your own data. Press `Ctrl+C` in the terminal to stop it.
 
-## 4. Set up your own search
+## 4. Set up your own search (recommended: `jobhunt setup`)
 
 ```bash
-jobhunt init
+jobhunt setup
 ```
 
-The wizard asks for:
-- your name and contact details (optional; used on your CV);
-- your home town, the towns you'd commute to and a search radius;
-- whether you're open to remote work;
-- your salary floor and target;
-- your **main track** (the kind of role you most want) and a **stop-gap track** (roles you'd take to keep income coming in). Pick from presets (analyst, project, operations, engineering, IT, customer service) or type your own titles;
-- employers you never want to see.
+The setup wizard walks you through six steps:
 
-### Your CV facts
+1. **Finds your AI tools.** It looks for Claude Code, OpenAI Codex, Gemini CLI, Google Antigravity (`agy`), Claude Desktop, Cursor and Ollama, and shows which can read a CV and which can connect to JobHunt. This step only looks; it changes nothing. You don't need any of them; without one, everything still works.
+2. **Reads your CV.** Give it your CV (`.pdf`, `.docx` or `.txt`). If you have an AI tool, it reads the CV and pulls out your roles, dates, bullet points, skills, certificates and education. Then JobHunt **checks every fact against your CV text**. Anything it can't find in your CV is dropped or marked **UNVERIFIED**, and listed for you. It never invents experience. Without AI, a simpler line-by-line import is used.
+3. **The basics:** home town, commute radius, remote or not, lowest salary, and your main and stop-gap tracks (suggested from your CV).
+4. **Optional interview:** up to 10 questions, written by your AI to fit your CV. They cover what you can't or won't do, deal-breakers, your dream job, a realistic next role, pay, commute, shifts, certificates and timing. Skip any you like. Without AI there is a fixed set of 10. You see every resulting change to your settings before it's saved. Your answers are kept in `~/.jobhunt/profile/interview.json`.
+5. **Connects your AI tools** to JobHunt (MCP) if you want. For each one it shows exactly what will change and asks first. It backs up any file it edits and keeps your other settings.
+6. **Summary and next steps.**
 
-The CV builder only ever uses facts you've written down. The quickest start is to import your existing CV:
+> **Privacy: who sees your CV?** Only the AI tool you pick in step 1, and only if you say yes. Claude Code, Codex, Gemini and Antigravity send it to their online service, the same as if you pasted it into them. **Ollama runs on your own computer, so your CV never leaves it.** Choose `none` to use no AI at all.
+
+Useful options:
 
 ```bash
-jobhunt init --from-cv path/to/your_cv.pdf --force
+jobhunt setup --cv my_cv.pdf               # skip the CV question
+jobhunt setup --provider ollama            # read the CV locally (or claude | codex | gemini | antigravity | none)
+jobhunt setup --dry-run                    # show everything it would do, write nothing
+jobhunt setup --connect claude,gemini      # connect only these tools
+jobhunt ai                                 # list AI tools found and whether JobHunt is connected
 ```
 
-This pulls out your contact details, the skills it recognises, and lines that look like jobs with dates (with their bullet points). Everything it can't be sure of is marked **TODO**. Open `~/.jobhunt/profile/cv_content.json` in a text editor and replace each TODO with your own wording. It never invents experience. The full text it read is saved next to it as `cv_import.txt`.
+Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace every **TODO**, and confirm anything marked **UNVERIFIED**. The CV builder only ever uses what's written there.
+
+### The plain alternative: `jobhunt init`
+
+`jobhunt init` asks the same basics with no AI, and every answer has a flag (for scripts). `jobhunt init --from-cv my_cv.pdf --force` does the simple line-by-line CV import.
 
 `jobhunt where` shows where every file lives.
 

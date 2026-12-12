@@ -1,6 +1,7 @@
 """`jobhunt` command line.
 
-    jobhunt init                 set up your preferences (wizard)
+    jobhunt setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
+    jobhunt init                 plain setup with flags (no AI)
     jobhunt demo                 explore with fictional data
     jobhunt run                  harvest + score + report (the daily job)
     jobhunt serve                open the dashboard
@@ -34,6 +35,21 @@ def _err(msg) -> int:
 def cmd_init(a):
     from . import wizard
     return wizard.run(a)
+
+
+def cmd_setup(a):
+    from . import setup
+    return setup.run(a)
+
+
+def cmd_ai(a):
+    from . import ai_detect
+    tools = ai_detect.detect(check_cli_connections=True)
+    if a.json:
+        _print_json([t.as_dict() for t in tools])
+        return 0
+    print(ai_detect.table(tools))
+    return 0
 
 
 def cmd_demo(a):
@@ -254,6 +270,26 @@ def build_parser():
     p.add_argument("--skills", help="comma-separated skills you can evidence (default: from your CV or the family)")
     p.add_argument("--exclude", default="", help="comma-separated employers to hide")
 
+    p = add("setup", cmd_setup, "First-run wizard: detect AI tools, read your CV, optional interview, connect MCP")
+    p.add_argument("--cv", metavar="FILE", help="your CV (.pdf/.docx/.txt)")
+    p.add_argument("--provider", help="AI to read the CV: claude|codex|gemini|antigravity|ollama|none (default: best found)")
+    p.add_argument("--model", help="model name for the chosen AI (e.g. an Ollama model)")
+    p.add_argument("--interview", action="store_true", default=None, help="run the optional interview")
+    p.add_argument("--no-interview", dest="interview", action="store_false")
+    p.add_argument("--answers", metavar="FILE", help="JSON list of interview answers (unattended)")
+    p.add_argument("--connect", default="", help="comma-separated tools to connect via MCP (claude,codex,gemini,"
+                                                "antigravity,claude-desktop,cursor or all)")
+    p.add_argument("--dry-run", action="store_true", help="show what would happen; write nothing")
+    p.add_argument("--yes", "-y", action="store_true", help="unattended: use flags/defaults")
+    p.add_argument("--force", action="store_true", help="replace existing preferences (backup kept)")
+    p.add_argument("--name"); p.add_argument("--town"); p.add_argument("--nearby", default="")
+    p.add_argument("--radius", type=int); p.add_argument("--floor", type=int)
+    p.add_argument("--no-remote", action="store_true")
+    p.add_argument("--main-family"); p.add_argument("--stopgap-family"); p.add_argument("--exclude", default="")
+
+    p = add("ai", cmd_ai, "List the AI tools found on this computer and whether JobHunt is connected")
+    p.add_argument("--json", action="store_true")
+
     p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
     p.add_argument("--home", help="demo folder (default ~/.jobhunt-demo)")
     p.add_argument("--port", type=int, default=8765)
@@ -348,6 +384,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if not getattr(a, "fn", None):
         ap.print_help()
+        if not paths.prefs_path().exists():
+            print("\nFirst time here? Run `jobhunt setup` - it finds your AI tools, reads your CV and gets you going.")
         return 0
     try:
         return a.fn(a) or 0

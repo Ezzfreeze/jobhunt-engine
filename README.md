@@ -6,6 +6,8 @@ A local-first job-search engine that harvests UK roles, judges which ones you ca
 
 Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
+![Demo: jobhunt setup finds your AI tools, reads a CV and checks every fact against it, asks a few optional questions, then opens the jobs board (fictional data)](docs/demo.gif)
+
 ![Jobs board](docs/screenshots/jobs.png)
 
 ## What it does
@@ -42,10 +44,12 @@ You need Python 3.10 or newer. Then:
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
 
 jobhunt demo        # look around first: fictional data in its own folder, opens the dashboard
-jobhunt init        # set up your own search (about 2 minutes; add --from-cv my_cv.pdf to pre-fill your CV facts)
+jobhunt setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
 jobhunt run         # harvest fresh roles, score them, write the report
 jobhunt serve       # open the dashboard at http://127.0.0.1:8765
 ```
+
+`jobhunt setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Only the AI you choose sees your CV; with Ollama it never leaves your computer. Prefer no AI? `jobhunt init` asks the basics instead.
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
 

@@ -62,10 +62,11 @@ def doctor(network=True) -> int:
     if cp.exists():
         try:
             c = json.loads(cp.read_text(encoding="utf-8"))
-            todos = json.dumps(c).count("TODO")
+            body = json.dumps({k: v for k, v in c.items() if k != "_note"})
+            todos = body.count("TODO") + body.count("UNVERIFIED")
             for k in ("name", "contact", "variants", "skill_groups"):
                 c[k]
-            _check(r, WARN if todos else OK, "cv_content.json", f"{todos} TODO(s) left to fill in" if todos else "complete")
+            _check(r, WARN if todos else OK, "cv_content.json", f"{todos} TODO/UNVERIFIED item(s) left to check" if todos else "complete")
         except (ValueError, KeyError) as e:
             _check(r, BAD, "cv_content.json", f"invalid: {e}")
     else:
@@ -88,6 +89,24 @@ def doctor(network=True) -> int:
             _check(r, WARN, "job boards reachable",
                    f"indeed answered {code} (boards often block simple probes; harvest may still work)" if code
                    else f"no connection: {e}")
+    try:
+        from . import ai_detect
+        tools = [t for t in ai_detect.detect(check_cli_connections=True) if t.found]
+        if not tools:
+            _check(r, WARN, "AI tools", "none found - JobHunt works without one; `jobhunt setup` explains options")
+        for t in tools:
+            bits = []
+            if t.headless:
+                bits.append("can read CVs")
+            if t.mcp:
+                bits.append({True: "MCP connected", False: "MCP not connected - `jobhunt setup --connect "
+                             + t.key + "`", None: "MCP status unknown"}[t.connected])
+            if t.key == "ollama":
+                bits.append(f"{len(t.models)} model(s)" if t.models else "not running / no models")
+            _check(r, OK if (t.connected or not t.mcp) else WARN, f"AI: {t.name}",
+                   f"{t.version} - {', '.join(bits)}".strip(" -"))
+    except Exception as e:  # detection must never break doctor
+        _check(r, WARN, "AI tools", f"detection failed: {e}")
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")
