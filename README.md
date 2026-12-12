@@ -6,6 +6,8 @@ A local-first job-search engine that harvests UK roles, judges which ones you ca
 
 Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
+![Demo: jobhunt setup finds your AI tools, reads a CV and checks every fact against it, asks a few optional questions, then opens the jobs board (fictional data)](docs/demo.gif)
+
 ![Jobs board](docs/screenshots/jobs.png)
 
 ## What it does
