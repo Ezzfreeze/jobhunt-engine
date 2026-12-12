@@ -1,0 +1,13 @@
+{
+  "_note": "Shared colour palettes. Every pair is checked for WCAG AA contrast in tests/test_cv_templates.py. Keys: accent = headings/rules on white; accent_text = text on an accent background; ink/muted = body text; rule = hairlines; tint = light panels; side_bg/side_ink/side_muted = dark sidebar.",
+  "navy":     {"label": "Navy",     "accent": "#1f3a68", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#cfd6e2", "tint": "#eef2f8", "side_bg": "#1f3a68", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "forest":   {"label": "Forest",   "accent": "#2f5d46", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#cfdcd4", "tint": "#edf4f0", "side_bg": "#26493a", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "slate":    {"label": "Slate",    "accent": "#3d4b5c", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#d3d8de", "tint": "#eff2f5", "side_bg": "#2f3a47", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "burgundy": {"label": "Burgundy", "accent": "#7a2335", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#e4cfd4", "tint": "#f7eef0", "side_bg": "#5e1b29", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "teal":     {"label": "Teal",     "accent": "#0f5e66", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#c9dfe1", "tint": "#e8f3f4", "side_bg": "#0d4f56", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "charcoal": {"label": "Charcoal", "accent": "#2b2b2b", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#d6d6d6", "tint": "#f2f2f2", "side_bg": "#262626", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "plum":     {"label": "Plum",     "accent": "#5b2c6f", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#ddd0e3", "tint": "#f3eef6", "side_bg": "#4a2459", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "ochre":    {"label": "Ochre",    "accent": "#875900", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#e8dcc4", "tint": "#faf3e6", "side_bg": "#5c3d05", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "ocean":    {"label": "Ocean",    "accent": "#1b5ca3", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#cddcee", "tint": "#eaf2fb", "side_bg": "#174a85", "side_ink": "#ffffff", "side_muted": "#d6dde6"},
+  "signal":   {"label": "Signal red", "accent": "#b42318", "accent_text": "#ffffff", "ink": "#1a1d23", "muted": "#4a5260", "rule": "#ead1ce", "tint": "#fbeeed", "side_bg": "#2a2a2a", "side_ink": "#ffffff", "side_muted": "#d6dde6"}
+}

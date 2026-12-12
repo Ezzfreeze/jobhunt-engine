@@ -1,0 +1,10 @@
+:root{ --body: var(--serif); --fs: 10.4pt; --lh: 1.55; --gap: 15pt; --pad-x: 20mm; --pad-y: 18mm; }
+.tpl-longform .name{ font-family: var(--serif); font-weight: 600; font-size: 24pt; }
+.tpl-longform .headline{ font-family: var(--sans); font-size: 10pt; letter-spacing: 0.5pt; }
+.tpl-longform .contact{ font-family: var(--sans); }
+.tpl-longform .cv-head{ border-bottom: 0.8pt solid var(--rule); padding-bottom: 10pt; }
+.tpl-longform body, .tpl-longform .main{ counter-reset: sec; }
+.tpl-longform .sec-title{ font-family: var(--sans); counter-increment: sec; border-bottom: 0; font-size: 10pt; }
+.tpl-longform .sec-title span::before{ content: counter(sec) ".  "; color: var(--muted); }
+.tpl-longform .role-head{ border-bottom: 0.5pt dotted var(--rule); padding-bottom: 2pt; margin-bottom: 4pt; }
+.tpl-longform .role-title{ font-size: 10.8pt; }

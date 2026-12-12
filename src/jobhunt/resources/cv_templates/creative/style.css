@@ -1,0 +1,14 @@
+.tpl-creative .cols{ grid-template-columns: 1fr 56mm; column-gap: 8mm; }
+.tpl-creative .side{ background: var(--tint); border-radius: 3mm; padding: 6mm 5mm; }
+.tpl-creative .name{ font-size: 25pt; font-weight: 800; letter-spacing: -0.6pt; }
+.tpl-creative .name::first-letter{ color: var(--accent); }
+.tpl-creative .headline{ font-weight: 500; }
+.tpl-creative .sec-title{ border: 0; font-size: 11pt; letter-spacing: 0; text-transform: none; position: relative; padding-left: 0; }
+.tpl-creative .sec-title span{ background: linear-gradient(transparent 62%, var(--tint) 62%); padding: 0 2pt; }
+.tpl-creative .side .sec-title span{ background: none; }
+.tpl-creative .side .sec-title{ color: var(--accent); }
+.tpl-creative .side .kv .v{ display:flex; flex-wrap:wrap; gap: 2.5pt; margin-top: 2pt; }
+.tpl-creative .side .kv .sep{ display:none; }
+.tpl-creative .side .kv .tok{ background:#fff; border-radius: 8pt; padding: 0.5pt 6pt; font-size: 8.4pt; }
+.tpl-creative .side .contact{ font-size: 8.6pt; }
+.tpl-creative .bullets li::before{ background: var(--accent); width: 4pt; height: 4pt; }

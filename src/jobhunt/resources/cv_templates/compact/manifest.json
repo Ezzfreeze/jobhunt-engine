@@ -1,0 +1,24 @@
+{
+  "order": 4,
+  "title": "Compact",
+  "description": "Dense one-page layout: tighter type and spacing, skills in two columns. Fits a full CV on one page.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "one_page": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "square",
+  "docx_style": "compact",
+  "palettes": [
+    "slate",
+    "navy",
+    "forest",
+    "charcoal"
+  ],
+  "recommended_for": [
+    "one-page requests",
+    "short work histories",
+    "recruiter speculative CVs"
+  ]
+}

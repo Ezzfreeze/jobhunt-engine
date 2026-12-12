@@ -1,0 +1,11 @@
+:root{ --body: var(--serif); --heading: var(--serif); --fs: 10pt; }
+.tpl-executive .cv-head{ flex-direction: column; align-items: center; text-align: center; padding-bottom: 8pt;
+  border-bottom: 3pt double var(--accent); }
+.tpl-executive .contact{ justify-content: center; }
+.tpl-executive .photo{ order: -1; }
+.tpl-executive .name{ font-size: 23pt; font-weight: 600; letter-spacing: 1.2pt; text-transform: uppercase; }
+.tpl-executive .headline{ font-style: italic; font-weight: 400; color: var(--muted); }
+.tpl-executive .sec-title{ text-transform: none; font-variant: small-caps; letter-spacing: 1.6pt; font-size: 12pt; font-weight: 600;
+  text-align: center; border-bottom: 0; color: var(--accent); }
+.tpl-executive .sec-title span{ padding: 0 8pt; }
+.tpl-executive .bullets li::before{ background: var(--muted); }

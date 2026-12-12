@@ -1,0 +1,12 @@
+.tpl-technical .name{ font-family: var(--mono); font-weight: 700; font-size: 19pt; letter-spacing: -0.5pt; }
+.tpl-technical .name::before{ content: "> "; color: var(--accent); }
+.tpl-technical .headline{ font-family: var(--mono); font-size: 9.6pt; font-weight: 400; }
+.tpl-technical .sec-title{ font-family: var(--mono); text-transform: lowercase; letter-spacing: 0; font-size: 10.4pt; border-bottom: 0.8pt dashed var(--rule); }
+.tpl-technical .sec-title span::before{ content: "## "; opacity: .55; }
+.tpl-technical .role-dates{ font-family: var(--mono); font-style: normal; font-size: 8.2pt; }
+.tpl-technical .kv .k{ display:block; font-family: var(--mono); font-size: 8.8pt; color: var(--accent); }
+.tpl-technical .kv .k::after{ content: ""; }
+.tpl-technical .kv .v{ display:flex; flex-wrap: wrap; gap: 3pt; margin-top: 2pt; }
+.tpl-technical .kv .sep{ display:none; }
+.tpl-technical .kv .tok{ background: var(--tint); border: 0.6pt solid var(--rule); border-radius: 3pt; padding: 0.5pt 5pt; font-size: 8.6pt; }
+.tpl-technical .bullets li::before{ content: "›"; background: none; width:auto; height:auto; top: 0; color: var(--accent); font-weight: 700; }

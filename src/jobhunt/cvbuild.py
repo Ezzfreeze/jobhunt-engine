@@ -143,46 +143,73 @@ def build_model(job, variant=None):
 
 
 # ----------------------------------------------------------------- DOCX
-def _bottom_border(p):
+DOCX_STYLES = {
+    # style -> (body font, heading font, body pt, name pt, heading pt, centred header, heading rule, spacing scale)
+    "classic":   ("Calibri", "Calibri", 10, 21, 11, False, True, 1.0),
+    "modern":    ("Calibri", "Calibri Light", 10, 24, 11, False, False, 1.0),
+    "executive": ("Georgia", "Georgia", 10, 22, 11, True, True, 1.1),
+    "compact":   ("Calibri", "Calibri", 9, 18, 10, False, True, 0.7),
+}
+
+
+def _rgb(hex_):
+    h = hex_.lstrip("#")
+    return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _bottom_border(p, color="2F6F4F"):
     pPr = p._p.get_or_add_pPr(); pbdr = OxmlElement("w:pBdr"); b = OxmlElement("w:bottom")
-    b.set(qn("w:val"), "single"); b.set(qn("w:sz"), "6"); b.set(qn("w:space"), "2"); b.set(qn("w:color"), "2F6F4F")
+    b.set(qn("w:val"), "single"); b.set(qn("w:sz"), "6"); b.set(qn("w:space"), "2"); b.set(qn("w:color"), color)
     pbdr.append(b); pPr.append(pbdr)
 
 
-def render_docx(model, path):
+def render_docx(model, path, style="classic", accent=None):
+    """Single-column, real-text DOCX (ATS-friendly). `style` picks fonts/spacing; `accent` a #hex colour."""
+    font, hfont, body, name_pt, head_pt, centred, rule, k = DOCX_STYLES.get(style, DOCX_STYLES["classic"])
+    acc = _rgb(accent) if accent else ACCENT
+    acc_hex = (accent or ACCENT_HEX).lstrip("#").upper()
     doc = Document()
-    doc.styles["Normal"].font.name = "Calibri"; doc.styles["Normal"].font.size = Pt(10)
+    doc.styles["Normal"].font.name = font; doc.styles["Normal"].font.size = Pt(body)
     for s in doc.sections:
-        s.top_margin = s.bottom_margin = Cm(1.3); s.left_margin = s.right_margin = Cm(1.5)
+        s.top_margin = s.bottom_margin = Cm(1.3 * max(k, 0.85)); s.left_margin = s.right_margin = Cm(1.5)
 
-    def para(text, size=10, color=INK, after=2, bold=False):
-        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(after)
+    def para(text, size=body, color=INK, after=2, bold=False, fname=None, center=False):
+        p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(after * k)
+        if center:
+            p.alignment = 1
         r = p.add_run(text); r.font.size = Pt(size); r.font.color.rgb = color; r.bold = bold
+        if fname:
+            r.font.name = fname
 
-    para(model["name"], size=21, after=0, bold=True)
-    para(model["headline"], size=11, color=ACCENT, after=2)
-    para(model["contact"], size=9, color=GREY, after=2)
+    para(model["name"], size=name_pt, after=0, bold=True, fname=hfont, center=centred,
+         color=acc if style == "modern" else INK)
+    para(model["headline"], size=body + 1, color=acc, after=2, center=centred)
+    para(model["contact"], size=body - 1, color=GREY, after=2, center=centred)
     for heading, blocks in model["sections"]:
         hp = doc.add_paragraph(); hr = hp.add_run(heading.upper())
-        hr.bold = True; hr.font.size = Pt(11); hr.font.color.rgb = ACCENT
-        hp.paragraph_format.space_before = Pt(11); hp.paragraph_format.space_after = Pt(3); _bottom_border(hp)
+        hr.bold = True; hr.font.size = Pt(head_pt); hr.font.color.rgb = acc; hr.font.name = hfont
+        hp.paragraph_format.space_before = Pt(11 * k); hp.paragraph_format.space_after = Pt(3 * k)
+        hp.paragraph_format.keep_with_next = True
+        if rule:
+            _bottom_border(hp, acc_hex)
         for blk in blocks:
             kind = blk[0]
             if kind == "p":
                 para(blk[1])
             elif kind == "small":
-                para(blk[1], size=9.5)
+                para(blk[1], size=body - 0.5)
             elif kind == "kv":
-                p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(2)
-                a = p.add_run(blk[1] + ": "); a.bold = True; a.font.size = Pt(10); a.font.color.rgb = INK
-                b = p.add_run(blk[2]); b.font.size = Pt(10); b.font.color.rgb = INK
+                p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(2 * k)
+                a = p.add_run(blk[1] + ": "); a.bold = True; a.font.size = Pt(body); a.font.color.rgb = INK
+                b = p.add_run(blk[2]); b.font.size = Pt(body); b.font.color.rgb = INK
             elif kind == "role":
-                p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(7); p.paragraph_format.space_after = Pt(0)
-                a = p.add_run(f"{blk[1]} - {blk[2]}"); a.bold = True; a.font.size = Pt(10.5); a.font.color.rgb = INK
-                d = p.add_run("    " + blk[3]); d.italic = True; d.font.size = Pt(9.5); d.font.color.rgb = GREY
+                p = doc.add_paragraph(); p.paragraph_format.space_before = Pt(7 * k); p.paragraph_format.space_after = Pt(0)
+                p.paragraph_format.keep_with_next = True
+                a = p.add_run(f"{blk[1]} - {blk[2]}"); a.bold = True; a.font.size = Pt(body + 0.5); a.font.color.rgb = INK
+                d = p.add_run("    " + blk[3]); d.italic = True; d.font.size = Pt(body - 0.5); d.font.color.rgb = GREY
             elif kind == "bullet":
-                p = doc.add_paragraph(style="List Bullet"); p.paragraph_format.space_after = Pt(2)
-                r = p.add_run(blk[1]); r.font.size = Pt(10); r.font.color.rgb = INK
+                p = doc.add_paragraph(style="List Bullet"); p.paragraph_format.space_after = Pt(2 * k)
+                r = p.add_run(blk[1]); r.font.size = Pt(body); r.font.color.rgb = INK
     doc.save(path)
     return path
 
@@ -234,9 +261,27 @@ def reload_content(path=None):
     return C
 
 
-def build(job=None, out_base=None, variant=None, content_path=None):
+def cv_prefs():
+    """Template defaults from preferences.json: {"cv": {"template", "palette", "photo", "photo_shape"}}."""
+    try:
+        from .score import load_prefs
+        return dict(load_prefs().get("cv") or {})
+    except Exception:
+        return {}
+
+
+def build(job=None, out_base=None, variant=None, content_path=None, template=None, palette=None, photo=None,
+          photo_shape=None):
+    """Write DOCX + PDF. With a template (argument or preferences `cv.template`) the PDF is rendered from
+    that HTML theme via headless Chrome/Edge (falling back to the built-in PDF if no browser), and the DOCX
+    uses the theme's ATS-friendly DOCX style. Without one, the original classic renderer is used."""
     reload_content(content_path)
     model = build_model(job, variant)
+    prefs = cv_prefs()
+    template = template or prefs.get("template")
+    palette = palette or prefs.get("palette")
+    photo = photo if photo is not None else prefs.get("photo")
+    photo_shape = photo_shape or prefs.get("photo_shape")
     cv_dir = str(paths.cv_dir())
     if variant == "allrounder" and not out_base:
         out_base = os.path.join(cv_dir, _stem() + "_AllRounder")
@@ -247,7 +292,21 @@ def build(job=None, out_base=None, variant=None, content_path=None):
             out_base = os.path.join(cv_dir, _stem() + "_General")
     out_base = out_base[:-5] if out_base.lower().endswith(".docx") else out_base
     os.makedirs(os.path.dirname(out_base), exist_ok=True)
-    return {"docx": render_docx(model, out_base + ".docx"), "pdf": render_pdf(model, out_base + ".pdf")}
+    if not template:
+        return {"docx": render_docx(model, out_base + ".docx"), "pdf": render_pdf(model, out_base + ".pdf")}
+    from . import cv_render
+    m, pname, pal = cv_render.resolve(template, palette)
+    res = {"docx": render_docx(model, out_base + ".docx", style=m.get("docx_style", "classic"), accent=pal["accent"]),
+           "template": m["name"], "palette": pname, "notes": []}
+    try:
+        res["pdf"] = cv_render.render(model=model, template=m["name"], palette=pname, photo=photo or None,
+                                      photo_shape=photo_shape, fmt="pdf", out=out_base + ".pdf")
+    except cv_render.BrowserNotFound as e:
+        res["pdf"] = render_pdf(model, out_base + ".pdf")
+        res["notes"].append(f"{e} - used the built-in classic PDF instead")
+    if photo:
+        res["notes"].append(cv_render.UK_PHOTO_NOTE)
+    return res
 
 
 def main():

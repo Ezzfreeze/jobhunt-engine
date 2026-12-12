@@ -1,0 +1,24 @@
+{
+  "order": 6,
+  "title": "Technical",
+  "description": "Monospaced accents, skills as tags and dates in code style. Built for engineering, data and IT roles.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "square",
+  "docx_style": "modern",
+  "palettes": [
+    "teal",
+    "charcoal",
+    "ocean",
+    "forest",
+    "plum"
+  ],
+  "recommended_for": [
+    "IT and data roles",
+    "engineering",
+    "automation"
+  ]
+}

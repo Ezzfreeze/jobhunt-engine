@@ -18,6 +18,7 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 
 from . import __version__, paths
 
@@ -131,12 +132,55 @@ def cmd_job(a):
 
 def cmd_cv(a):
     from . import tools
-    res = tools.draft_cv(a.job_id, "allrounder" if a.allrounder else None)
+    if a.export_jsonresume:
+        from . import cvbuild, jsonresume
+        cvbuild.reload_content()
+        data = jsonresume.export(cvbuild.C, "allrounder" if a.allrounder else "dream")
+        Path(a.export_jsonresume).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"JSON Resume written: {a.export_jsonresume}")
+        print("Use any community theme yourself, e.g.: npx resume-cli export cv.html --theme even")
+        return 0
+    if a.template or a.palette or a.photo or a.no_photo:
+        from . import cvbuild, db as dbmod
+        job = None
+        if a.job_id:
+            r = dbmod.init_db().execute("SELECT * FROM jobs WHERE job_id=?", (a.job_id,)).fetchone()
+            if not r:
+                return _err(f"no job {a.job_id!r}")
+            job = dict(r)
+        try:
+            res = cvbuild.build(job, variant="allrounder" if a.allrounder else None, template=a.template or "classic",
+                                palette=a.palette, photo="" if a.no_photo else a.photo)
+        except ValueError as ex:
+            return _err(str(ex))
+        res["using_fictional_example"] = not paths.cv_content_path().exists()
+    else:
+        res = tools.draft_cv(a.job_id, "allrounder" if a.allrounder else None)
     if "error" in res:
         return _err(res["error"])
     print(f"docx: {res['docx']}\npdf : {res['pdf']}")
+    if res.get("template"):
+        print(f"template: {res['template']} / {res['palette']}")
+    for n in res.get("notes", []):
+        print("note:", n)
     if res["using_fictional_example"]:
         print("note: no cv_content.json yet, so this used the fictional example. Run `jobhunt init --from-cv`.")
+    return 0
+
+
+def cmd_templates(a):
+    from . import cv_render
+    ts = cv_render.list_templates()
+    if a.json:
+        _print_json([{k: v for k, v in t.items() if k != "palette_colours"} for t in ts])
+        return 0
+    print(f"{len(ts)} templates, {sum(len(t['palettes']) for t in ts)} template/palette combinations\n")
+    for t in ts:
+        flag = "ATS-safe" if t["ats_safe"] else "visual  "
+        print(f"  {t['name']:10s} {flag}  {t['description']}")
+        print(f"  {'':10s}           palettes: {', '.join(t['palettes'])}")
+    print("\nUse: jobhunt cv [job_id] --template <name> --palette <name> [--photo me.jpg]")
+    print('Default: set "cv": {"template": ..., "palette": ...} in preferences.json')
     return 0
 
 
@@ -370,6 +414,14 @@ def build_parser():
 
     p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")
     p.add_argument("job_id", nargs="?"); p.add_argument("--allrounder", action="store_true")
+    p.add_argument("--template", help="CV design (see `jobhunt templates`)")
+    p.add_argument("--palette", help="colour palette for the template")
+    p.add_argument("--photo", metavar="IMAGE", help="add a headshot (.jpg/.png/.webp); off by default")
+    p.add_argument("--no-photo", action="store_true", help="ignore a photo set in preferences")
+    p.add_argument("--export-jsonresume", metavar="FILE", help="write your CV as JSON Resume (for community themes)")
+
+    p = add("templates", cmd_templates, "List CV designs and colour palettes")
+    p.add_argument("--json", action="store_true")
 
     p = add("review", cmd_review, "Record your read of a full advert: likelihood 0-100 + reason")
     p.add_argument("job_id"); p.add_argument("likelihood", type=int); p.add_argument("reason")
