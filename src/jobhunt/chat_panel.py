@@ -40,7 +40,7 @@ html[data-chat=open] .chat-rail{display:none}
 .chat-tog .sd{position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--gray-500);box-shadow:0 0 0 2px var(--bg-200)}
 .chat[data-dot=busy] .sd{background:var(--blue-700);animation:pulse 1.6s ease-in-out infinite}
 .chat[data-dot=warn] .sd{background:var(--amber-700)}.chat[data-dot=err] .sd{background:var(--red-700)}
-.chat-tip{position:absolute;right:52px;top:12px;width:200px;background:var(--gray-1000);color:#000;font-size:12px;padding:8px 10px;border-radius:6px;line-height:1.4}
+.chat-tip{position:absolute;right:52px;top:84px;width:200px;background:var(--gray-1000);color:#000;font-size:12px;padding:8px 10px;border-radius:6px;line-height:1.4}
 .chat-tip button{border:0;background:none;color:#000;text-decoration:underline;cursor:pointer;padding:0;font:inherit;margin-left:4px}
 .chat-panel{display:none;flex-direction:column;height:100%;position:relative;min-width:0}
 html[data-chat=open] .chat-panel{display:flex}

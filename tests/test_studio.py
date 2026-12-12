@@ -41,3 +41,14 @@ def test_advert_is_text():
     page, _ = dashboard([{'description': example}], [], set(), lambda j: '—')
     assert example not in page
     assert json.loads(re.search(r'id="studio-data">(.*?)</script>', page)[1])['roles'][0]['description'] == example
+
+
+def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
+    """Studio must not undo advert reading: read roles first, unread ones labelled, and every card can be skipped."""
+    from jobhunt.paths import resource
+    js = resource("studio.js").read_text(encoding="utf-8")
+    assert "dataset.read !== '0'" in js                      # read state comes from the board row
+    assert "live.filter(j => isRead(" in js                  # read roles ordered first on Today
+    assert "jh-unread" in js and "'not read yet'" in js      # unread roles are labelled
+    assert "nfm jh-nfm" in js and "dataset.job = j.id" in js  # reuses the board's Not-for-me popup
+    assert "new MutationObserver(() => route())" in js       # skipped roles vanish from Studio

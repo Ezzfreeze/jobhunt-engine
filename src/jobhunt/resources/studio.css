@@ -589,3 +589,6 @@
     font-size: 30px
   }
 }
+
+.jh-unread{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid currentColor;border-radius:999px;font-size:11px;color:var(--amber-700,#b45309);vertical-align:middle}
+.match .jh-nfm{flex:none;align-self:center;margin:0 12px 0 4px;opacity:.6}.match .jh-nfm:hover,.match .jh-nfm:focus{opacity:1}

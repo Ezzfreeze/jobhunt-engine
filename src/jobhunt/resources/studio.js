@@ -19,6 +19,8 @@
     compact = false,
     dragging = null;
 
+  const isRead = i => !rows[i] || rows[i].dataset.read !== '0';
+
   function button(label, fn, cls = 'btn') {
     const b = el('button', cls, label);
     b.type = 'button';
@@ -100,8 +102,21 @@
     const score = el('span', 'score-badge', j.score + ' pts');
     score.title = rows[i].cells[0].title;
     b.append(mark(j), text, score);
+    if (!isRead(i)) {      // title-only score: say so, like the table's chip
+      const chip = rows[i].querySelector('.tg.unread');
+      const u = el('span', 'jh-unread', chip ? chip.textContent : 'not read yet');
+      u.title = chip ? chip.title : "Score is from the title only - the full advert hasn't been read yet";
+      text.append(u)
+    }
     wrap.append(b);
     if (home) wrap.append(save(j));
+    const nope = el('button', 'btn xs icon ghost nfm jh-nfm', '⊘');   // reuses the board's "Not for me" popup
+    nope.type = 'button';
+    nope.dataset.job = j.id;
+    nope.dataset.title = j.title || '';
+    nope.title = 'Not for me - take it off the board and say why';
+    nope.setAttribute('aria-label', 'Not for me');
+    wrap.append(nope);
     return wrap
   }
 
@@ -114,7 +129,9 @@
     });
     $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
     if (first) $('greeting').textContent += ', ' + first + '.';
-    const matches = roles.filter((j, i) => rows[i].isConnected);
+    const live = roles.filter((j, i) => rows[i].isConnected);
+    // read adverts first: a title-only score is a guess until the advert has been read
+    const matches = [...live.filter(j => isRead(roles.indexOf(j))), ...live.filter(j => !isRead(roles.indexOf(j)))];
     const badge = document.querySelector('.jh-total');
     if (badge) badge.textContent = matches.length;
     $('jh-summary').textContent = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
@@ -271,6 +288,9 @@
       lanes.append(lane)
     })
   }
+
+  // a role taken off the board (Not for me) disappears from Studio straight away
+  new MutationObserver(() => route()).observe(table.tBodies[0] || table, {childList: true});
 
   function route() {
     const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
