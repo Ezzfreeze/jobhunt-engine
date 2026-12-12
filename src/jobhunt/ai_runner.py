@@ -229,5 +229,7 @@ def _fake_from_env():
             return data.get("questions", {"questions": []})
         if "TASK: INTERVIEW_MAPPING" in prompt:
             return data.get("mapping", {})
+        if "TASK: ADVERT_READ" in prompt:
+            return data.get("advert", {"likelihood": 50, "reason": "fake read"})
         return {}
     return fn

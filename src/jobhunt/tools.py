@@ -141,7 +141,7 @@ def record_review(job_id: str, likelihood: int, reason: str, haves: list[str] | 
 
 # ------------------------------------------------------------------ harvest / pipeline
 def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: str = "indeed,linkedin",
-                 seed: str | None = None) -> dict:
+                 seed: str | None = None, auto_read: bool | None = None) -> dict:
     """Harvest fresh roles (optional), then score, store and report. Returns counts + log."""
     from . import run_daily
     log = []
@@ -161,7 +161,7 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
         if pjobs:   # merge community-portals boards into the same seed file
             path = _merge_seed(path, pjobs)
         seed = seed or path
-    res, out = _quiet(run_daily.run, seed=seed)
+    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read)
     res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
     return res
 
@@ -197,10 +197,27 @@ def _merge_seed(path, extra):
 
 
 def search_jobs(hours: int = 48, per: int = 15, sites: str = "indeed,linkedin") -> dict:
-    """Harvest fresh roles with JobSpy using the searches in preferences, score them, return the new board top."""
-    res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites)
+    """Harvest fresh roles with JobSpy using the searches in preferences, score them, return the new board top.
+    (Advert reading is left to read_adverts so this call returns quickly.)"""
+    res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites, auto_read=False)
     res["board"] = list_board(15)
     return res
+
+
+def read_adverts(limit: int = 10, job_id: str | None = None, provider: str | None = None) -> dict:
+    """Read the FULL advert of board candidates (or one job) with the person's AI, record the reads and rescore.
+    Filters run first; reads are budgeted per day. provider: claude|codex|gemini|antigravity|ollama|rules."""
+    from . import advert_read
+    res, _ = _quiet(advert_read.run, limit=limit, job_id=job_id, provider=provider, trigger="mcp", log=lambda *_: None)
+    return res
+
+
+def skip_job(job_id: str, reason: str = "", chips: list[str] | None = None) -> dict:
+    """Mark a role 'not for me' ONLY when the person says so: takes it off the board and records why, so
+    the advert reader calibrates similar roles. chips: wrong level | people-manager role | wrong sector |
+    too far | pay too low | not my skills."""
+    from . import fit_feedback
+    return fit_feedback.skip_job(job_id, reason, chips, trigger="mcp")
 
 
 # ------------------------------------------------------------------ CVs

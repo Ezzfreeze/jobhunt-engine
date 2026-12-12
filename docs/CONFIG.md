@@ -140,3 +140,23 @@ Default look for generated CVs. Leave it out to keep the original classic PDF.
 | `palette` | Colour palette for that design, e.g. `"teal"` (defaults to the design's first) |
 | `photo` | Path to a headshot (`.jpg`/`.png`/`.webp`), or `""` for none (the default; see the UK note in [CV_TEMPLATES.md](CV_TEMPLATES.md)) |
 | `photo_shape` | `"round"` or `"square"` |
+
+## `review` (optional): automatic advert reading
+
+After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | Read automatically at the end of every run. `false` = only when you run `jobhunt read` or press "Read new adverts now" |
+| `provider` | (your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (no AI). A local Ollama model is a good choice for bulk reads |
+| `model` | | Model name for the provider (e.g. an Ollama model) |
+| `pre_bar_offset` | `10` | Roles scoring at least the board bar minus this on title alone get read, so borderline roles get a fair look |
+| `daily_cap` | `40` | AI reads per day. Roles over the cap wait until tomorrow and are counted in the run log. Rules reads are free and uncapped |
+| `max_concurrency` | `1` | Parallel AI reads (1 or 2) |
+| `timeout` | `120` | Seconds per AI read |
+| `reread_days` | `30` | Don't re-read (or re-try) the same advert within this many days |
+| `min_chars` | `600` | A harvested description at least this long counts as the full advert; shorter ones are fetched from the job page |
+| `fetch_pause` | `1.5` | Seconds between page fetches to the same site |
+| `essential_cap` | `35` | Likelihood ceiling when an essential requirement is missing (10 lower with two or more) |
+
+The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).

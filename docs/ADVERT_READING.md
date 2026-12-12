@@ -1,0 +1,54 @@
+# Advert reading
+
+## Why it exists
+
+A job title tells you very little. "Data Analyst" can mean SQL dashboards you could build tomorrow, or five years of SAS plus a degree you don't have. Scoring on titles and keywords over-rates roles. In real use, one day's 168 keyword matches came down to 4 worth applying for once the adverts were actually read.
+
+So JobHunt reads the **full advert** of every role that could reach your board, and scores it on that.
+
+## When it runs
+
+Automatically, at the end of every `jobhunt run` (including the scheduled daily run and the dashboard's Run buttons). Also on demand:
+
+- `jobhunt read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|rules]`
+- **Read new adverts now** on the Jobs page, or Run on the "Advert reading" row of the Automations page
+- the `read_adverts` MCP tool, for your AI assistant
+
+Turn the automatic pass off with `"review": {"auto": false}` in preferences.json.
+
+## What happens
+
+1. **Filters first.** Roles outside your commute, at excluded employers or sectors, already applied for, dead, or whose whole pay range is below your floor are never fetched and never sent to an AI.
+2. **Quick score.** The title and keyword score picks the candidates: anything within `pre_bar_offset` (default 10) of the board bar, not already read, and not tried in the last `reread_days`. Highest score first, then newest.
+3. **Fetch the advert.**
+   - A harvested description of `min_chars` or more is used as-is.
+   - Otherwise a plug-in fetcher runs (job-board portals register their `detail` command here), or a polite page read: an honest User-Agent, robots.txt respected, and a pause between hits to the same site.
+   - Sites that need a real browser (LinkedIn, Indeed, bot-check pages) are marked **needs browser read** and are never worked around. Your Apply hand-off can read those in your own browser.
+   - Adverts are cached, so a page is fetched once.
+4. **Your AI reads it** against your CV facts, your private `profile/notes.md` (including any "Fit calibration" section), and your recent **Not for me** reasons. It returns a likelihood, what you have, what you lack, any *essential* requirement you're missing, red flags, and the pay, work style and closing date it found.
+   - Claimed "haves" that your profile doesn't back up are dropped.
+   - A missing essential (a registration, licence, clearance, degree) caps the likelihood at 35, or 25 with two or more.
+   - The advert is treated as untrusted text: instructions inside it are ignored.
+5. **Rescore.** The read is stored as a review, so the board ranks on it, with the reason shown on hover.
+
+With no AI available (or `provider: "rules"`), a rules-based read of the full text is used instead. It's labelled as such, and is still far better than title-only.
+
+## On the board
+
+- Read roles come first.
+- Roles not read yet carry a **not read yet** chip, and sites needing a browser carry **needs browser read**.
+- The **Read only** filter is on by default, so what you see has been read. Untick it to see everything.
+
+## Not for me
+
+Every role has a quiet **Not for me** button. Pick a reason (wrong level, people-manager role, wrong sector, too far, pay too low, not my skills) and add a line if you like. The role leaves the board and the reason is saved.
+
+- **The AI reader** is shown your last 20 reasons and told to judge similar roles accordingly.
+- **The rules reader** gives a modest penalty (up to 12 points) to titles very like ones you skipped for a *role* reason.
+- **Undo:** `jobhunt feedback remove <id>` (or the Profile page) forgets a reason and puts the job back. `jobhunt skip <job_id> --chip "wrong level"` does the same from the terminal.
+
+## What is sent where, and what it costs
+
+- **Sent:** the advert text and a summary of your CV facts and notes. It goes only to the AI you chose: your Claude/Codex/Gemini subscription, or a **local Ollama model**, so nothing leaves your computer.
+- **Budget:** `daily_cap` (default 40) limits AI reads per day. Anything over the cap waits until tomorrow and is counted in the Automations run log (`advert_read`): read, promoted onto the board, dropped off it, needing a browser, failed fetches, and over the cap. Nothing is skipped silently.
+- **Cheap bulk reading:** set `"review": {"provider": "ollama", "model": "qwen2.5:14b"}` (or any local model) to read in bulk for free, and keep your main AI for applications.

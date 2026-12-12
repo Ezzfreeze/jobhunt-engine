@@ -29,13 +29,13 @@ def build_server():
             raise SystemExit('The MCP server needs the mcp extra:  pip install "jobhunt-engine[mcp]"') from e
     mcp = Server("jobhunt", instructions=INSTRUCTIONS)
     for fn in (tools.get_profile, tools.list_board, tools.get_job, tools.record_review, tools.search_jobs,
-               tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights):
+               tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job):
         mcp.tool()(fn)
 
     @mcp.tool()
     def rescore_board() -> dict:
         """Re-score every stored job with the current preferences (no harvesting)."""
-        r = tools.run_pipeline(harvest=False)
+        r = tools.run_pipeline(harvest=False, auto_read=False)
         r.pop("log", None)
         return r
 
