@@ -267,10 +267,11 @@ def score_job(job, prefs=None):
         have = job.get("likelihood_haves") or have
         gaps = job.get("likelihood_gaps") or gaps
         like_r = "read full advert: " + (job.get("likelihood_reason") or "")
-    elif len(str(job.get("description") or "")) < UNREAD_MIN_CHARS:
-        # Nobody has read this advert: a title match is a guess, so it can't look like a sure thing.
+    else:
+        # No read of the advert by the person or their AI: keyword matching (title or full text) is a guess,
+        # so it can't look like a sure thing. Only a real read can go above UNREAD_CAP.
         if like > UNREAD_CAP:
-            like_r += f" (title only - capped at {UNREAD_CAP}% until the advert is read)"
+            like_r += f" (keyword estimate - capped at {UNREAD_CAP}% until the advert is read)"
         like = min(like, UNREAD_CAP)
     if job.get("expired"):
         excluded, exreason = True, "advert expired / taken down"

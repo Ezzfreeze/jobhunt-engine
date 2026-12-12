@@ -404,6 +404,8 @@ def test_unread_roles_are_capped_until_the_advert_is_read():
            "description": "", "salary_min": 45000}
     s = score.score_job(job, prefs)
     assert s["likelihood"] <= score.UNREAD_CAP
+    long_text = score.score_job(dict(job, description="compliance analyst reporting stakeholder " * 60), prefs)
+    assert long_text["likelihood"] <= score.UNREAD_CAP         # keyword match on a long advert is still a guess
     read = score.score_job(dict(job, likelihood_override=88, likelihood_reason="read it"), prefs)
     assert read["likelihood"] == 88                     # a real read can go higher
 
