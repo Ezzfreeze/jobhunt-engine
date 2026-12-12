@@ -4,8 +4,9 @@
 Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `runs`.
 Two kinds of runner:
   local  - the app can run it itself (`jobhunt run`) -> Run button executes now
-  claude - needs a Claude session (Chrome / Gmail connector) -> Run button queues an
-           agent_task 'sweep:<key>' that Claude drains next time it opens JobHunt
+  claude - needs an AI assistant (browser / email access) -> Run button queues an
+           agent_task 'sweep:<key>' and hands it straight to the user's AI (jobhunt.dispatch)
+  action - on-demand work logged here too: apply_prep (AI hand-off) and cv_draft (instant)
 
   python -m jobhunt.automation backfill            # rebuild history from run.log / jobs / app_events
   jobhunt sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
@@ -25,6 +26,8 @@ AUTOMATIONS = [
     ("indeed", "Indeed harvest", "source", "browser", "uk.indeed.com", 24, "claude"),
     ("linkedin", "LinkedIn harvest", "source", "browser", "linkedin.com/jobs", 48, "claude"),
     ("alerts", "Job-alert emails", "source", "gmail", "Indeed · LinkedIn · Reed alerts", 24, "claude"),
+    ("apply_prep", "Apply prep (AI hand-off)", "action", "ai", "your AI assistant (background)", 24, "claude"),
+    ("cv_draft", "CV drafts", "action", "builder", "CV builder (instant)", 24, "local"),
 ]
 BY_KEY = {a[0]: a for a in AUTOMATIONS}
 
@@ -190,6 +193,11 @@ def trigger(key):
     if not a:
         return {"ok": False, "error": "unknown automation"}
     c = conn()
+    if key == "cv_draft":
+        return {"ok": True, "state": "idle"}
+    if key == "apply_prep":
+        from . import dispatch
+        return dispatch.kick(force=True)
     if a[6] == "local":
         if key in _running:
             return {"ok": True, "state": "running"}
@@ -202,6 +210,11 @@ def trigger(key):
         c.execute("INSERT INTO agent_tasks (job_id, action, status, created_at, updated_at) VALUES (NULL,?, 'queued',?,?)",
                   (action, now(), now()))
         c.commit()
+    try:
+        from . import dispatch
+        dispatch.kick_async()   # hand it straight to the user's AI (one task at a time)
+    except Exception:
+        pass
     return {"ok": True, "state": "queued"}
 
 
@@ -216,7 +229,8 @@ def _run_local(key):
     started = now()
     try:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        cmd = [sys.executable, "-m", "jobhunt", "run"] + ([] if key == "jobspy" else ["--no-harvest"])
+        # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
+        cmd = [sys.executable, "-m", "jobhunt", "run"]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore",
                            timeout=1800, cwd=str(paths.home()), env=env,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -267,7 +281,7 @@ def snapshot(c):
             health = "never"
         elif last["status"] == "failed":
             health = "failed"
-        elif age_h > cad * 1.5:
+        elif kind != "action" and age_h > cad * 1.5:  # on-demand actions are never 'stale'
             health = "stale"
         elif last["status"] == "warn":
             health = "warn"

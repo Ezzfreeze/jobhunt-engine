@@ -152,10 +152,10 @@ def cmd_review(a):
 
 def cmd_apply_log(a):
     from . import tools
-    res = tools.log_application(a.job_id, a.title, a.company, a.url, a.method, a.cv, a.notes, a.date)
+    res = tools.log_application(a.job_id, a.title, a.company, a.url, a.method, a.cv, a.notes, a.date, a.stage)
     if "error" in res:
         return _err(res["error"])
-    print(f"logged application #{res['app_id']}: {res['title']} @ {res['company']}")
+    print(f"logged application #{res['app_id']} ({res['stage']}): {res['title']} @ {res['company']}")
     return 0
 
 
@@ -210,6 +210,45 @@ def cmd_sweep_log(a):
               (automation.now(), "sweep:" + a.key))
     c.commit()
     print(f"logged {a.key}: found {a.found}, new {a.new}")
+    return 0
+
+
+def cmd_dispatch(a):
+    from . import dispatch
+    if a.action == "status":
+        rows = dispatch.status()
+        _print_json(rows) if rows else print("nothing queued or with your AI")
+        print(f"worker: {dispatch.worker_key() or 'none found'}")
+        return 0
+    if a.action == "kick":
+        res = dispatch.kick(dry_run=a.dry_run, force=True)
+        _print_json(res)
+        return 0 if res.get("ok") else 1
+    if a.action == "finish":
+        if a.task_id is None or not a.status:
+            return _err("usage: jobhunt dispatch finish <task_id> ok|warn|failed \"result\" [found] [new]")
+        res = dispatch.finish(a.task_id, a.status, a.result or "", a.found, a.new, chain=not a.no_chain)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"task {a.task_id} -> {res['status']}")
+        if not a.no_chain:   # give the next hand-off a moment before this process exits
+            import time
+            time.sleep(2)
+        return 0
+    return _err("dispatch status|kick|finish")
+
+
+def cmd_open_ai(a):
+    from . import ai_session
+    res = ai_session.open_session(a.ai, dry_run=a.dry_run)
+    if a.dry_run:
+        _print_json(res)
+        return 0
+    if not res.get("ok"):
+        return _err(res.get("error") or res.get("message"))
+    print(res.get("message") or "opened")
+    if not res.get("launched"):
+        print(res.get("manual", ""))
     return 0
 
 
@@ -340,6 +379,8 @@ def build_parser():
     p.add_argument("--method", default="", help='e.g. "company site", "Indeed Easy Apply"')
     p.add_argument("--cv", default="", help="which CV you sent"); p.add_argument("--notes", default="")
     p.add_argument("--date", help="YYYY-MM-DD if not today")
+    p.add_argument("--stage", default="applied", choices=("applied", "prepared"),
+                   help="prepared = filled in, waiting for you to press Submit")
 
     p = add("outcome", cmd_outcome, "Log a reply: ack|screening|assessment|interview|offer|rejected|closed|withdrawn")
     p.add_argument("app_id", type=int); p.add_argument("stage")
@@ -360,6 +401,19 @@ def build_parser():
     p.add_argument("key", help="gmail|reed|indeed|linkedin|alerts|jobspy"); p.add_argument("found", type=int)
     p.add_argument("new", type=int); p.add_argument("note", nargs="?", default="")
     p.add_argument("--status", default="ok", choices=("ok", "warn", "failed"))
+
+    p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")
+    p.add_argument("action", choices=("status", "kick", "finish"))
+    p.add_argument("task_id", nargs="?", type=int); p.add_argument("status", nargs="?")
+    p.add_argument("result", nargs="?", default=""); p.add_argument("found", nargs="?", type=int)
+    p.add_argument("new", nargs="?", type=int)
+    p.add_argument("--dry-run", action="store_true", help="kick: show the command, start nothing")
+    p.add_argument("--no-chain", action="store_true", help="finish: don't start the next task")
+
+    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your JobHunt folder - "
+                                     "also the one-time 'trust this folder' step")
+    p.add_argument("--ai", help="claude|codex|gemini|antigravity (default: your hand-off AI)")
+    p.add_argument("--dry-run", action="store_true", help="show what would open; open nothing")
 
     p = add("doctor", cmd_doctor, "Check your install, profile, database and connectivity")
     p.add_argument("--offline", action="store_true", help="skip the network check")

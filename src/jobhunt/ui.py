@@ -49,6 +49,9 @@ a{color:inherit;text-decoration:none}
 h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin:0}
 .lede{color:var(--gray-900);font-size:13px;margin:6px 0 0}
 /* primitives */
+.trustbn{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 16px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}
+.trustbn .tx{flex:1;min-width:0}.trustbn b{font-weight:600}
+@media (max-width:640px){.trustbn{flex-wrap:wrap}}
 .btn{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border-radius:6px;border:1px solid var(--gray-300);background:transparent;color:var(--gray-1000);font:500 13px var(--sans);cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
 .btn:hover{background:var(--gray-100);border-color:var(--gray-400)}
 .btn.primary{background:var(--gray-1000);color:#000;border-color:var(--gray-1000)}
@@ -224,7 +227,7 @@ def when(iso):
     return f"{day} {t:%H:%M}"
 
 
-def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script=""):
+def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner=""):
     status = status or {}
     counts = counts or {}
     nav = "".join(
@@ -246,7 +249,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
 <nav class="nav"><div class="sec">Workspace</div>{nav}</nav>
 <div class="sidefoot">{foot}</div></aside>
 <div class="main"><header class="top"><div class="crumbs">{cr}</div><div class="right">{top_right}</div></header>
-<main class="content">{body}</main></div></div>
+<main class="content">{banner}{body}</main></div></div>
 <div id="toast"></div>
 <script>
 function toast(m){{const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}}
@@ -254,6 +257,13 @@ document.querySelectorAll('[data-run]').forEach(b=>b.addEventListener('click',as
  b.disabled=true;const r=await fetch('/action',{{method:'POST',headers:{{'Content-Type':'application/json'}},
  body:JSON.stringify({{action:'run',automation:b.dataset.run}})}}).then(r=>r.json()).catch(()=>({{ok:false}}));
  if(!r.ok){{toast('Could not start run');b.disabled=false;return}}
- toast(r.state==='queued'?'Queued — Claude runs it next session':'Running now…');setTimeout(()=>location.reload(),r.state==='queued'?900:4000)}}));
+ toast(r.state==='queued'?'Handed to your AI - it runs now (one task at a time)':'Running now…');setTimeout(()=>location.reload(),r.state==='queued'?900:4000)}}));
+document.querySelectorAll('[data-openai]').forEach(b=>b.addEventListener('click',async()=>{{
+ b.disabled=true;const r=await fetch('/action',{{method:'POST',headers:{{'Content-Type':'application/json'}},
+ body:JSON.stringify({{action:'open_ai_session'}})}}).then(r=>r.json()).catch(()=>({{ok:false,error:'no response'}}));
+ toast(r.ok?(r.message||'Opened'):(r.error||'Could not open a terminal'));b.disabled=false}}));
+(function(){{const bn=document.getElementById('trustbanner');if(!bn)return;let k='jh-trust-dismissed';
+ try{{if(sessionStorage.getItem(k)===bn.dataset.sig){{bn.remove();return}}}}catch(e){{}}
+ const x=bn.querySelector('[data-dismiss]');if(x)x.addEventListener('click',()=>{{try{{sessionStorage.setItem(k,bn.dataset.sig)}}catch(e){{}}bn.remove()}});}})();
 {script}
 </script></body></html>"""

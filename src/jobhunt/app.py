@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JobHunt local app — interactive dashboard with Draft CV / Apply buttons.
 
-Buttons enqueue tasks into agent_tasks; Claude drains them in-session. Once a
+Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (jobhunt.dispatch). Once a
 Draft CV is generated (file exists in ~/.jobhunt/cv/), the Draft button is replaced by
 a thumbnail link that opens the CV (served from /cv/<job_id>). The page polls
 /state every few seconds so this updates live.
@@ -83,7 +83,7 @@ def build_state(conn, scored):
     for j in scored:
         jid = j["job_id"]; t = ts.get(jid, {})
         draft = "done" if os.path.exists(cv_path(j)) else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
-        apply_s = "done" if t.get("apply") == "done" else ("queued" if t.get("apply") in ("queued", "doing") else "none")
+        apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
@@ -102,7 +102,39 @@ def state_html(scored, state):
             for j in scored}
 
 
-def shell_ctx(conn, snap=None, hide_run=False):
+def trust_banner() -> str:
+    """One-time Claude folder-trust banner (Jobs + Automations), or ''."""
+    from . import ai_session, ui
+    try:
+        need = ai_session.needs_trust_step()
+    except Exception:
+        need = None
+    if not need:
+        return ""
+    sig = f"{need['reason']}"
+    return (f'<div class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status"><div class="tx">'
+            f'<b>One-time step: let Claude work in your JobHunt folder.</b> Claude Code asks you to trust a folder '
+            f'before it can work there on its own - until then, Apply and AI sweeps wait in the queue '
+            f'({ui.e(need["reason"])}). Open Claude, answer <b>Yes</b> to the trust question, and close it.</div>'
+            f'<button class="btn sm" data-openai>Open Claude here</button>'
+            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></div>')
+
+
+def ai_button() -> str:
+    """Top-bar button to start an interactive session with the user's AI any time."""
+    from . import dispatch, ai_session
+    try:
+        key = dispatch.worker_key()
+    except Exception:
+        key = None
+    if not key:
+        return ""
+    name = ai_session.CLI_NAMES.get(key, key)
+    return (f'<button class="btn" data-openai title="Open a {name} session in your JobHunt folder - watch or steer '
+            f'the work">Open {name} session</button>')
+
+
+def shell_ctx(conn, snap=None, hide_run=False, banner=False):
     """Sidebar counts + status footer + top-bar status shared by every page."""
     from . import automation, ui
     snap = snap or automation.snapshot(automation.conn())
@@ -126,7 +158,8 @@ def shell_ctx(conn, snap=None, hide_run=False):
         ui.ago(lh["started_at"]) if lh else "never")
     if not hide_run:
         top += ('<button class="btn" data-run="daily_scan" title="Re-score the board now">%sRun daily scan</button>' % ui.ICONS["refresh"])
-    return {"status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
+    top = ai_button() + top
+    return {"banner": trust_banner() if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
             "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top}
 
@@ -192,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             ac = automation.conn()
             snap = automation.snapshot(ac)
             body, script = automations_page.build(snap)
-            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True), script=script))
+            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True), script=script))
             return
         if self.path.startswith("/state"):
             scored = load_scored(conn, prefs)
@@ -208,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
         apps = [dict(r) for r in conn.execute("SELECT title, company, url, stage, applied_at FROM applications")]
         from . import jobs_page, ui
         body, script = jobs_page.build(scored, prefs, state, apps)
-        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn), script=script))
+        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True), script=script))
 
     def do_POST(self):
         if self.path != "/action":
@@ -243,6 +276,10 @@ class Handler(BaseHTTPRequestHandler):
             from . import automation
             self._send(200, json.dumps(automation.set_enabled(data.get("automation"), action == "resume")), "application/json")
             return
+        if action == "open_ai_session":
+            from . import ai_session
+            self._send(200, json.dumps(ai_session.open_session(data.get("ai"))), "application/json")
+            return
         if action == "run":
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")
@@ -252,15 +289,43 @@ class Handler(BaseHTTPRequestHandler):
             return
         conn = dbmod.init_db()
         tid = dbmod.enqueue_task(conn, data.get("job_id"), action)
-        self._send(200, json.dumps({"ok": True, "task_id": tid}), "application/json")
+        if action == "draft_cv" and data.get("job_id"):
+            # Drafting needs no AI - build it now so the button responds in seconds.
+            threading.Thread(target=build_cv_now, args=(tid, data.get("job_id")), daemon=True).start()
+        elif action == "apply":
+            from . import dispatch
+            dispatch.kick_async()   # hand it straight to the user's AI (Apply needs a browser + a human Submit)
+        self._send(200, json.dumps({"ok": True, "task_id": tid, "instant": action == "draft_cv"}), "application/json")
 
 
-def main(port=None, host=None, open_browser=False):
+def build_cv_now(task_id, job_id):
+    """Build the tailored DOCX + PDF straight away, mark the task, and log it on the Automations page."""
+    from . import automation, tools
+    conn = dbmod.init_db()
+    try:
+        dbmod.set_task(conn, task_id, "doing")
+        out = tools.draft_cv(job_id)
+        if "error" in out:
+            raise ValueError(out["error"])
+        dbmod.set_task(conn, task_id, "done", "built: " + os.path.basename(out["pdf"]))
+        row = conn.execute("SELECT title, company FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        what = f"{row['title']} @ {row['company']}" if row else job_id
+        automation.log_run(automation.conn(), "cv_draft", 1, 1, f"{what} - DOCX + PDF", "ok", "dashboard")
+    except Exception as e:  # visible reason instead of a silently stuck task
+        dbmod.set_task(conn, task_id, "failed", f"build failed: {e}"[:200])
+        automation.log_run(automation.conn(), "cv_draft", None, None, f"build failed for {job_id}: {e}"[:160],
+                           "failed", "dashboard")
+
+
+def main(port=None, host=None, open_browser=False, dispatch_poller=True):
     """Serve the dashboard until Ctrl+C."""
     global HOST, PORT
     HOST = host or HOST
     PORT = int(port or PORT)
     dbmod.init_db()
+    if dispatch_poller:
+        from . import dispatch
+        dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"JobHunt dashboard -> {url}  (Ctrl+C to stop)")

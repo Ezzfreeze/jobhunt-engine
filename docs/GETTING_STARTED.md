@@ -119,6 +119,10 @@ The computer has to be on (or asleep with "wake to run" ticked on Windows) at th
 
 ## 7. Let your AI assistant help
 
+Pressing **Apply** on the dashboard hands the job straight to your AI (Claude Code prepares it in Chrome and stops
+before Submit). With Claude Code there's a one-time step: run `jobhunt open-ai` and answer **Yes** when Claude asks
+whether to trust your JobHunt folder. Details: [AI_ASSISTANTS.md](AI_ASSISTANTS.md#hand-off-buttons-start-your-ai).
+
 See [AI_ASSISTANTS.md](AI_ASSISTANTS.md).
 
 ## Troubleshooting

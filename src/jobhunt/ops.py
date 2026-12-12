@@ -107,6 +107,12 @@ def doctor(network=True) -> int:
                    f"{t.version} - {', '.join(bits)}".strip(" -"))
     except Exception as e:  # detection must never break doctor
         _check(r, WARN, "AI tools", f"detection failed: {e}")
+    try:
+        from . import dispatch
+        lvl, msg = dispatch.trust_check()
+        _check(r, OK if lvl == "ok" else WARN, "AI hand-off", msg)
+    except Exception as e:
+        _check(r, WARN, "AI hand-off", f"check failed: {e}")
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")

@@ -34,13 +34,13 @@ def render_cvslot(jid, st):
         return (f'<a class="btn xs icon ghost done" href="{e(st["cv_url"])}" target="_blank" rel="noopener" title="Tailored CV ready - open it">'
                 f'{DOC}</a>')
     if st.get("draft") == "queued":
-        return f'<span class="btn xs icon ghost busy" title="CV queued - Claude drafts it next session">{DOC}</span>'
+        return f'<span class="btn xs icon ghost busy" title="Building your CV - a few seconds">{DOC}</span>'
     return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
 
 
 def render_apply(jid, st):
     ap = (st or {}).get("apply", "none")
-    label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued"}.get(ap)
+    label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
     if label:
         return f'<span class="btn xs icon ghost busy" title="{label}">{SEND}</span>'
     return f'<button class="btn xs icon ghost applybtn" data-job="{e(jid)}" title="Prepare the application - Claude fills it in, you press Submit">{SEND}</button>'
@@ -193,7 +193,7 @@ function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{co
 document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply()}));
 q.addEventListener('input',apply);
 function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,action})})
- .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'CV queued - Claude drafts it next session':'Application queued - Claude prepares it, you submit');setTimeout(refresh,500)})
+ .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
  .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);

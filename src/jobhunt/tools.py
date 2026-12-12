@@ -56,7 +56,14 @@ def get_profile() -> dict:
         "have_skills": p.get("likelihood", {}).get("have_skills", []),
         "employer_exclude": p.get("scoring", {}).get("employer_exclude", []),
         "board_bar": p.get("report", {}).get("min_score_to_list", 45),
+        "notes": _notes(),
     }
+
+
+def _notes() -> str:
+    """The person's private rules/context (profile/notes.md) - read it before acting for them."""
+    n = paths.profile_dir() / "notes.md"
+    return n.read_text(encoding="utf-8") if n.exists() else ""
 
 
 # ------------------------------------------------------------------ board
@@ -170,8 +177,11 @@ def draft_cv(job_id: str | None = None, variant: str | None = None) -> dict:
 # ------------------------------------------------------------------ applications / outcomes
 def log_application(job_id: str | None = None, title: str | None = None, company: str | None = None,
                     url: str | None = None, method: str = "", cv_variant: str = "", notes: str = "",
-                    applied_on: str | None = None) -> dict:
-    """Record an application the PERSON has submitted (this tool never submits anything)."""
+                    applied_on: str | None = None, stage: str = "applied") -> dict:
+    """Record an application the PERSON has submitted (this tool never submits anything).
+    stage='prepared' records one that is filled in and waiting at the review page for the person."""
+    if stage not in ("applied", "prepared"):
+        return {"error": "stage must be applied or prepared"}
     c = _conn()
     job = {}
     if job_id:
@@ -188,6 +198,10 @@ def log_application(job_id: str | None = None, title: str | None = None, company
     if applied_on:
         c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
         c.commit()
+    if stage == "prepared":   # not sent yet - no 'applied' event until the person submits
+        c.execute("UPDATE applications SET stage='prepared' WHERE app_id=?", (app_id,))
+        c.commit()
+        return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "prepared"}
     from . import outcomes
     oc = outcomes.conn()
     outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])

@@ -73,6 +73,53 @@ During `jobhunt setup` the AI you choose reads your CV once, headlessly. Each to
 
 Every fact it returns is then checked against your CV text. What can't be traced is dropped or marked UNVERIFIED. **Only the tool you choose sees your CV; Ollama keeps it on your computer.**
 
+## Hand-off: buttons start your AI
+
+The dashboard's buttons don't wait for you to open a chat:
+
+- **Draft CV** builds the tailored DOCX + PDF straight away (no AI needed). It's ready in a few seconds.
+- **Apply**, and **Run** on an email/browser sweep (Gmail, job-alert emails, Reed, Indeed, LinkedIn), queue the task
+  *and* hand it to your AI at once:
+  - **Claude Code** gets a background session with Chrome
+    (`claude --bg --chrome --permission-mode auto -n "JobHunt: ..."`), started in your JobHunt folder. Watch or join it
+    with `claude agents` / `claude attach <id>`. It fills the application in the browser and **stops at the review
+    page**. You press Submit.
+  - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.jobhunt/data/worker_logs/`). They have
+    no browser, so they prepare the materials: tailored CV and draft answers.
+- One task runs at a time; the next starts when it finishes. If a hand-off fails, JobHunt waits 10 minutes before
+  retrying and logs the reason once.
+- Everything shows on **Automations** in the run log: *Apply prep (AI hand-off)*, *CV drafts* and each sweep, with
+  hand-off, finish and failure rows.
+
+Pick the AI with `"ai": {"worker": "claude"}` in `preferences.json` (`codex`, `gemini`, `antigravity`, or `none` to
+keep tasks queued for you to run by hand). By default it uses the first one installed. By hand:
+
+```bash
+jobhunt dispatch status            # what's queued / with your AI
+jobhunt dispatch kick --dry-run    # show the exact command it would run
+jobhunt dispatch finish 12 ok "prepared at the review page"
+```
+
+### The one-time "trust this folder" step (Claude Code)
+
+Claude Code asks you to trust a folder before it will work there on its own. JobHunt's hand-offs run in your JobHunt
+folder, so it needs a Yes **once**:
+
+```bash
+jobhunt open-ai        # opens a normal Claude window in your JobHunt folder - answer Yes, then close it
+```
+
+`jobhunt setup` offers this step, the dashboard shows an **Open Claude here** banner until it's done, and
+`jobhunt doctor` reports it. JobHunt never answers the question for you and never uses flags that skip it. Queued
+tasks start by themselves once it's done. The **Open Claude session** button (top bar) opens the same window any
+time you want to watch or steer the work.
+
+### Your private notes
+
+Put your own rules and context in `~/.jobhunt/profile/notes.md`, e.g. "never mention my notice period" or
+"company X already said no". Every hand-off tells your AI to read it first, and `get_profile` returns it to MCP
+clients. It lives in your home folder, never in the repo.
+
 ## The tools
 
 | Tool | What it does |

@@ -39,6 +39,14 @@ def build_server():
         r.pop("log", None)
         return r
 
+    @mcp.tool()
+    def finish_task(task_id: int, status: str, result: str = "", found: int | None = None,
+                    new: int | None = None) -> dict:
+        """Report a dashboard hand-off task as finished (status ok|warn|failed, one-line result).
+        Writes the Automations run log and starts the next queued task."""
+        from . import dispatch
+        return dispatch.finish(task_id, status, result, found, new)
+
     return mcp
 
 

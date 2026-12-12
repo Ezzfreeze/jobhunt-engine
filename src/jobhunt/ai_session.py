@@ -1,0 +1,140 @@
+"""Open an interactive AI session in the JobHunt home, and the one-time workspace-trust step.
+
+Claude Code asks you to *trust* a folder before it will work there unattended. JobHunt's
+hand-offs (``jobhunt.dispatch``) run Claude in your JobHunt home, so that folder must be trusted
+once. JobHunt never accepts that prompt for you and never passes a flag that skips it: it opens a
+normal, visible terminal running ``claude`` in the right folder, and you answer the prompt yourself.
+
+The same launcher lets you start a session with your AI any time (dashboard button, ``jobhunt
+open-ai``), e.g. to watch or steer the work.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import paths
+
+NOT_TRUSTED_RE = r"not trusted|trust prompt|trust this folder|do you trust"
+CLI_NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "antigravity": "Antigravity"}
+
+
+def _norm(p) -> str:
+    return str(p).replace("\\", "/").lower().rstrip("/")
+
+
+def claude_config() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_PATH") or (Path.home() / ".claude.json"))
+
+
+def trust_state(key: str = "claude", home=None, probe: bool = False) -> bool | None:
+    """True = trusted, False = needs the one-time step, None = unknown / not applicable.
+    Reads Claude Code's own record of accepted folders; with probe=True and no record, runs a
+    tiny `claude -p` in the folder and looks for the not-trusted message."""
+    if key != "claude":
+        return None
+    home = _norm(home or paths.home())
+    try:
+        projects = json.loads(claude_config().read_text(encoding="utf-8")).get("projects", {})
+        for k, v in projects.items():
+            if _norm(k) == home:
+                return bool(v.get("hasTrustDialogAccepted"))
+        if not probe:
+            return False   # never opened there, so never trusted
+    except (OSError, ValueError):
+        if not probe:
+            return None
+    return _probe(home)
+
+
+def _probe(home) -> bool | None:
+    from . import dispatch
+    import re
+    exe = dispatch.worker_exe("claude")
+    if not exe:
+        return None
+    try:
+        p = subprocess.run([exe, "-p", "Reply with the word ok."], cwd=str(paths.home()), capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=45,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = f"{p.stdout}\n{p.stderr}"
+    if re.search(NOT_TRUSTED_RE, out, re.I):
+        return False
+    return True if p.returncode == 0 else None
+
+
+def launch_command(key: str, exe: str, home, platform: str | None = None, which=shutil.which) -> dict | None:
+    """How to open a NEW, visible terminal running the AI's CLI in `home`. None = no terminal found
+    (print the command instead). Never includes a flag that skips trust or permissions."""
+    platform = platform or sys.platform
+    home = str(home)
+    title = f"JobHunt-{CLI_NAMES.get(key, key)}"   # no spaces: cmd would keep the quotes in the title
+    if platform.startswith("win"):
+        return {"argv": ["cmd.exe", "/k", "title", title, "&&", exe], "cwd": home, "new_console": True}
+    if platform == "darwin":
+        script = f"cd {shlex.quote(home)} && {shlex.quote(exe)}"
+        return {"argv": ["osascript", "-e", f'tell application "Terminal" to do script "{script}"',
+                         "-e", 'tell application "Terminal" to activate'], "cwd": home, "new_console": False}
+    for term, args in (("x-terminal-emulator", ["-e", exe]), ("gnome-terminal", ["--working-directory", home, "--", exe]),
+                       ("konsole", ["--workdir", home, "-e", exe]), ("xterm", ["-e", exe])):
+        if which(term):
+            return {"argv": [term] + args, "cwd": home, "new_console": False}
+    return None
+
+
+def manual_command(exe: str, home) -> str:
+    return f'cd "{home}" && "{exe}"' if sys.platform.startswith("win") else f"cd {shlex.quote(str(home))} && {shlex.quote(exe)}"
+
+
+def open_session(key: str | None = None, dry_run: bool = False, popen=None) -> dict:
+    """Open a visible terminal with the AI's CLI in the JobHunt home. The person drives it."""
+    from . import dispatch
+    key = key or dispatch.worker_key() or "claude"
+    exe = dispatch.worker_exe(key)
+    if not exe:
+        return {"ok": False, "error": f"{CLI_NAMES.get(key, key)} isn't installed (or not on PATH)"}
+    home = paths.home()
+    spec = launch_command(key, exe, home)
+    manual = manual_command(exe, home)
+    if dry_run or spec is None:
+        return {"ok": spec is not None or dry_run, "launched": False, "key": key, "spec": spec, "manual": manual,
+                "message": "Run this in a terminal: " + manual if spec is None else "dry run - nothing opened"}
+    kw = {"cwd": spec["cwd"]}
+    if spec["new_console"]:
+        kw["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    try:
+        (popen or subprocess.Popen)(spec["argv"], **kw)
+    except OSError as e:
+        return {"ok": False, "error": f"couldn't open a terminal ({e}). Run this yourself: {manual}", "manual": manual}
+    msg = (f"Opened {CLI_NAMES.get(key, key)} in {home}. "
+           + ("If it asks whether to trust this folder, choose Yes - it's a one-time step." if key == "claude" else ""))
+    return {"ok": True, "launched": True, "key": key, "manual": manual, "message": msg.strip()}
+
+
+def needs_trust_step() -> dict | None:
+    """For the dashboard banner: why the one-time step is needed, or None."""
+    from . import dispatch, automation
+    key = dispatch.worker_key()
+    if key != "claude":
+        return None
+    state = trust_state("claude")
+    last = automation.conn().execute(
+        "SELECT status, note FROM runs WHERE automation IN ('apply_prep','gmail','reed','indeed','linkedin','alerts') "
+        "AND trigger LIKE 'dashboard%' ORDER BY started_at DESC, run_id DESC LIMIT 1").fetchone()
+    import re
+    last_trust_fail = bool(last and last["status"] == "failed" and re.search(r"trust", last["note"] or "", re.I))
+    if state is True and not last_trust_fail:
+        return None
+    if state is True and last_trust_fail:
+        return None   # trusted since the failure - the dispatcher clears its backoff on the next poll
+    if state is None and not last_trust_fail:
+        return None
+    return {"key": key, "reason": "last hand-off was refused (folder not trusted)" if last_trust_fail
+            else "Claude hasn't been allowed to work in your JobHunt folder yet"}

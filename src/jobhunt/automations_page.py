@@ -12,12 +12,27 @@ HEALTH = {  # label, chip class
 }
 RUN_STATUS = {"ok": ("Success", "c-green"), "warn": ("Degraded", "c-amber"), "failed": ("Failed", "c-red")}
 RUN_FILL = {"ok": "var(--green-700)", "warn": "var(--amber-700)", "failed": "var(--red-700)"}
-METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy"}
+METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local"}
 SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts"}
 ATTN = ("warn", "stale", "failed", "never")
 
 PAUSE = '<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'
 
+
+
+def _worker_label():
+    """Which AI takes hand-offs, and whether Claude's one-time folder trust is done."""
+    try:
+        from . import dispatch, ai_session
+        k = dispatch.worker_key()
+        if not k:
+            return "none found"
+        if k == "claude":
+            st = ai_session.trust_state("claude")
+            return "claude · " + {True: "folder trusted", False: "needs one-time trust", None: "trust unknown"}[st]
+        return k
+    except Exception:
+        return "unknown"
 
 
 def _monitored_email():
@@ -239,7 +254,8 @@ def build(snap):
         ("Chrome", "claude-in-chrome", "Reed · Indeed · LinkedIn harvests", ("Connected", "c-green")),
         ("Task Scheduler", TASK_NAME, f"Last ran {ui.when(sched.get('last'))} · exit {sched.get('result', '?')}",
          ("Ready", "c-green") if sched_ok else ("Disabled", "c-gray") if sched.get("state") == "Disabled" else ("Check", "c-amber")),
-        ("Claude queue", "agent_tasks", "Drained by your AI assistant (jobhunt tasks / MCP)", (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
+        ("AI hand-off", _worker_label(), "Apply + AI sweeps start in your AI as soon as you click",
+         (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
         ("Job-board APIs", "Adzuna · Reed", "Free keys go in preferences.json (sources)", ("Not set", "c-amber")),
     ]
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
@@ -247,8 +263,10 @@ def build(snap):
                         for n, a, d, c in conns)
     keys = ('<div class="keyrow"><span class="dim">Get free keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
+    ai_btn = ('<div class="keyrow"><span class="dim">Watch or steer the work:</span> '
+              '<button class="btn sm" data-openai>Open AI session</button></div>') if _worker_label() != "none found" else ""
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
- <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{keys}</section>"""
+ <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{keys}</section>"""
 
     body = f"""<div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>

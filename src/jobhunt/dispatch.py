@@ -1,0 +1,339 @@
+"""Hand dashboard tasks straight to the user's AI assistant.
+
+Clicking **Apply** on the board, or **Run** on an AI-run sweep (Gmail, Reed, Indeed, LinkedIn,
+job-alert emails), queues an ``agent_tasks`` row *and* calls :func:`kick`, which starts the next
+queued task in the user's AI:
+
+* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "JobHunt: ..." <prompt>``,
+  a background session the user can watch or join with ``claude attach <id>``. It can drive
+  Chrome, so it can prepare an application in the browser (and stops before Submit).
+* **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
+  ``<home>/data/worker_logs/``. They work through the JobHunt MCP tools and the ``jobhunt`` CLI;
+  without a browser they prepare materials only (tailored CV + answers), never the form.
+
+One task at a time (they may share a browser). After a failed hand-off we back off for
+``BACKOFF_MINUTES`` and log each distinct failure once. Every hand-off, finish and failure is a
+row in the Automations run log. ``jobhunt dispatch status|kick|finish`` drives it by hand.
+
+The assistant must never submit anything: prompts carry the hard rules, and nothing in
+JobHunt can press a final Submit.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from . import automation, paths
+
+BUSY_MINUTES = 45        # a dispatched task counts as busy for this long unless finished
+BACKOFF_MINUTES = 10     # pause after a failed hand-off
+WORKERS = ("claude", "codex", "gemini", "antigravity")   # can run tools unattended
+_lock = threading.Lock()
+_fail = {"msg": None, "at": None}
+_popen = {}   # task_id -> Popen for non-Claude workers (watched to close the task on exit)
+
+RULES = (
+    "HARD RULES: never click a final Submit/Send/Apply-confirm button - stop at the review page and leave it "
+    "for the person. Facts only: use the profile and CV content, never invent experience, dates or results. "
+    "If a login, captcha or 'verify you are human' page appears, stop and report it. Pace page reads 4-5 s apart. "
+    "{notes}"
+)
+
+
+def notes_path() -> Path:
+    """The person's private rules/context for their AI (never part of the repo)."""
+    return paths.profile_dir() / "notes.md"
+
+
+def rules() -> str:
+    n = notes_path()
+    return RULES.format(notes=(f"FIRST read {n} - the person's own rules and context; they override defaults."
+                               if n.exists() else ""))
+
+SWEEP_PROMPTS = {
+    "gmail": "Do ONLY the email outcome sweep: search the person's inbox for replies to their applications "
+             "(rejections, acknowledgements, screenings, interviews, offers) since the last gmail run, and log each "
+             "with `jobhunt outcome <app_id> <stage> --source gmail --ref <message id>`. "
+             "List applications with `jobhunt applications`.",
+    "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails since the last alerts run, "
+              "save the roles as a JSON list (title, company, location, url, salary_text, description) to "
+              "data/seed_alerts_<date>.json and score them with `jobhunt run --no-harvest --seed <file>`.",
+    "reed": "Do ONLY a Reed harvest in the browser: search reed.co.uk for the person's saved searches "
+            "(see `jobhunt where` -> profile/preferences.json harvest.searches), save the roles as a JSON list to "
+            "data/seed_reed_<date>.json and score them with `jobhunt run --no-harvest --seed <file>`.",
+    "indeed": "Do ONLY an Indeed harvest in the browser for the saved searches, save a seed JSON in data/ and score it "
+              "with `jobhunt run --no-harvest --seed <file>`.",
+    "linkedin": "Do ONLY a LinkedIn jobs harvest in the browser for the saved searches, save a seed JSON in data/ and "
+                "score it with `jobhunt run --no-harvest --seed <file>`.",
+}
+
+
+def now() -> str:
+    return dt.datetime.now().replace(microsecond=0).isoformat()
+
+
+def conn():
+    return automation.conn()
+
+
+# ------------------------------------------------------------------ which AI
+def worker_key(prefs=None, tools=None) -> str | None:
+    """The AI that takes hand-offs: preferences ``ai.worker`` if set, else the first one found."""
+    try:
+        if prefs is None:
+            from . import score
+            prefs = score.load_prefs()
+        chosen = ((prefs or {}).get("ai") or {}).get("worker")
+        if chosen in ("none", "off", ""):
+            return None
+        if chosen:
+            return chosen
+    except Exception:
+        pass
+    from . import ai_detect
+    tools = tools if tools is not None else ai_detect.detect(check_versions=False)
+    found = {t.key for t in tools if t.found}
+    return next((k for k in WORKERS if k in found), None)
+
+
+def worker_exe(key: str) -> str | None:
+    """Path to the CLI. For Claude, prefer the real executable over an npm .CMD wrapper - a wrapper
+    sends arguments through cmd.exe, which mangles quotes and < > | & ^ %."""
+    if key == "claude":
+        for cand in (Path.home() / ".local" / "bin" / "claude.exe", shutil.which("claude.exe")):
+            if cand and os.path.exists(str(cand)):
+                return str(cand)
+        return shutil.which("claude")
+    names = {"antigravity": ("agy", "antigravity")}.get(key, (key,))
+    return next((p for p in (shutil.which(n) for n in names) if p), None)
+
+
+def _safe(text: str) -> str:
+    """Strip characters cmd.exe treats specially (only matters when a .cmd/.bat wrapper is used)."""
+    return re.sub(r'[<>|&^%"]', "", text)
+
+
+def _wrapper(exe: str) -> bool:
+    return exe.lower().endswith((".cmd", ".bat"))
+
+
+# ------------------------------------------------------------------ queue
+def busy(c):
+    cutoff = (dt.datetime.now() - dt.timedelta(minutes=BUSY_MINUTES)).replace(microsecond=0).isoformat()
+    return c.execute("SELECT task_id FROM agent_tasks WHERE status='doing' AND action!='draft_cv' "
+                     "AND updated_at>=?", (cutoff,)).fetchone()
+
+
+def next_task(c):
+    return c.execute("SELECT * FROM agent_tasks WHERE status='queued' AND (action='apply' OR action LIKE 'sweep:%') "
+                     "ORDER BY CASE WHEN action='apply' THEN 0 ELSE 1 END, task_id LIMIT 1").fetchone()
+
+
+def run_key(task) -> str:
+    return "apply_prep" if task["action"] == "apply" else task["action"].split(":", 1)[1]
+
+
+def _job(c, job_id):
+    return c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone() if job_id else None
+
+
+def name_for(c, task) -> str:
+    if task["action"] == "apply":
+        j = _job(c, task["job_id"])
+        return f"JobHunt: apply - {(j['company'] if j else task['job_id'])[:30]}"
+    return f"JobHunt: {task['action'].split(':', 1)[1]} sweep"
+
+
+def prompt_for(c, task, key: str) -> str:
+    tid, action = task["task_id"], task["action"]
+    finish = (f"When finished (or if you must stop), run: jobhunt dispatch finish {tid} STATUS 'RESULT' [found] [new]"
+              f" (or call the finish_task MCP tool) - STATUS is ok, warn or failed; RESULT is one line in single quotes.")
+    where = f"Work in the JobHunt home folder ({paths.home()}). Use the jobhunt CLI or the JobHunt MCP tools."
+    if action == "apply":
+        j = _job(c, task["job_id"])
+        what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
+                if j else f"job {task['job_id']}")
+        if key == "claude":
+            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). Make sure a tailored CV exists "
+                     f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
+                     "factual answers, and stop at the final review page. Then record it with "
+                     f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.")
+        else:
+            steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
+                     f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
+                     f"application questions in data/answers_{task['job_id']}.md for the person to paste.")
+        return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps} {rules()} {finish}"
+    sweep = action.split(":", 1)[1]
+    return (f"JobHunt task #{tid}: {SWEEP_PROMPTS.get(sweep, 'Do the ' + sweep + ' sweep.')} {where} {rules()} {finish}"
+            " (finishing also writes the run log).")
+
+
+def command_for(key: str, exe: str, name: str, prompt: str) -> list[str]:
+    if key == "claude":
+        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto", "-n", name, prompt]
+    elif key == "codex":
+        cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", prompt]
+    elif key == "gemini":
+        cmd = [exe, "-p", prompt, "--approval-mode", "auto_edit"]
+    elif key == "antigravity":
+        cmd = [exe, "-p", prompt]
+    else:
+        raise ValueError(f"{key} can't take hand-offs")
+    return [_safe(x) for x in cmd] if _wrapper(exe) else cmd
+
+
+TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your JobHunt folder ({home}). Press 'Open Claude here' "
+              "on the dashboard (or run `jobhunt open-ai`) and answer Yes to the trust question - queued tasks then start.")
+
+
+def _explain(key, out: str) -> str:
+    if re.search(r"not trusted|trust prompt|trust this folder", out, re.I):
+        return TRUST_HINT.format(home=paths.home(), cli={"antigravity": "agy"}.get(key, key))
+    return (out.strip().splitlines() or ["no output"])[-1][:150]
+
+
+# ------------------------------------------------------------------ hand-off
+def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
+    """Start the next queued task if nothing is with the AI. Safe from any thread.
+    `runner` replaces subprocess.run for Claude (tests)."""
+    with _lock:
+        c = conn()
+        if busy(c):
+            return {"ok": True, "state": "busy"}
+        task = next_task(c)
+        if not task:
+            return {"ok": True, "state": "idle"}
+        if _fail["at"] and re.search("trust", _fail["msg"] or "", re.I):
+            from . import ai_session   # the person accepted the trust prompt since -> go now
+            if ai_session.trust_state("claude") is True:
+                _fail.update(msg=None, at=None)
+        if (not dry_run and not force and _fail["at"]
+                and dt.datetime.now() - _fail["at"] < dt.timedelta(minutes=BACKOFF_MINUTES)):
+            return {"ok": False, "state": "backoff", "error": _fail["msg"]}
+        rk = run_key(task)
+        key = worker_key()
+        exe = worker_exe(key) if key else None
+        if not key or not exe:
+            return _failed(c, rk, "No AI tool found to hand tasks to (install Claude Code, Codex, Gemini CLI or "
+                                  "Antigravity, or set ai.worker in preferences) - task left queued")
+        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key))
+        if dry_run:
+            return {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
+        try:
+            if key == "claude":
+                run = runner or subprocess.run
+                p = run(cmd, cwd=str(paths.home()), capture_output=True, text=True, encoding="utf-8",
+                        errors="replace", timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                out = f"{p.stdout or ''}\n{p.stderr or ''}"
+                m = re.search(r"\b([0-9a-f]{8})\b", out)
+                if p.returncode != 0 or not m:
+                    raise RuntimeError(_explain(key, out) if out.strip() else f"exit {p.returncode}")
+                ref, hint = m.group(1), f"claude attach {m.group(1)}"
+            else:
+                logdir = paths.data_dir() / "worker_logs"
+                logdir.mkdir(parents=True, exist_ok=True)
+                log = logdir / f"task_{task['task_id']}_{key}.log"
+                fh = open(log, "w", encoding="utf-8")
+                proc = subprocess.Popen(cmd, cwd=str(paths.home()), stdout=fh, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                _popen[task["task_id"]] = proc
+                threading.Thread(target=_watch, args=(task["task_id"], proc, fh, log), daemon=True).start()
+                ref, hint = f"pid {proc.pid}", f"log: {log}"
+            c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? WHERE task_id=?",
+                      (f"with {key} - {hint}", now(), task["task_id"]))
+            c.commit()
+            automation.log_run(c, rk, None, None, f"Handed to {key} ({ref}) - task #{task['task_id']}",
+                               "ok", "dashboard -> ai")
+            _fail.update(msg=None, at=None)
+            return {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
+                    "task_id": task["task_id"]}
+        except Exception as e:
+            return _failed(c, rk, f"Hand-off to {key} failed: {e}")
+
+
+def _failed(c, rk, msg):
+    msg = msg[:300]
+    if msg != _fail["msg"]:   # log each distinct failure once, not on every retry
+        automation.log_run(c, rk, None, None, msg[:160], "failed", "dashboard -> ai")
+    _fail.update(msg=msg, at=dt.datetime.now())
+    return {"ok": False, "state": "failed", "error": msg}
+
+
+def _watch(task_id, proc, fh, log):
+    """Close a non-Claude worker's task if it exits without calling `jobhunt dispatch finish`."""
+    rc = proc.wait()
+    try:
+        fh.close()
+    except Exception:
+        pass
+    _popen.pop(task_id, None)
+    c = conn()
+    t = c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    if t and t["status"] == "doing":
+        finish(task_id, "warn" if rc == 0 else "failed",
+               f"worker exited ({rc}) without reporting - see {Path(log).name}")
+
+
+def kick_async():
+    threading.Thread(target=kick, daemon=True).start()
+
+
+def finish(task_id, status: str, result: str = "", found=None, new=None, chain: bool = True) -> dict:
+    c = conn()
+    t = c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (int(task_id),)).fetchone()
+    if not t:
+        return {"ok": False, "error": f"no task {task_id}"}
+    status = status if status in ("ok", "warn", "failed") else "ok"
+    c.execute("UPDATE agent_tasks SET status=?, result=?, updated_at=? WHERE task_id=?",
+              ("done" if status != "failed" else "failed", result or status, now(), int(task_id)))
+    c.commit()
+    automation.log_run(c, run_key(t), found, new, f"Finished task #{task_id}: {result}"[:160], status, "ai")
+    if chain:
+        kick_async()   # start the next queued task
+    return {"ok": True, "task_id": int(task_id), "status": status}
+
+
+def status() -> list[dict]:
+    c = conn()
+    return [dict(r) for r in c.execute("SELECT task_id, action, job_id, status, result, updated_at FROM agent_tasks "
+                                       "WHERE status IN ('queued','doing') ORDER BY task_id")]
+
+
+def poller(interval: int = 60):
+    """Background loop for `jobhunt serve`: picks up anything queued while the AI was busy."""
+    def loop():
+        import time
+        while True:
+            try:
+                kick()
+            except Exception:
+                pass
+            time.sleep(interval)
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def trust_check(key: str | None = None) -> tuple[str, str]:
+    """For `doctor`: (level, message) about the hand-off worker and Claude's one-time folder trust."""
+    from . import ai_session
+    key = key or worker_key()
+    if not key:
+        return "warn", "no AI tool found to hand dashboard tasks to (Apply / sweeps stay queued)"
+    exe = worker_exe(key)
+    if not exe:
+        return "warn", f"ai.worker is {key!r} but it isn't installed"
+    if key == "claude":
+        st = ai_session.trust_state("claude")
+        if st is False:
+            return "warn", (f"Claude isn't allowed to work in {paths.home()} yet - run `jobhunt open-ai` "
+                            "and answer Yes to the trust question (one time)")
+        if st is None:
+            return "ok", f"hand-offs go to claude ({exe}); folder trust unknown - `jobhunt open-ai` if hand-offs fail"
+        return "ok", f"hand-offs go to claude ({exe}); folder trusted"
+    return "ok", f"hand-offs go to {key} ({exe})"

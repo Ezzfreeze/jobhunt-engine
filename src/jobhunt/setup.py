@@ -30,6 +30,7 @@ class Wizard:
         self.a, self.input, self.out = args, input_fn, out
         self.interactive = not args.yes
         self.dry = args.dry_run
+        self.launch = None   # tests replace the terminal launcher
 
     # -------------------------------------------------- prompts
     def ask(self, prompt, default=""):
@@ -123,7 +124,10 @@ class Wizard:
         self.section("5. Connect JobHunt to your AI tools (MCP)")
         self.connect()
 
-        # 6. summary
+        # 6. one-time Claude folder trust (hand-offs run Claude unattended in the JobHunt home)
+        self.trust_step()
+
+        # 7. summary
         self.section("Done")
         self.summary(prefs, parsed)
         return 0
@@ -248,6 +252,37 @@ class Wizard:
             return
         ask = (lambda q: self.yes(q, True)) if self.interactive else None
         mcp_connect.connect(chosen, ask=ask, out=self.out)
+
+    def trust_step(self):
+        from . import ai_session
+        if not any(t.key == "claude" and t.found for t in getattr(self, "tools", [])):
+            return
+        self.section("6. Allow Claude to work in your JobHunt folder (one time)")
+        home = paths.home()
+        if ai_session.trust_state("claude") is True:
+            self.out(f"  ✓ Claude is already allowed to work in {home}.")
+            return
+        self.out("  When you press Apply (or Run on an email/browser sweep), JobHunt hands the job to Claude Code,")
+        self.out("  which works in the background in your JobHunt folder. Claude Code asks you to trust a folder")
+        self.out("  once before it works there on its own. JobHunt never answers that question for you.")
+        self.out(f"  Folder: {home}")
+        if self.dry or not self.interactive:
+            self.out("  Later, run `jobhunt open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")
+            return
+        if not self.yes("  Open Claude now in a new window?", True):
+            self.out("  OK - run `jobhunt open-ai` when you're ready. Until then Apply/sweeps wait in the queue.")
+            return
+        res = (self.launch or ai_session.open_session)("claude")
+        if not res.get("ok"):
+            self.out(f"  ! {res.get('error') or res.get('message')}")
+            return
+        self.out("  " + (res.get("message") or "Opened."))
+        self.input("  Press Enter here once you've answered Yes in the Claude window (you can then close it)... ")
+        st = ai_session.trust_state("claude", probe=True)
+        if st is True:
+            self.out("  ✓ Done - Claude can now take tasks from the dashboard.")
+        else:
+            self.out("  Not confirmed yet. Run `jobhunt open-ai` again and answer Yes to the trust question.")
 
     def summary(self, prefs, parsed):
         p = prefs
