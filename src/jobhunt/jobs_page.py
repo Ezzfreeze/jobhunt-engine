@@ -156,8 +156,12 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False):
     ronly = ""
     if reads is not None:
         extra = f' <span class="dimmer">({unread} unread)</span>' if unread else ""
-        ronly = ('<label class="ronly" title="Only roles whose full advert has been read">'
-                 '<input type="checkbox" id="ronly" checked> Read only' + extra + '</label>')
+        # Only filter to read adverts once some exist - otherwise a fresh board would show nothing at all.
+        any_read = unread < len(scored)
+        tip = ("Only roles whose full advert has been read" if any_read else
+               "Nothing read yet - press 'Read new adverts now' and read roles will show first")
+        ronly = (f'<label class="ronly" title="{tip}">'
+                 f'<input type="checkbox" id="ronly"{" checked" if any_read else ""}> Read only' + extra + '</label>')
     fhtml = "".join(f'<button class="fbtn{" on" if k == "all" else ""}" data-f="{k}">{l}</button>' for k, l in filters)
     acts_w = 172 if ask_ai else 132   # CV + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">

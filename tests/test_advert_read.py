@@ -357,3 +357,13 @@ def test_portal_jobs_are_read_with_the_board_detail_command(monkeypatch):
     assert f.match(job) and not f.match({"source": "jobspy-indeed"})
     got = f.fetch(job)
     assert got.status == "ok" and got.origin == "portal:nhsjobs-search detail" and "NHS advert" in got.text
+
+
+def test_read_only_filter_starts_off_when_nothing_has_been_read(demo):
+    """A fresh board (no adverts read yet) must not open empty behind a 'Read only' filter."""
+    from jobhunt import app, score, db, jobs_page
+    c = db.init_db()
+    prefs = score.load_prefs()
+    scored = app.load_scored(c, prefs)
+    body, _ = jobs_page.build(scored, prefs, {}, [], reads={j["job_id"]: "pending" for j in scored})
+    assert 'id="ronly">' in body and 'id="ronly" checked' not in body and "Nothing read yet" in body
