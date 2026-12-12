@@ -1,0 +1,15 @@
+# personal data - never commit
+data/
+reports/
+profile/preferences.json
+profile/cv_content.json
+profile/candidate.md
+profile/eeo.md
+apply/cv/
+*.db
+*.db-journal
+.env
+# build/runtime
+__pycache__/
+*.pyc
+.venv/
