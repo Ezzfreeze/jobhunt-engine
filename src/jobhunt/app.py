@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/cover/"):
             from . import cover_page
             return cover_page.handle_get(self)
-        if self.path.startswith("/prep/") or self.path.split("?")[0] == "/stories":
+        if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
         if self.path.startswith("/profile/job/"):
             from . import profile, profile_page
@@ -384,11 +384,22 @@ class Handler(BaseHTTPRequestHandler):
             ct = {"md": "text/markdown; charset=utf-8", "pdf": "application/pdf", "docx": DOCX_CT}[m.group(2)]
             with open(path, "rb") as f:
                 return self._send(200, f.read(), ct, {"Content-Disposition": f'attachment; filename="interview-prep-{m.group(1)}.{m.group(2)}"'})
-        key = prep_page._key_for_path(route)
-        if not key:
+        if route.rstrip("/") == "/prep":
+            body, script = prep_page.hub_page()
+            return self._send(200, ui.shell("prep", "Interview prep", body, **shell_ctx(conn), script=script))
+        rv = prep_page.route_view(route)
+        if not rv:
             return self._send(404, "Not found", "text/plain")
+        key, view = rv
+        if view == "practice":
+            qm = re.search(r"[?&]q=(\d{1,2})(?:&|$)", self.path)
+            body, script = prep_page.practice_page(key, int(qm.group(1)) if qm else 0)
+            return self._send(200, ui.shell("prep", "Practice", body, crumbs=["Interview prep", "Practice"], **shell_ctx(conn), script=script))
+        if view == "day":
+            body, script = prep_page.day_page(key)
+            return self._send(200, ui.shell("prep", "Day-of page", body, crumbs=["Interview prep", "Day-of"], **shell_ctx(conn), script=script))
         body, script = prep_page.build(key)
-        return self._send(200, ui.shell("jobs", "Interview prep", body, **shell_ctx(conn), script=script))
+        return self._send(200, ui.shell("prep", "Interview prep", body, **shell_ctx(conn), script=script))
 
     def _prep_post(self):
         """POST /prep/action - same-origin AND the X-JobHunt header, like /profile/action."""

@@ -24,8 +24,25 @@ def _provider(name):
     return ip.pick_provider()[1]
 
 
+def cmd_prep_list() -> int:
+    from . import prep_workspace as pw
+    rows = pw.hub_rows()
+    if not rows:
+        print("No screenings or interviews yet - applications at screening/assessment/interview show up here.")
+        return 0
+    for r in rows:
+        rd = r["ready"]
+        ready = f"{rd['pct']:>3}% ready" if rd else f"{'pack ' + r['pack']:>10}"
+        print(f"#{r['app_id']:<4} {ready}  {r['countdown']:<18} {r['stage']:<10} {r['title']} - {r['company']}")
+    print()
+    print("Open one: jobhunt prep <id>   Practise: jobhunt practice <id>   Dashboard: /prep")
+    return 0
+
+
 def cmd_prep(a):
     from . import interview_prep as ip
+    if str(a.target or "") == "list" and not a.job:
+        return cmd_prep_list()
     try:
         key = _key(a)
         if a.when or a.format or a.interviewer or a.notes:
@@ -62,6 +79,20 @@ def cmd_mock(a):
             print("No prep pack yet - building one first…")
             ip.build(key, provider=_provider(a.provider))
         ip.cli_mock(key, provider=_provider(a.provider))
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_practice(a):
+    from . import interview_prep as ip, prep_workspace as pw
+    try:
+        key = _key(a)
+        if not (ip.load_pack(key) or {}).get("sections"):
+            print("No prep pack yet - building one first…")
+            ip.build(key, provider=_provider(a.provider))
+        pw.cli_practice(key, provider=_provider(a.provider))
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -115,7 +146,7 @@ def cmd_stories(a):
 
 def add_parser(add):
     p = add("prep", cmd_prep, "Interview prep pack for an application (or --job): questions, stories, gaps, what to ask")
-    p.add_argument("target", nargs="?", help="application id (or a job id)")
+    p.add_argument("target", nargs="?", help="application id (or a job id), or 'list' for every upcoming interview")
     p.add_argument("--job", help="prepare from a job id instead of an application")
     p.add_argument("--section", help="regenerate / print only this section (logistics, brief, tell_me, why, "
                                      "questions, gaps, ask_them, pay_notice, calm)")
@@ -126,6 +157,10 @@ def add_parser(add):
     p.add_argument("--interviewer", help="who you're meeting")
     p.add_argument("--notes", help="anything from the invite or recruiter")
     p.add_argument("--out", metavar="FILE", help="also save as .md / .docx / .pdf")
+    p = add("practice", cmd_practice, "Practise the pack's questions one by one: each answer scored 1-5 with one improvement")
+    p.add_argument("target", nargs="?", help="application id (or a job id)")
+    p.add_argument("--job")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules")
     p = add("mock", cmd_mock, "Practise: your AI asks the pack's questions and gives feedback on each answer")
     p.add_argument("target", nargs="?", help="application id (or a job id)")
     p.add_argument("--job")
