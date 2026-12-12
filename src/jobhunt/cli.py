@@ -39,8 +39,16 @@ def cmd_init(a):
 
 
 def cmd_setup(a):
+    if getattr(a, "update", False):
+        from . import profile_cli
+        return profile_cli.update_cv(a)
     from . import setup
     return setup.run(a)
+
+
+def cmd_profile(a):
+    from . import profile_cli
+    return profile_cli.run(a)
 
 
 def cmd_ai(a):
@@ -369,6 +377,17 @@ def build_parser():
     p.add_argument("--radius", type=int); p.add_argument("--floor", type=int)
     p.add_argument("--no-remote", action="store_true")
     p.add_argument("--main-family"); p.add_argument("--stopgap-family"); p.add_argument("--exclude", default="")
+    p.add_argument("--update", action="store_true",
+                   help="with --cv: re-read a new CV and merge the changes you pick into your existing profile")
+
+    p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
+    ps = p.add_subparsers(dest="pact", metavar="<action>")
+    ps.add_parser("show", help="show your profile (default)")
+    q = ps.add_parser("set", help="change one setting, e.g. `jobhunt profile set floor 32000`")
+    q.add_argument("key"); q.add_argument("value"); q.add_argument("--yes", "-y", action="store_true")
+    ps.add_parser("history", help="list saved versions")
+    q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
+    q.add_argument("ts"); q.add_argument("--yes", "-y", action="store_true")
 
     p = add("ai", cmd_ai, "List the AI tools found on this computer and whether JobHunt is connected")
     p.add_argument("--json", action="store_true")

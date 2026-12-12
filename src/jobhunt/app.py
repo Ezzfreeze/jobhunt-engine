@@ -208,6 +208,27 @@ class Handler(BaseHTTPRequestHandler):
                     return
             self._send(404, "PDF not found", "text/plain")
             return
+        if self.path.startswith("/profile/job/"):
+            from . import profile, profile_page
+            jid = self.path[len("/profile/job/"):].split("?")[0]
+            self._send(200, json.dumps(profile_page.public_job(profile.job_get(jid)), ensure_ascii=False), "application/json")
+            return
+        if self.path.startswith("/profile/template-preview"):
+            from urllib.parse import urlparse, parse_qs
+            from . import profile
+            q = parse_qs(urlparse(self.path).query)
+            html_ = profile.template_preview((q.get("t") or [""])[0], (q.get("p") or [""])[0])
+            if html_ is None:
+                self._send(404, "templates not installed", "text/plain")
+            else:   # shown in a sandboxed iframe; no scripts
+                self._send(200, html_, extra={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' data:; "
+                                                                        "img-src data: blob:; font-src data:; sandbox"})
+            return
+        if self.path.startswith("/profile"):
+            from . import profile_page, ui
+            body, script = profile_page.build(prefs)
+            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()
@@ -254,13 +275,46 @@ class Handler(BaseHTTPRequestHandler):
         body, script = jobs_page.build(scored, prefs, state, apps)
         self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn, banner=True), script=script))
 
+    def _origin_ok(self) -> bool:
+        """Only accept clicks from this dashboard itself (blocks cross-site POSTs)."""
+        origin = self.headers.get("Origin")
+        return not origin or origin in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}")
+
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False), "application/json")
+
+    def _profile_post(self):
+        """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
+        a plain cross-site form can't set custom headers, so these can't be forged from another site."""
+        from . import profile, profile_page
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if self.path == "/profile/upload":
+            if ln > profile.UPLOAD_MAX_BYTES + 64 * 1024:
+                return self._json(413, {"ok": False, "error": "file is too big (max 5 MB)"})
+            ctype = self.headers.get("Content-Type", "")
+            if not ctype.startswith("multipart/form-data"):
+                return self._json(400, {"ok": False, "error": "expected a file upload"})
+            fname, data = parse_multipart(ctype, self.rfile.read(ln), "cv")
+            if data is None:
+                return self._json(400, {"ok": False, "error": "no file in the upload"})
+            return self._json(*profile_page.handle_upload(fname, data))
+        if ln > 256 * 1024:
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*profile_page.handle_action(data))
+
     def do_POST(self):
+        if self.path in ("/profile/action", "/profile/upload"):
+            return self._profile_post()
         if self.path != "/action":
             self._send(404, "{}", "application/json")
             return
-        # Only accept button clicks from this dashboard itself (blocks cross-site POSTs).
-        origin = self.headers.get("Origin")
-        if origin and origin not in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}"):
+        if not self._origin_ok():
             self._send(403, json.dumps({"ok": False, "error": "forbidden origin"}), "application/json")
             return
         ln = int(self.headers.get("Content-Length", "0") or 0)
@@ -313,6 +367,19 @@ class Handler(BaseHTTPRequestHandler):
             from . import dispatch
             dispatch.kick_async()   # hand it straight to the user's AI (Apply needs a browser + a human Submit)
         self._send(200, json.dumps({"ok": True, "task_id": tid, "instant": action == "draft_cv"}), "application/json")
+
+
+def parse_multipart(ctype: str, body: bytes, field: str):
+    """(filename, bytes) of one file field from a multipart/form-data body, or (None, None)."""
+    from email.parser import BytesParser
+    from email.policy import HTTP
+    msg = BytesParser(policy=HTTP).parsebytes(b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body)
+    if not msg.is_multipart():
+        return None, None
+    for part in msg.iter_parts():
+        if part.get_param("name", header="content-disposition") == field:
+            return part.get_filename() or "", part.get_payload(decode=True)
+    return None, None
 
 
 def build_cv_now(task_id, job_id):

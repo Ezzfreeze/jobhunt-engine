@@ -100,6 +100,7 @@ On the dashboard:
 - **Jobs:** open roles ranked by score. Hover a score for its breakdown. Under each role is one line on what you have and what you lack.
 - **Stats:** which roles, pay bands and work styles actually get replies.
 - **Automations:** when each sweep last ran and whether it's healthy.
+- **Profile:** keep things current later - upload a newer CV (you pick which changes to keep), edit your interview answers, tweak pay/commute/titles, and undo any save. See [PROFILE.md](PROFILE.md). Terminal: `jobhunt profile`, `jobhunt setup --update --cv new_cv.pdf`.
 
 The habits that make the scores honest:
 1. **Read the advert** before applying, and record your read: `jobhunt review <job_id> 60 "strong match on reporting; no SAP" --haves "excel;power bi" --gaps "sap"`. A read beats keyword matching.

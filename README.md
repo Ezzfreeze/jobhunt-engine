@@ -29,6 +29,8 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 | Stats | Automations |
 |---|---|
 | ![Stats](docs/screenshots/stats.png) | ![Automations](docs/screenshots/automations.png) |
+| **Profile** ([docs/PROFILE.md](docs/PROFILE.md)) | |
+| ![Profile](docs/screenshots/profile.png) | |
 
 ## Results from real use
 
