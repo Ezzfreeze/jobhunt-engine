@@ -395,3 +395,21 @@ def test_ai_temp_folders_live_in_the_jobhunt_home(demo):
     from jobhunt import paths
     t = paths.tmp_dir()
     assert t.is_dir() and str(t).startswith(str(paths.home()))
+
+
+def test_unread_roles_are_capped_until_the_advert_is_read():
+    from jobhunt import score
+    prefs = score.load_prefs()
+    job = {"title": "Compliance Analyst", "company": "Acme", "location": "Remote", "remote": "remote",
+           "description": "", "salary_min": 45000}
+    s = score.score_job(job, prefs)
+    assert s["likelihood"] <= score.UNREAD_CAP
+    read = score.score_job(dict(job, likelihood_override=88, likelihood_reason="read it"), prefs)
+    assert read["likelihood"] == 88                     # a real read can go higher
+
+
+def test_browser_read_sweep_is_registered_with_a_strict_prompt():
+    from jobhunt import automation, dispatch
+    assert "browser_read" in {a[0] for a in automation.AUTOMATIONS}
+    p = dispatch.SWEEP_PROMPTS["browser_read"]
+    assert "jobhunt read --needs-browser" in p and "jobhunt review" in p and "35 or lower" in p

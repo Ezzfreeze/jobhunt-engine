@@ -250,6 +250,15 @@ def cmd_templates(a):
 
 def cmd_read(a):
     from . import advert_read
+    if getattr(a, "needs_browser", False):
+        rows = advert_read.needs_browser_list(limit=a.limit or 12)
+        if a.json:
+            print(json.dumps(rows, indent=1, ensure_ascii=False))
+        else:
+            for r in rows:
+                print(f"  {r['job_id']}  {r['score']:>3}  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
+            print(f"{len(rows)} role(s) need a browser read.")
+        return 0
     res = advert_read.run(limit=a.limit, job_id=a.job, provider=a.provider, trigger="cli", min_chars=a.min_chars,
                           log=lambda *_: None)
     if a.json:
@@ -640,6 +649,8 @@ def build_parser():
     p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: preferences review.provider, "
                                       "else your hand-off AI)")
     p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
+    p.add_argument("--needs-browser", action="store_true",
+                   help="list roles whose adverts block plain fetches (for a browser read by your AI)")
     p.add_argument("--json", action="store_true")
 
     p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")

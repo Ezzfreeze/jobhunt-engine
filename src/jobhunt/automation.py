@@ -26,6 +26,7 @@ AUTOMATIONS = [
     ("indeed", "Indeed harvest", "source", "browser", "uk.indeed.com", 24, "claude"),
     ("linkedin", "LinkedIn harvest", "source", "browser", "linkedin.com/jobs", 48, "claude"),
     ("alerts", "Job-alert emails", "source", "gmail", "Indeed · LinkedIn · Reed alerts", 24, "claude"),
+    ("browser_read", "Browser advert reads", "source", "browser", "Claude in Chrome reads adverts that block plain fetches", 24, "claude"),
     ("apply_prep", "Apply prep (AI hand-off)", "action", "ai", "your AI assistant (background)", 24, "claude"),
     ("cv_draft", "CV drafts", "action", "builder", "CV builder (instant)", 24, "local"),
     ("advert_read", "Advert reading", "action", "ai", "your AI reads full adverts after each run", 24, "local"),

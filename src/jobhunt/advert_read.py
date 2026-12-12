@@ -175,6 +175,40 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
     return out
 
 
+def needs_browser_list(limit: int = 12, prefs=None) -> list[dict]:
+    """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep."""
+    from . import score
+    prefs = prefs or score.load_prefs()
+    c = conn()
+    reviewed = _reviewed_ids(c)
+    blocked = {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked')")}
+    rc = cfg(prefs)
+    pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
+    rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND score>=? "
+                     "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC" % ",".join("?" * len(HIDDEN_STATUS)),
+                     (pre_bar, *HIDDEN_STATUS)).fetchall()
+    out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
+    return out[:limit] if limit else out
+
+
+def queue_browser_reads(n: int) -> bool:
+    """Hand blocked adverts to the person's AI in their own browser (Claude in Chrome), once per day."""
+    if n <= 0:
+        return False
+    try:
+        from . import automation, dispatch
+        if dispatch.worker_key() != "claude":
+            return False          # only Claude Code drives the browser; other AIs can't read these pages
+        c = automation.conn()
+        today = dt.date.today().isoformat()
+        if c.execute("SELECT 1 FROM runs WHERE automation='browser_read' AND started_at>=?", (today,)).fetchone() or            c.execute("SELECT 1 FROM agent_tasks WHERE action='sweep:browser_read' AND status IN ('queued','doing')").fetchone():
+            return False
+        automation.trigger("browser_read")
+        return True
+    except Exception:
+        return False
+
+
 # ------------------------------------------------------------------ fetching
 @dataclass
 class Fetched:
@@ -644,6 +678,8 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
     if limit and len(cands) > limit:
         bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
+    if needs_browser and trigger in ("after run", "auto", "daily", "dashboard") and queue_browser_reads(len(needs_browser)):
+        bits.append("browser reads handed to Claude in Chrome")
     bits.append(f"via {key if ai else 'rules (no AI)'}")
     note = ", ".join(bits)
     status = "warn" if (ai_errors or failed) else "ok"

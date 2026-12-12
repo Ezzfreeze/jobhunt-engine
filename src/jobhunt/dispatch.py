@@ -71,6 +71,14 @@ SWEEP_PROMPTS = {
               "with `jobhunt run --no-harvest --seed <file>`.",
     "linkedin": "Do ONLY a LinkedIn jobs harvest in the browser for the saved searches, save a seed JSON in data/ and "
                 "score it with `jobhunt run --no-harvest --seed <file>`.",
+    "browser_read": "Do ONLY a browser advert-reading pass. Run `jobhunt read --needs-browser --json` to list the roles "
+                    "whose adverts block plain fetches (Reed / LinkedIn / Indeed), highest score first. For up to 12 of "
+                    "them: open the advert in Chrome, read the WHOLE advert, compare it honestly with the person's "
+                    "profile (`jobhunt job <id>`, profile/cv_content.json, profile/notes.md - follow its fit "
+                    "calibration), then record `jobhunt review <id> <likelihood 0-100> '<one-line reason>' "
+                    "--haves 'a;b' --gaps 'c;d'`. Be strict: a missing essential (a language, a qualification, a "
+                    "licence, sector experience the advert insists on, a people-manager role the notes rule out) means "
+                    "likelihood 35 or lower. Pace page reads; stop on any login or verification check.",
 }
 
 
