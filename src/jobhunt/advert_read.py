@@ -629,3 +629,23 @@ def auto_after_run(prefs=None, log=print) -> dict | None:
             pass
         log(f"Advert reading skipped: {e}")
         return None
+
+
+# --- community-portal job boards: read adverts with the board's own `detail` command ---------------
+def _portal_match(job) -> bool:
+    return str((job or {}).get("source") or "").startswith("portal:")
+
+
+def _portal_fetch(job):
+    try:
+        from . import portals
+        text = portals.fill_description(dict(job)) or ""
+    except Exception as e:   # board missing/disabled/broken -> let the generic fetchers try
+        return Fetched(text="", origin="portal detail", status="failed", note=f"portal detail failed: {e}"[:200])
+    if not text.strip():
+        return None
+    board = str(job.get("source"))[len("portal:"):]
+    return Fetched(text=text, origin=f"portal:{board} detail", status="ok" if len(text) >= 200 else "thin")
+
+
+register_fetcher("portal-detail", _portal_match, _portal_fetch)

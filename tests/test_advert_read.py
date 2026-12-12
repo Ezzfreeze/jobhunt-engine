@@ -346,3 +346,14 @@ def test_automations_rows_never_stale(demo):
     from jobhunt import automation
     keys = {i["key"]: i for i in automation.snapshot(automation.conn())["items"]}
     assert keys["advert_read"]["health"] in ("never", "healthy") and keys["fit_feedback"]["health"] in ("never", "healthy")
+
+
+def test_portal_jobs_are_read_with_the_board_detail_command(monkeypatch):
+    from jobhunt import advert_read, portals
+    monkeypatch.setattr(portals, "fill_description", lambda job: "Full NHS advert text. " * 40)
+    # other tests clear FETCHERS for isolation; the module registers this one at import time
+    f = advert_read.register_fetcher("portal-detail", advert_read._portal_match, advert_read._portal_fetch)
+    job = {"job_id": "j1", "source": "portal:nhsjobs-search", "url": "https://www.jobs.nhs.uk/x", "description": ""}
+    assert f.match(job) and not f.match({"source": "jobspy-indeed"})
+    got = f.fetch(job)
+    assert got.status == "ok" and got.origin == "portal:nhsjobs-search detail" and "NHS advert" in got.text
