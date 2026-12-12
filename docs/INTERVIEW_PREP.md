@@ -5,20 +5,27 @@ brief of the role, your "tell me about yourself", likely questions with answers 
 awkward points handled honestly, and good questions to ask them. You can practise in a mock interview, then log how it
 went and get a thank-you email drafted.
 
-![Interview prep](screenshots/interview_prep.png)
+![Interview prep hub](screenshots/prep_hub.png)
 
 ## Where it lives
 
 | Where | What |
 |---|---|
+| `/prep` (More → Interview prep, or Today's list) | **The hub:** every screening, assessment and interview, how soon it is ("in 3 days"), a readiness meter, and **Start prep** for any without a pack |
 | Jobs page → Applications | A **Prep** link on every application that's in progress (**Prep ✓** once a pack is ready) |
-| `/prep/<application id>` | The pack. Every section can be edited, regenerated on its own, printed, or downloaded as PDF, DOCX or Markdown |
+| `/prep/<application id>` | **The workspace:** a section rail with ticks, the pack in the middle, and side cards for readiness, the role, the CV and cover letter you actually sent, the questions you'll ask and your matching stories. Every section can be marked reviewed, edited, regenerated on its own, printed, or downloaded as PDF, DOCX or Markdown |
+| `/prep/<application id>/practice` | **Practice:** one question at a time, an optional timer, a big dictation-friendly box, and a 1-5 score with feedback |
+| `/prep/<application id>/day` | **Day-of page:** a printable, phone-friendly one-pager |
 | `/prep/job/<job id>` | A pack for a job you haven't applied to yet |
 | `/stories` (Profile → Story bank) | Your STAR stories: the real examples the answers point at |
 | `jobhunt prep <app id>` | Build or rebuild from the terminal (`--section questions` rewrites one section, `--out pack.pdf` saves a copy) |
-| `jobhunt mock <app id>` | Practise in the terminal |
+| `jobhunt prep list` | Every upcoming interview with its readiness |
+| `jobhunt practice <app id>` | Practise in the terminal, with a score per answer |
+| `jobhunt mock <app id>` | A mock interview in the terminal |
 | `jobhunt stories list\|build\|accept\|approve\|edit\|remove` | Manage the story bank |
 | MCP `get_interview_prep`, `build_story_bank` | For your AI assistant. Read-mostly: the story bank tool only writes **drafts** you approve on `/stories` |
+
+![Prep workspace](screenshots/prep_page.png)
 
 ## 1. The story bank
 
@@ -66,6 +73,42 @@ Regenerate.
 
 **Advert text is untrusted.** It's passed to the AI as data, with an instruction to ignore anything in it that looks like
 an instruction.
+
+## Readiness
+
+The meter on the hub and the workspace adds up four things:
+
+| Part | Weight | Done when |
+|---|---|---|
+| Pack read through | 40% | every section is ticked **Reviewed** |
+| Stories ready | 20% | 3 or more stories are approved in your story bank |
+| Practised out loud | 25% | you've practised at least one answer (or run a mock interview) |
+| Questions to ask chosen | 15% | you've picked the ones you'll ask (they go on the day-of page) |
+
+## Practice
+
+Practice is a focused screen, separate from the chat panel. Pick a question (or press **Practise** next to it in the
+pack), answer out loud, then type it or use your device's dictation (Windows: Win+H; Mac: press Fn twice; phones: the
+mic key). **Get feedback** sends the question and your answer to your own AI, which scores it 1-5 and comments on:
+
+- **Structure** (situation, task, action, result)
+- **Specifics** (what *you* did, names, numbers)
+- **Length** (about 1.5-2 minutes spoken)
+- **One improvement**, the change that would help most
+
+Without an AI, simple rules score it instead, and the feedback says so. Every attempt is saved to the pack. Answers
+scoring 2 or less go on a **Revisit these** list. Practice never changes your settings: it's a plain AI call with no
+tools, and the person's banned phrases are stripped from the feedback too.
+
+![Practice](screenshots/prep_practice.png)
+
+## Day-of page
+
+`/prep/<id>/day` puts what you need on the day on one page: logistics, your 60-second story, three stories as short
+S/T/A/R prompts, the questions you'll ask, your pay/notice lines and the calm-nerves reminder. It prints cleanly, and on a
+phone it's a single column. Every line passes through your banned-phrase rules first.
+
+![Day-of page](screenshots/prep_day.png)
 
 ## 3. Mock interview
 
