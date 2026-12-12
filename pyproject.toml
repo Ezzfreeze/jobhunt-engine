@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobhunt-engine"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first, AI-assisted job search: harvest UK roles, judge fit honestly, build factual tailored CVs, learn from outcomes. You press Submit."
 readme = "README.md"
 license = "MIT"

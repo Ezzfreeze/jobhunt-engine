@@ -42,10 +42,12 @@ You need Python 3.10 or newer. Then:
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
 
 jobhunt demo        # look around first: fictional data in its own folder, opens the dashboard
-jobhunt init        # set up your own search (about 2 minutes; add --from-cv my_cv.pdf to pre-fill your CV facts)
+jobhunt setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
 jobhunt run         # harvest fresh roles, score them, write the report
 jobhunt serve       # open the dashboard at http://127.0.0.1:8765
 ```
+
+`jobhunt setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Only the AI you choose sees your CV; with Ollama it never leaves your computer. Prefer no AI? `jobhunt init` asks the basics instead.
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
 
