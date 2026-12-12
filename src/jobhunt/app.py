@@ -440,11 +440,21 @@ class Handler(BaseHTTPRequestHandler):
         if is_chat and CHAT is None:
             ok, code, msg = False, 404, "not found"
         if not ok:
-            if code != 413:
-                try:
-                    self._body()    # drain it: closing with unread bytes resets the connection on Windows
-                except (ValueError, OSError):
-                    pass
+            # Drain the request first: closing with unread bytes resets the connection on Windows, and the
+            # client then sees "connection aborted" instead of our status (that made a test flaky).
+            # Oversized bodies are read and thrown away in chunks, up to a hard ceiling.
+            try:
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                if 0 < n <= 4 * 1024 * 1024:
+                    while n > 0:
+                        chunk = self.rfile.read(min(n, 64 * 1024))
+                        if not chunk:
+                            break
+                        n -= len(chunk)
+                else:
+                    self.close_connection = True
+            except (ValueError, OSError):
+                self.close_connection = True
             self._json(code, {"ok": False, "error": msg} if code != 404 else {})
             return
         try:
