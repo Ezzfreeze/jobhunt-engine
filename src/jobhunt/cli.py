@@ -235,16 +235,55 @@ def cmd_style(a):
 def cmd_templates(a):
     from . import cv_render
     ts = cv_render.list_templates()
+    if getattr(a, "mine", False):
+        ts = [t for t in ts if t.get("mine")]
+        if not ts and not a.json:
+            print('No saved designs yet. Make one: jobhunt cv-design "two columns, navy sidebar" --save "My design"')
+            return 0
     if a.json:
         _print_json([{k: v for k, v in t.items() if k != "palette_colours"} for t in ts])
         return 0
     print(f"{len(ts)} templates, {sum(len(t['palettes']) for t in ts)} template/palette combinations\n")
     for t in ts:
         flag = "ATS-safe" if t["ats_safe"] else "visual  "
-        print(f"  {t['name']:10s} {flag}  {t['description']}")
+        print(f"  {t['name']:10s} {flag}  {(t.get('title') + ' - ') if t.get('mine') else ''}{t['description']}")
         print(f"  {'':10s}           palettes: {', '.join(t['palettes'])}")
     print("\nUse: jobhunt cv [job_id] --template <name> --palette <name> [--photo me.jpg]")
     print('Default: set "cv": {"template": ..., "palette": ...} in preferences.json')
+    return 0
+
+
+def cmd_cv_design(a):
+    """Design a CV look with your AI in the terminal; previews go to an HTML file you open in a browser."""
+    from . import cv_designs, paths
+    try:
+        d = cv_designs.design(a.prompt, a.base, draft_id=a.draft, provider=a.provider,
+                              progress=lambda s: print(f"  ... {s}"))
+        for extra in a.refine or []:
+            d = cv_designs.design(extra, draft_id=d["id"], provider=a.provider, progress=lambda s: print(f"  ... {s}"))
+    except cv_designs.DesignError as e:
+        print("Design rejected: " + "; ".join(e.problems))
+        return 1
+    now = d["now"]
+    prev = paths.tmp_dir() / f"cv-design-{d['id']}.html"
+    prev.write_text(cv_designs.preview_draft(d["id"]), encoding="utf-8")
+    print()
+    print(f"{now['name']} (draft {d['id']}, version {d['current'] + 1}) - {now['summary']}")
+    print(f"  {'ATS-safe' if now['ats_safe'] else 'NOT ATS-safe (multi-column layout)'}")
+    for c in now["contrast"]:
+        print(f"  {'ok ' if c['ok'] else 'LOW'} contrast {c['ratio']}:1  {c['label']}")
+    for n in now["notes"]:
+        print(f"  removed for safety: {n}")
+    print(f"  preview: {prev}")
+    if a.save:
+        try:
+            name = cv_designs.save(d["id"], a.save)
+        except cv_designs.DesignError as e:
+            print("Not saved: " + "; ".join(e.problems))
+            return 1
+        print(f"Saved as template '{name}'. Use it: jobhunt cv <job_id> --template {name} --palette custom")
+    else:
+        print(f'Refine: jobhunt cv-design "<change>" --draft {d["id"]}   Save: add --save "<name>" (or use CV Studio)')
     return 0
 
 
@@ -642,6 +681,15 @@ def build_parser():
 
     p = add("templates", cmd_templates, "List CV designs and colour palettes")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--mine", action="store_true", help="only the designs you saved in CV Studio")
+
+    p = add("cv-design", cmd_cv_design, "Design a CV look by describing it to your AI (content always stays your facts)")
+    p.add_argument("prompt", help='e.g. "two columns, navy sidebar with skills, serif headings, no photo"')
+    p.add_argument("--from", dest="base", default="classic", help="template to start from (default classic)")
+    p.add_argument("--draft", help="refine an earlier draft id instead of starting a new one")
+    p.add_argument("--refine", action="append", help="follow-up change (repeatable)")
+    p.add_argument("--save", metavar="NAME", help="save the result as a template with this name")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama (default: your AI)")
 
     p = add("read", cmd_read, "Read full adverts with your AI and rescore (runs automatically after every run)")
     p.add_argument("--limit", type=int, help="read at most N adverts this time")

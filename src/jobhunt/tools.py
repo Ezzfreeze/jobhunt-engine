@@ -251,6 +251,28 @@ def draft_cover_letter(job_id: str, tone: str = "warm", length: str = "standard"
             "files": r["files"], "note": r.get("note", "")}
 
 
+def design_cv_template(request: str, start_from: str = "classic", draft_id: str = "") -> dict:
+    """Design a CV LOOK with the person's AI from their description (e.g. 'two columns, teal sidebar, serif
+    headings'). Only layout, colours, fonts and CSS are generated - CV content always comes from their facts.
+    The CSS is safety-checked. Returns a draft id, the path of an HTML preview and ATS/contrast checks.
+    Pass draft_id to refine an earlier draft. Saving a design needs the person's click in CV Studio
+    (http://127.0.0.1:8765/cv-studio) - this tool never saves or changes their templates."""
+    from . import cv_designs, paths
+    try:
+        d = cv_designs.design(request, start_from or "classic", draft_id=draft_id or None)
+    except cv_designs.DesignError as e:
+        return {"ok": False, "error": "; ".join(e.problems)}
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    prev = paths.tmp_dir() / f"cv-design-{d['id']}.html"
+    prev.write_text(cv_designs.preview_draft(d["id"]), encoding="utf-8")
+    now = d["now"]
+    return {"ok": True, "draft_id": d["id"], "version": d["current"] + 1, "name": now["name"],
+            "summary": now["summary"], "ats_safe": now["ats_safe"], "contrast": now["contrast"],
+            "removed_for_safety": now["notes"], "preview_html": str(prev),
+            "next": "Ask the person to open CV Studio to compare versions and press Save design if they like it."}
+
+
 # ------------------------------------------------------------------ applications / outcomes
 def log_application(job_id: str | None = None, title: str | None = None, company: str | None = None,
                     url: str | None = None, method: str = "", cv_variant: str = "", notes: str = "",
