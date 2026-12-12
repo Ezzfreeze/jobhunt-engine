@@ -377,6 +377,22 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code, obj):
         self._send(code, json.dumps(obj, ensure_ascii=False), "application/json")
 
+    def _drain(self, ceiling=4 * 1024 * 1024):
+        """Read and discard the request body before refusing it. Answering with unread bytes resets the
+        socket on Windows, so the browser (or a test) sees 'connection aborted' instead of our status."""
+        try:
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if 0 < n <= ceiling:
+                while n > 0:
+                    chunk = self.rfile.read(min(n, 64 * 1024))
+                    if not chunk:
+                        break
+                    n -= len(chunk)
+            elif n > ceiling:
+                self.close_connection = True
+        except (ValueError, OSError):
+            self.close_connection = True
+
     def _prep_get(self, conn):
         """/prep/<app_id>, /prep/job/<job_id>, /prep/status/<key>, /prep/file/<key>.<md|docx|pdf>, /stories."""
         from . import interview_prep, prep_page, ui
@@ -418,9 +434,11 @@ class Handler(BaseHTTPRequestHandler):
         """POST /prep/action - same-origin AND the X-JobHunt header, like /profile/action."""
         from . import prep_page
         if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            self._drain()
             return self._json(403, {"ok": False, "error": "forbidden"})
         ln = int(self.headers.get("Content-Length", "0") or 0)
         if ln > 64 * 1024:
+            self._drain()
             return self._json(413, {"ok": False, "error": "request too large"})
         try:
             data = json.loads(self.rfile.read(ln) or b"{}")
