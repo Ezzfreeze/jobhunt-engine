@@ -415,3 +415,12 @@ def test_browser_read_sweep_is_registered_with_a_strict_prompt():
     assert "browser_read" in {a[0] for a in automation.AUTOMATIONS}
     p = dispatch.SWEEP_PROMPTS["browser_read"]
     assert "jobhunt read --needs-browser" in p and "jobhunt review" in p and "35 or lower" in p
+
+
+def test_keyword_guess_in_old_reasons_is_not_treated_as_a_read():
+    import json
+    from jobhunt import rescore_db
+    row = {"reasons_json": json.dumps(["Likelihood 90% - have: excel; gaps: none obvious (read full advert: "
+                                       "auto-read (rules): rules read of the full advert (no AI): matches 2/2 listed skills)"]),
+           "breakdown_json": json.dumps({"likelihood": 90})}
+    assert rescore_db.prior_read(row) is None

@@ -34,6 +34,8 @@ def prior_read(row):
     except Exception:
         return None
     r0 = reasons[0] if reasons else ""
+    if "auto-read (rules)" in r0 or "rules read of the full advert" in r0:
+        return None   # a keyword guess is not a read - never let it survive as one (it once kept 90% scores alive)
     if "read full advert" in r0 and bd.get("likelihood") is not None:
         m = re.search(r"have: (.*?); gaps: (.*?) \(read full advert: (.*)\)$", r0)
         haves = [x.strip() for x in m.group(1).split(",")] if m else []
