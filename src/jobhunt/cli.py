@@ -176,6 +176,61 @@ def cmd_cv(a):
     return 0
 
 
+def cmd_cover(a):
+    from . import cover_letter
+    if a.template or a.palette:
+        from . import cv_render
+        try:
+            cv_render.resolve(a.template, a.palette)
+        except ValueError as ex:
+            return _err(str(ex))
+    res = cover_letter.generate(a.job_id, tone=a.tone, length=a.length, angle=a.angle or "", provider=a.provider,
+                                template=a.template, palette=a.palette, force=a.force, trigger="cli")
+    if not res.get("ok"):
+        if res.get("needs_confirm"):
+            return _err(res["error"] + " - add --force to replace your edited version")
+        return _err(res["error"])
+    if a.json:
+        _print_json({k: res[k] for k in ("letter", "flags", "issues", "method", "provider", "files", "note", "words")})
+        return 0
+    print(cover_letter.letter_text(res["letter"], ""))
+    print()
+    how = "your AI" if res["method"] == "ai" else "TEMPLATE - edit before sending"
+    print(f"-- {how} ({res['provider']}), {res['words']} words, {len(res['rounds'])} review round(s)")
+    if res.get("note"):
+        print("note:", res["note"])
+    for f in res["flags"]:
+        print(f"CHECK: \"{f['sentence']}\" - {f['why']}")
+    for i in res["issues"][:6]:
+        print(f"review: [{i['type']}] {i['quote']} - {i['fix']}")
+    fs = res["files"]
+    for k, label in (("docx", "docx "), ("pdf", "pdf  "), ("txt", "text "), ("short", "short")):
+        print(f"{label}: {fs[k]}")
+    return 0
+
+
+def cmd_style(a):
+    from . import cover_letter
+    if a.sact == "add":
+        res = cover_letter.add_style_sample(src=a.file, name=a.name)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Saved writing sample '{res['name']}' ({res['samples']} kept, max 3). Cover letters will match your voice.")
+        return 0
+    if a.sact == "remove":
+        res = cover_letter.remove_style_sample(a.name)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Removed '{a.name}'.")
+        return 0
+    rows = cover_letter.list_style_samples()
+    if not rows:
+        print("No writing samples yet. Add a past cover letter or a paragraph you wrote: jobhunt style add <file>")
+    for r in rows:
+        print(f"  {r['name']:30s} {r['chars']:>6} chars")
+    return 0
+
+
 def cmd_templates(a):
     from . import cv_render
     ts = cv_render.list_templates()
@@ -482,6 +537,26 @@ def build_parser():
     p.add_argument("--photo", metavar="IMAGE", help="add a headshot (.jpg/.png/.webp); off by default")
     p.add_argument("--no-photo", action="store_true", help="ignore a photo set in preferences")
     p.add_argument("--export-jsonresume", metavar="FILE", help="write your CV as JSON Resume (for community themes)")
+
+    p = add("cover", cmd_cover, "Write a cover letter for a job with your AI (drafted, then checked against your CV)")
+    p.add_argument("job_id")
+    p.add_argument("--tone", choices=("warm", "direct", "formal"))
+    p.add_argument("--length", choices=("short", "standard", "long"))
+    p.add_argument("--angle", help='what to lead with, e.g. "the reporting automation" (only if your facts back it)')
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: preferences cover.provider, "
+                                      "else review.provider, else your hand-off AI)")
+    p.add_argument("--template", help="match this CV design (see `jobhunt templates`)")
+    p.add_argument("--palette", help="colour palette for the template")
+    p.add_argument("--force", action="store_true", help="replace a letter you edited by hand")
+    p.add_argument("--json", action="store_true")
+
+    p = add("style", cmd_style, "Writing samples so cover letters sound like you (add <file> | list | remove <name>)")
+    ss = p.add_subparsers(dest="sact", metavar="<action>")
+    q = ss.add_parser("add", help="add a past letter or paragraph (.txt/.md/.docx/.pdf)")
+    q.add_argument("file"); q.add_argument("--name")
+    ss.add_parser("list", help="list your samples (default)")
+    q = ss.add_parser("remove", help="remove a sample"); q.add_argument("name")
+    p.set_defaults(sact="list")
 
     p = add("templates", cmd_templates, "List CV designs and colour palettes")
     p.add_argument("--json", action="store_true")

@@ -44,6 +44,23 @@ def render_cvslot(jid, st):
     return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
 
 
+LETTER = '<svg viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></svg>'
+
+
+def render_coverslot(jid, st):
+    """Cover letter: write (your AI, in the background) -> 'writing...' -> open the preview page."""
+    c = (st or {}).get("cover") or {}
+    s = c.get("state")
+    if s == "writing":
+        return f'<span class="btn xs icon ghost busy" title="Writing your letter - your AI drafts it, then checks it">{LETTER}</span>'
+    if s == "done":
+        tip = "Cover letter ready - open it" + (f" ({c['flags']} sentence(s) to check)" if c.get("flags") else "")
+        return f'<a class="btn xs icon ghost done" href="/cover/{e(jid)}" title="{e(tip)}">{LETTER}</a>'
+    tip = "Write a cover letter (your AI drafts, a second pass checks every claim)" if s != "failed" else (
+        "The last attempt failed - click to try again")
+    return f'<button class="btn xs icon ghost coverbtn" data-job="{e(jid)}" title="{tip}">{LETTER}</button>'
+
+
 def render_apply(jid, st):
     ap = (st or {}).get("apply", "none")
     label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
@@ -143,6 +160,7 @@ def build(scored, prefs, state, apps, today=None, reads=None):
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
  <td class="r"><span class="acts"><span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
+  <span class="coverslot" data-job="{e(jid)}">{render_coverslot(jid, st)}</span>
   <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
   <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
   <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
@@ -245,10 +263,16 @@ function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',h
  .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
  .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
+document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
+ fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'cover_letter'})})
+ .then(r=>r.json()).then(d=>{if(!d.ok){toast(d.error||'Could not start');b.disabled=false;return}
+ toast('Writing your letter - your AI drafts it, then checks every claim');setTimeout(refresh,500)})
+ .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
  if(on.some(j=>!(j in m))){location.reload();return}
  for(const j in m){const c=document.querySelector('.cvslot[data-job="'+j+'"]');if(c&&c.innerHTML!==m[j].cvslot)c.innerHTML=m[j].cvslot;
- const a=document.querySelector('.applyslot[data-job="'+j+'"]');if(a&&a.innerHTML!==m[j].apply)a.innerHTML=m[j].apply}}).catch(()=>{})}
+ const a=document.querySelector('.applyslot[data-job="'+j+'"]');if(a&&a.innerHTML!==m[j].apply)a.innerHTML=m[j].apply;
+ const v=document.querySelector('.coverslot[data-job="'+j+'"]');if(v&&m[j].cover&&v.innerHTML!==m[j].cover)v.innerHTML=m[j].cover}}).catch(()=>{})}
 setInterval(refresh,4000);
 const so=document.getElementById('showolder');if(so)so.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.olderrow')];const show=rs[0]&&rs[0].hidden;rs.forEach(r=>r.hidden=!show);so.textContent=(show?'Hide ':'Show ')+rs.length+' older waiting '+(show?'▴':'▾')});
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;

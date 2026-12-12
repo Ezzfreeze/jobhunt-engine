@@ -136,7 +136,7 @@ def _wrapper(exe: str) -> bool:
 # ------------------------------------------------------------------ queue
 def busy(c):
     cutoff = (dt.datetime.now() - dt.timedelta(minutes=BUSY_MINUTES)).replace(microsecond=0).isoformat()
-    return c.execute("SELECT task_id FROM agent_tasks WHERE status='doing' AND action!='draft_cv' "
+    return c.execute("SELECT task_id FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
                      "AND updated_at>=?", (cutoff,)).fetchone()
 
 
@@ -178,7 +178,17 @@ def prompt_for(c, task, key: str) -> str:
             steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
                      f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
                      f"application questions in data/answers_{task['job_id']}.md for the person to paste.")
-        return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps} {rules()} {finish}"
+        cover = ""
+        try:
+            from . import cover_letter
+            f = cover_letter.ready_files(dict(j)) if j else None
+            if f:
+                cover = (f" A cover letter is ready: {f['txt']} (paste its text into cover-letter boxes; {f['short']} is a "
+                         f"short version for message fields; DOCX/PDF sit next to the CV). Lines starting [CHECK] are "
+                         "unverified - leave them out unless the person confirms them.")
+        except Exception:
+            cover = ""
+        return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
     sweep = action.split(":", 1)[1]
     return (f"JobHunt task #{tid}: {SWEEP_PROMPTS.get(sweep, 'Do the ' + sweep + ' sweep.')} {where} {rules()} {finish}"
             " (finishing also writes the run log).")
