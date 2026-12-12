@@ -371,7 +371,7 @@ def bun_install(portal_dir: Path) -> tuple[bool, str]:
 def preview(src: str, http=_http) -> dict:
     """Fetch into a temp dir, run guards, return what the person needs to decide (nothing installed)."""
     import tempfile
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(dir=paths.tmp_dir(), ignore_cleanup_errors=True) as td:
         stage = Path(td) / "p"
         board, sha = fetch(src, stage, http=http)
         problems = guard(stage)
@@ -389,7 +389,7 @@ def needs_acceptance(p: Portal) -> bool:
 def install(src: str, accept_terms: bool = False, http=_http, run_bun=True) -> Portal:
     """Fetch -> guard -> place in <home>/portals/<board> -> bun install --ignore-scripts -> register."""
     import tempfile
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(dir=paths.tmp_dir(), ignore_cleanup_errors=True) as td:
         stage = Path(td) / "p"
         board, sha = fetch(src, stage, http=http)
         if not BOARD_RE.match(board):

@@ -457,12 +457,58 @@ def validate(d, profile, rc) -> dict:
             "workstyle_found": nul(d.get("workstyle_found")), "closing_date": nul(d.get("closing_date"))}
 
 
-def rules_read(job, advert_text, prefs) -> dict:
-    """No-AI fallback: requirements-vs-have on the FULL advert text (better than title-only)."""
+# Hard requirements the person can't meet by "having the skills": a language, a chartered/professional
+# qualification, a clinical registration, a security clearance or a specialist tool. If the advert asks for
+# one and the profile doesn't mention it, the role is a long shot whatever else matches.
+HARD_REQS = [
+    (r"\b(dutch|german|french|spanish|italian|portuguese|polish|mandarin|cantonese|japanese|arabic|welsh|swedish|norwegian|danish|finnish)[- ](speaking|speaker|fluent|language)\b"
+     r"|\bfluent (in )?(dutch|german|french|spanish|italian|portuguese|polish|mandarin|japanese|arabic|welsh|swedish|norwegian|danish|finnish)\b", "a second language"),
+    (r"\b(acca|cima|aca|acma|fcca|chartered accountant|part[- ]qualified accountant|aat level 4)\b", "an accountancy qualification"),
+    (r"\bnebosh (national )?diploma\b", "a NEBOSH Diploma"),
+    (r"\b(revit|autocad|civil 3d|solidworks|bim modell?er|bim coordinator)\b", "specialist design software (Revit/AutoCAD/BIM)"),
+    (r"\b(nmc|hcpc|gmc|gphc)\b|registered (nurse|midwife|paramedic|pharmacist)", "a clinical registration"),
+    (r"\b(sc|dv|security check|developed vetting)\s*(clearance|cleared)\b|\bactive (sc|dv)\b", "security clearance"),
+    (r"\b(cipd level [57]|chartered (engineer|surveyor|manager)|rics|ceng|ieng)\b", "a chartered/professional status"),
+]
+RULES_CAP = 60          # a keyword read is a guess: never let it look like a confident AI read
+RULES_MIN_EVIDENCE = 4  # fewer requirements than this found in the advert = too little to judge
+
+
+def hard_requirements(advert_text: str, profile: str) -> list[str]:
+    """Hard requirements in the advert that the profile text doesn't show."""
+    t, prof = (advert_text or "").lower(), (profile or "").lower()
+    out = []
+    for rx, label in HARD_REQS:
+        m = re.search(rx, t, re.I)
+        if m and m.group(0).strip().lower() not in prof:
+            out.append(f"{label} ({m.group(0).strip()})")
+    return out
+
+
+def rules_read(job, advert_text, prefs, profile=None) -> dict:
+    """No-AI fallback: requirements-vs-have on the FULL advert text, deliberately conservative.
+    It never raises a score above the title-only estimate, caps at RULES_CAP, doesn't judge from thin
+    evidence, and caps roles with unmet hard requirements (language, accountancy, clinical...) at 25."""
     from . import score
     j = dict(job, description=advert_text)
     track = job.get("track") or score.classify_track(j, prefs)
     like, have, gaps, rationale = score.compute_likelihood(j, track, prefs)
+    title_only = score.compute_likelihood(dict(job, description=""), track, prefs)[0]
+    evidence = len(have) + len(gaps)
+    if evidence < RULES_MIN_EVIDENCE:
+        rationale = f"only {evidence} requirement(s) found - too little to judge without an AI read"
+        like = min(like, title_only, 45)
+    like = min(like, title_only, RULES_CAP)
+    if profile is None:
+        try:
+            profile = profile_text()
+        except Exception:
+            profile = ""
+    hard = hard_requirements(advert_text, profile)
+    if hard:
+        like = min(like, 25)
+        gaps = [f"needs {h}" for h in hard] + list(gaps)
+        rationale += "; hard requirement(s) not in your profile: " + ", ".join(hard)
     try:
         from . import fit_feedback
         pen, why = fit_feedback.penalty(job.get("title") or "")
@@ -472,7 +518,8 @@ def rules_read(job, advert_text, prefs) -> dict:
         like = max(0, like - pen)
         gaps = [why] + list(gaps)
         rationale += f"; -{pen} {why}"
-    return {"likelihood": like, "haves": have, "dropped_haves": [], "gaps": gaps, "essential_missing": [],
+    return {"likelihood": like, "haves": have, "dropped_haves": [], "gaps": gaps,
+            "essential_missing": [f"needs {h}" for h in hard],
             "reason": f"rules read of the full advert (no AI): {rationale}", "red_flags": [],
             "salary_found": None, "workstyle_found": None, "closing_date": None}
 
@@ -546,22 +593,25 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     def one(item):
         j, f = item
         if not ai:
-            return j, f, rules_read(j, f.text, prefs), "auto-read:rules", None
+            return j, f, rules_read(j, f.text, prefs, profile), "auto-read:rules", None
         try:
             raw = prov.json(build_prompt(j, f.text, profile, notes, feedback), timeout=int(rc["timeout"]))
             return j, f, validate(raw, grounding_text, rc), f"auto-read:{key}", None
-        except Exception as e:  # AI hiccup -> still give the board a full-text read, clearly labelled
-            return j, f, rules_read(j, f.text, prefs), "auto-read:rules", f"{key} failed: {e}"[:120]
+        except Exception as e:
+            # The AI is configured but failed: leave the role unread and try again next run. A keyword
+            # guess recorded here used to override scores (e.g. "matches 2/2 skills" -> 90%).
+            return j, f, None, "ai-error", f"{key} failed: {e}"[:160]
 
     with ThreadPoolExecutor(max_workers=rc["max_concurrency"] if ai else 1) as ex:
         results = list(ex.map(one, ready))
 
     # 3) record as reviews, rescore once, measure promotions
     rcon = c   # one connection for every write here: a second one would wait on this one's transaction
+    errors = [(j, err) for j, f, r, method, err in results if r is None]
+    ai_errors = len(errors)
+    results = [x for x in results if x[2] is not None]     # failed AI reads are not recorded: retried next run
     pre = {j["job_id"]: j["score"] for j, *_ in results}
-    ai_errors = 0
     for j, f, r, method, err in results:
-        ai_errors += 1 if err else 0
         gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
         label = method.split(":", 1)[1]
         reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
@@ -591,7 +641,7 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     if over_cap:
         bits.append(f"{len(over_cap)} over today's cap of {rc['daily_cap']} (read tomorrow)")
     if ai_errors:
-        bits.append(f"{ai_errors} AI errors -> rules read")
+        bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
     if limit and len(cands) > limit:
         bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
     bits.append(f"via {key if ai else 'rules (no AI)'}")

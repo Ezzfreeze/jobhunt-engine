@@ -133,7 +133,7 @@ def run_cli(argv, stdin_text, on_line, cancel, timeouts, holder=None, env=None):
     """Run a CLI in an empty temp folder, feeding stdout lines to on_line. Enforces first-output,
     idle and hard timeouts and cancel; kills the whole process tree. Returns stderr tail."""
     first, idle, hard = timeouts
-    with tempfile.TemporaryDirectory(prefix="jobhunt-chat-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="jobhunt-chat-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     cwd=cwd, env=env, **_popen_kw())

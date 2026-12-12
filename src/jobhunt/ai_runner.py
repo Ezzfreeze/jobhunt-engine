@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import urllib.request
 
+from . import paths
 from . import ai_detect
 
 DEFAULT_TIMEOUT = 240
@@ -87,7 +88,7 @@ class _CLIProvider(Provider):
     def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
         # ignore_cleanup_errors: on Windows a child the CLI spawned can still hold the folder for a moment
         # after it exits (WinError 32) - that must not throw away an answer we already have.
-        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", ignore_cleanup_errors=True) as cwd:
+        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
             try:
                 r = subprocess.run(self.argv(), input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=timeout, cwd=cwd)

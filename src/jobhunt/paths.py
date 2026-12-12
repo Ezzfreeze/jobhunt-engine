@@ -44,6 +44,13 @@ def cv_dir() -> Path:
     return _d("cv")
 
 
+def tmp_dir() -> Path:
+    """Scratch space for AI calls, CV renders and portal installs, inside the JobHunt home.
+    The system temp folder can be unwritable (locked-down PCs, sandboxes) - when it was, every AI
+    call failed instantly and adverts were scored by the no-AI fallback instead."""
+    return _d("data", "tmp")
+
+
 def reports_dir() -> Path:
     return _d("reports")
 

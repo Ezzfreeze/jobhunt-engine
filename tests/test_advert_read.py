@@ -196,7 +196,7 @@ def test_budget_cap_is_honest(demo):
     assert again["read"] == 0 and again["over_cap"] == n - 2               # cap is per day, not per run
 
 
-def test_ai_error_falls_back_to_rules_and_says_so(demo):
+def test_ai_error_leaves_roles_unread_and_says_so(demo):
     c = _c()
     p = _prefs(min_chars=50)
     import jobhunt.advert_read as ar
@@ -209,9 +209,9 @@ def test_ai_error_falls_back_to_rules_and_says_so(demo):
         res = ar.run(limit=1, prefs=p, log=lambda *_: None)
     finally:
         ar.pick_provider = orig
-    assert res["read"] == 1 and res["ai_errors"] == 1 and "AI errors -> rules read" in res["note"]
-    m = c.execute("SELECT method FROM advert_reads").fetchone()["method"]
-    assert m == "auto-read:rules"
+    # a failed AI read is NOT replaced by a keyword guess (that once scored "matches 2/2 skills" as 90%)
+    assert res["read"] == 0 and res["ai_errors"] == 1 and "retried next run" in res["note"]
+    assert c.execute("SELECT count(*) FROM advert_reads").fetchone()[0] == 0
 
 
 def test_needs_browser_and_failed_fetches_are_counted_not_read(demo):
@@ -270,7 +270,8 @@ def test_rules_penalty_only_for_similar_titles(demo):
     base = score.compute_likelihood(dict(job, description="Run the site team."), "stopgap", p)[0]
     assert advert_read.rules_read(job, "Run the site team.", p)["likelihood"] == max(0, base - 12)
     base2 = score.compute_likelihood(dict(other), "dream", p)[0]
-    assert advert_read.rules_read(other, "Run the site team.", p)["likelihood"] == base2
+    other_read = advert_read.rules_read(other, "Run the site team.", p)
+    assert "-12" not in other_read["reason"] and other_read["likelihood"] <= base2   # no penalty; only the conservative caps
 
 
 # ------------------------------------------------------------------ board, CLI, MCP, auto hook
@@ -367,3 +368,30 @@ def test_read_only_filter_starts_off_when_nothing_has_been_read(demo):
     scored = app.load_scored(c, prefs)
     body, _ = jobs_page.build(scored, prefs, {}, [], reads={j["job_id"]: "pending" for j in scored})
     assert 'id="ronly">' in body and 'id="ronly" checked' not in body and "Nothing read yet" in body
+
+
+# ------------------------------------------------------------------ scoring tightened (2026-12-12)
+def test_rules_read_never_raises_and_caps(demo):
+    """The keyword fallback once turned 'matches 2/2 listed skills' into 90%. It must stay conservative."""
+    from jobhunt import advert_read, score
+    prefs = score.load_prefs()
+    job = {"job_id": "x1", "title": "Client Services Coordinator", "company": "Acme", "track": "dream", "score": 80}
+    r = advert_read.rules_read(job, "Excellent Excel skills. Stakeholder management.", prefs, profile="excel stakeholder")
+    title_only = score.compute_likelihood(dict(job, description=""), "dream", prefs)[0]
+    assert r["likelihood"] <= min(title_only, advert_read.RULES_CAP)
+    assert r["likelihood"] <= 45 and "too little to judge" in r["reason"]   # thin evidence
+
+
+def test_rules_read_caps_unmet_hard_requirements(demo):
+    from jobhunt import advert_read, score
+    prefs = score.load_prefs()
+    job = {"job_id": "x2", "title": "Dutch speaking Client Services Coordinator", "company": "Acme", "track": "dream"}
+    advert = "Dutch speaking coordinator. Excel, stakeholder management, reporting, process improvement, SQL, Power BI."
+    r = advert_read.rules_read(job, advert, prefs, profile="excel reporting sql power bi")
+    assert r["likelihood"] <= 25 and any("second language" in g for g in r["essential_missing"])
+
+
+def test_ai_temp_folders_live_in_the_jobhunt_home(demo):
+    from jobhunt import paths
+    t = paths.tmp_dir()
+    assert t.is_dir() and str(t).startswith(str(paths.home()))

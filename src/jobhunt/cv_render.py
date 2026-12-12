@@ -11,6 +11,7 @@ Python API (used by the CLI and, later, the dashboard Profile page):
 """
 from __future__ import annotations
 
+from . import paths
 import base64
 import html
 import json
@@ -298,7 +299,7 @@ def html_to_pdf(html_text: str, out: str | os.PathLike, browser: str | None = No
         raise BrowserNotFound("no Chrome/Edge/Chromium found (set JOBHUNT_BROWSER to its path)")
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="jobhunt-cv-") as td:
+    with tempfile.TemporaryDirectory(prefix="jobhunt-cv-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as td:
         src = Path(td) / "cv.html"
         src.write_text(html_text, encoding="utf-8")
         cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
