@@ -1,5 +1,7 @@
 # JobHunt Engine
 
+[![Tests](https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20this%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/danielvickery)
+
 A local-first job-search engine that harvests UK roles, judges which ones you can realistically land, prepares a factual tailored CV, and learns from your outcomes. Your AI assistant does the legwork. You make every decision and press every Submit.
 
 Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
@@ -105,3 +107,7 @@ Respect each job board's terms. Keep harvesting low-volume and personal, never s
 ## Licence
 
 MIT. JobSpy is MIT-licensed by its authors.
+
+## Support
+
+JobHunt Engine is free and open source. If it saved you time or helped your search, you can [buy me a coffee on Ko-fi](https://ko-fi.com/danielvickery). Stars, issues and pull requests are just as welcome.
