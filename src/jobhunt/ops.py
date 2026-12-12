@@ -1,0 +1,165 @@
+"""`jobhunt doctor` and `jobhunt schedule`."""
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+from . import paths
+
+OK, WARN, BAD = "ok", "warn", "FAIL"
+REQUIRED_PREFS = ("candidate", "salary", "location", "tracks", "scoring", "report", "likelihood", "harvest")
+
+
+def _check(results, level, what, detail=""):
+    results.append((level, what, detail))
+
+
+def doctor(network=True) -> int:
+    r = []
+    v = sys.version_info
+    _check(r, OK if v >= (3, 10) else BAD, "Python", f"{v.major}.{v.minor}.{v.micro} ({sys.executable})")
+    for mod, need, hint in (("docx", True, "python-docx"), ("reportlab", True, "reportlab"),
+                            ("jobspy", True, "python-jobspy"), ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
+                            ("pypdf", False, 'pip install "jobhunt-engine[import]" (PDF CV import)')):
+        try:
+            importlib.import_module(mod)
+            _check(r, OK, f"package {mod}")
+        except Exception as e:
+            _check(r, BAD if need else WARN, f"package {mod}", f"missing - {hint} ({type(e).__name__})")
+    home = paths.home()
+    try:
+        paths.data_dir()
+        probe = home / ".write_test"
+        probe.write_text("x")
+        probe.unlink()
+        _check(r, OK, "home folder", str(home))
+    except OSError as e:
+        _check(r, BAD, "home folder", f"{home} not writable: {e}")
+    pp = paths.prefs_path()
+    if pp.exists():
+        try:
+            p = json.loads(pp.read_text(encoding="utf-8"))
+            missing = [k for k in REQUIRED_PREFS if k not in p]
+            searches = p.get("harvest", {}).get("searches", [])
+            if missing:
+                _check(r, BAD, "preferences.json", f"missing sections: {', '.join(missing)}")
+            elif not searches:
+                _check(r, WARN, "preferences.json", "no harvest searches - `jobhunt harvest` will find nothing")
+            else:
+                _check(r, OK, "preferences.json", f"{len(searches)} searches, floor {p['salary'].get('floor')}")
+        except ValueError as e:
+            _check(r, BAD, "preferences.json", f"not valid JSON: {e}")
+    else:
+        _check(r, WARN, "preferences.json", "not created yet - run `jobhunt init` (using the fictional example)")
+    cp = paths.cv_content_path()
+    if cp.exists():
+        try:
+            c = json.loads(cp.read_text(encoding="utf-8"))
+            todos = json.dumps(c).count("TODO")
+            for k in ("name", "contact", "variants", "skill_groups"):
+                c[k]
+            _check(r, WARN if todos else OK, "cv_content.json", f"{todos} TODO(s) left to fill in" if todos else "complete")
+        except (ValueError, KeyError) as e:
+            _check(r, BAD, "cv_content.json", f"invalid: {e}")
+    else:
+        _check(r, WARN, "cv_content.json", "not created yet - CVs will use the fictional example")
+    try:
+        from . import db
+        c = db.init_db()
+        n = c.execute("SELECT count(*) FROM jobs").fetchone()[0]
+        a = c.execute("SELECT count(*) FROM applications").fetchone()[0]
+        _check(r, OK, "database", f"{paths.db_path()} - {n} jobs, {a} applications")
+    except Exception as e:
+        _check(r, BAD, "database", str(e))
+    if network:
+        try:
+            req = urllib.request.Request("https://uk.indeed.com/", headers={"User-Agent": "Mozilla/5.0 jobhunt-doctor"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                _check(r, OK, "job boards reachable", f"indeed HTTP {resp.status}")
+        except Exception as e:
+            code = getattr(e, "code", None)
+            _check(r, WARN, "job boards reachable",
+                   f"indeed answered {code} (boards often block simple probes; harvest may still work)" if code
+                   else f"no connection: {e}")
+    width = max(len(w) for _, w, _ in r)
+    for level, what, detail in r:
+        print(f"  [{level:^4}] {what:<{width}}  {detail}")
+    bad = sum(1 for lv, _, _ in r if lv == BAD)
+    warn = sum(1 for lv, _, _ in r if lv == WARN)
+    print(f"\n{bad} problem(s) to fix." if bad else
+          ("\nAll good." if not warn else f"\nWorking, with {warn} warning(s) above."))
+    return 1 if bad else 0
+
+
+# ------------------------------------------------------------------ schedule
+def _cmd():
+    exe = shutil.which("jobhunt")
+    return [exe, "run", "--log"] if exe else [sys.executable, "-m", "jobhunt", "run", "--log"]
+
+
+def schedule(time="07:30", install=False, remove=False) -> int:
+    hh, mm = time.split(":")
+    cmd = _cmd()
+    env_home = os.environ.get("JOBHUNT_HOME")
+    if sys.platform == "win32":
+        from .automation import TASK_NAME
+        tr = subprocess.list2cmdline(cmd)
+        if env_home:
+            tr = f'cmd /c "set JOBHUNT_HOME={env_home}&& {tr}"'
+        if remove:
+            args = ["schtasks", "/delete", "/tn", TASK_NAME, "/f"]
+        else:
+            args = ["schtasks", "/create", "/tn", TASK_NAME, "/tr", tr, "/sc", "daily", "/st", time, "/f"]
+        print("Windows Task Scheduler:\n  " + subprocess.list2cmdline(args))
+        if install or remove:
+            p = subprocess.run(args, capture_output=True, text=True)
+            print((p.stdout or p.stderr).strip())
+            if p.returncode == 0 and install:
+                print("Tip: on the Automations page you can tick 'wake to run' so a sleeping PC still runs it.")
+            return p.returncode
+    elif sys.platform == "darwin":
+        plist = Path.home() / "Library" / "LaunchAgents" / "com.jobhunt.daily.plist"
+        env = (f"<key>EnvironmentVariables</key><dict><key>JOBHUNT_HOME</key><string>{env_home}</string></dict>"
+               if env_home else "")
+        body = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.jobhunt.daily</string>
+  <key>ProgramArguments</key><array>{''.join(f'<string>{c}</string>' for c in cmd)}</array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>{int(hh)}</integer><key>Minute</key><integer>{int(mm)}</integer></dict>
+  {env}
+</dict></plist>
+"""
+        print(f"launchd agent -> {plist}\n{body}")
+        if remove:
+            subprocess.run(["launchctl", "unload", str(plist)])
+            plist.unlink(missing_ok=True)
+            print("removed")
+        elif install:
+            plist.parent.mkdir(parents=True, exist_ok=True)
+            plist.write_text(body)
+            subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
+            p = subprocess.run(["launchctl", "load", str(plist)], capture_output=True, text=True)
+            print("installed" if p.returncode == 0 else p.stderr)
+            return p.returncode
+    else:
+        prefix = f"JOBHUNT_HOME={shlex.quote(env_home)} " if env_home else ""
+        line = f"{int(mm)} {int(hh)} * * * {prefix}{' '.join(shlex.quote(c) for c in cmd)}  # jobhunt-daily"
+        print(f"cron line:\n  {line}")
+        if install or remove:
+            cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
+            kept = [ln for ln in cur.splitlines() if "# jobhunt-daily" not in ln]
+            new = "\n".join(kept + ([] if remove else [line])) + "\n"
+            p = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)
+            print("done" if p.returncode == 0 else p.stderr)
+            return p.returncode
+    if not (install or remove):
+        print("\nNothing changed. Add --install to set this up (or --remove to take it away).")
+    return 0

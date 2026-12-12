@@ -1,0 +1,361 @@
+"""`jobhunt` command line.
+
+    jobhunt init                 set up your preferences (wizard)
+    jobhunt demo                 explore with fictional data
+    jobhunt run                  harvest + score + report (the daily job)
+    jobhunt serve                open the dashboard
+    jobhunt mcp                  let your AI assistant drive it (MCP server)
+
+Run `jobhunt <command> -h` for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import datetime as dt
+import io
+import json
+import os
+import sys
+
+from . import __version__, paths
+
+
+def _print_json(obj):
+    print(json.dumps(obj, indent=1, ensure_ascii=False, default=str))
+
+
+def _err(msg) -> int:
+    print(f"error: {msg}", file=sys.stderr)
+    return 2
+
+
+# ------------------------------------------------------------------ commands
+def cmd_init(a):
+    from . import wizard
+    return wizard.run(a)
+
+
+def cmd_demo(a):
+    from . import demo
+    real = paths.home()
+    res = demo.build(a.home)
+    print(f"Demo home: {res['home']}  (your own JobHunt home, {real}, is untouched)")
+    if a.no_serve:
+        print(f"Open it later with:  JOBHUNT_HOME={res['home']} jobhunt serve")
+        return 0
+    from . import app
+    app.main(port=a.port, open_browser=not a.no_browser)
+    return 0
+
+
+def cmd_harvest(a):
+    from . import jobspy_harvest
+    out, jobs, log = jobspy_harvest.run(a.hours, a.per, a.sites.split(","), a.out)
+    print("\n".join(log))
+    print(f"{len(jobs)} jobs -> {out}")
+    print("Next: `jobhunt run --no-harvest --seed " + out + "` to score them (or just `jobhunt run`).")
+    return 0
+
+
+def cmd_run(a):
+    from . import tools
+    log_f = None
+    if a.log:
+        log_f = open(paths.run_log(), "a", encoding="utf-8")
+        log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] JobHunt daily run start\n")
+    try:
+        if a.seed_only:
+            from . import run_daily
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                res = run_daily.run(seed_only=a.seed_only)
+            text = buf.getvalue()
+        else:
+            res = tools.run_pipeline(harvest=not a.no_harvest, hours=a.hours, per=a.per, sites=a.sites, seed=a.seed)
+            text = "\n".join(res.pop("log", []))
+        print(text)
+        if log_f:
+            log_f.write(text + "\n")
+    finally:
+        if log_f:
+            log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] done\n")
+            log_f.close()
+    if not a.log:
+        print("\nOpen the board: `jobhunt serve`" if res.get("scored") else "")
+    return 0
+
+
+def cmd_serve(a):
+    from . import app
+    app.main(port=a.port, host=a.host, open_browser=not a.no_browser)
+    return 0
+
+
+def cmd_board(a):
+    from . import tools
+    rows = tools.list_board(a.limit, a.track, a.min_score)
+    if a.json:
+        _print_json(rows)
+        return 0
+    if not rows:
+        print("Board is empty - run `jobhunt run` (or `jobhunt demo` to look around).")
+    for r in rows:
+        like = f"{r['likelihood']}%" if r["likelihood"] is not None else "-"
+        print(f"[{r['score']:>3}] {r['job_id']}  {str(r['title'])[:42]:42} {str(r['company'])[:22]:22} "
+              f"{str(r['workstyle'] or ''):7} like {like:>4}  {r['pay'] or ''}")
+    return 0
+
+
+def cmd_job(a):
+    from . import tools
+    _print_json(tools.get_job(a.job_id))
+    return 0
+
+
+def cmd_cv(a):
+    from . import tools
+    res = tools.draft_cv(a.job_id, "allrounder" if a.allrounder else None)
+    if "error" in res:
+        return _err(res["error"])
+    print(f"docx: {res['docx']}\npdf : {res['pdf']}")
+    if res["using_fictional_example"]:
+        print("note: no cv_content.json yet, so this used the fictional example. Run `jobhunt init --from-cv`.")
+    return 0
+
+
+def cmd_review(a):
+    from . import tools
+    res = tools.record_review(a.job_id, a.likelihood, a.reason, _semi(a.haves), _semi(a.gaps))
+    if "error" in res:
+        return _err(res["error"])
+    print(f"{a.job_id}: likelihood {res['likelihood']}% -> score {res['new_score']}"
+          + ("" if res["on_board"] else " (off the board)"))
+    return 0
+
+
+def cmd_apply_log(a):
+    from . import tools
+    res = tools.log_application(a.job_id, a.title, a.company, a.url, a.method, a.cv, a.notes, a.date)
+    if "error" in res:
+        return _err(res["error"])
+    print(f"logged application #{res['app_id']}: {res['title']} @ {res['company']}")
+    return 0
+
+
+def cmd_outcome(a):
+    from . import tools
+    res = tools.log_outcome(a.app_id, a.stage, a.date, a.source, a.ref, a.note)
+    if "error" in res:
+        return _err(res["error"])
+    print(f"#{res['app_id']} {res['title']} @ {res['company']} -> {res['stage']}")
+    return 0
+
+
+def cmd_applications(a):
+    from . import tools
+    rows = tools.list_applications(a.limit)
+    if a.json:
+        _print_json(rows)
+        return 0
+    for r in rows:
+        print(f"#{r['app_id']:<4} {str(r['applied_at'])[:10]}  {str(r['stage']):<11} {str(r['title'])[:40]:40} {r['company']}")
+    return 0
+
+
+def cmd_stats(a):
+    from . import tools
+    s = tools.get_insights()
+    if a.json:
+        _print_json(s)
+        return 0
+    print(f"{s['total']} applications · reply rate {s['response_rate']}% · progressed {s['progress_rate']}%")
+    for line in s["insights"]:
+        print(f"- {line}")
+    return 0
+
+
+def cmd_tasks(a):
+    from . import db
+    c = db.init_db()
+    if a.done or a.fail:
+        db.set_task(c, a.done or a.fail, "done" if a.done else "failed", a.result or None)
+        print("updated")
+        return 0
+    _print_json([dict(r) for r in db.list_tasks(c, a.status)])
+    return 0
+
+
+def cmd_sweep_log(a):
+    from . import automation
+    c = automation.conn()
+    automation.log_run(c, a.key, a.found, a.new, a.note, a.status, "claude session")
+    c.execute("UPDATE agent_tasks SET status='done', updated_at=? WHERE action=? AND status IN ('queued','doing')",
+              (automation.now(), "sweep:" + a.key))
+    c.commit()
+    print(f"logged {a.key}: found {a.found}, new {a.new}")
+    return 0
+
+
+def cmd_doctor(a):
+    from . import ops
+    print(f"jobhunt {__version__}  home: {paths.home()}\n")
+    return ops.doctor(network=not a.offline)
+
+
+def cmd_schedule(a):
+    from . import ops
+    return ops.schedule(a.time, a.install, a.remove)
+
+
+def cmd_mcp(a):
+    from . import mcp_server
+    mcp_server.main()
+    return 0
+
+
+def cmd_where(a):
+    for k, v in (("home", paths.home()), ("preferences", paths.prefs_path()), ("cv content", paths.cv_content_path()),
+                 ("database", paths.db_path()), ("CVs", paths.cv_dir()), ("reports", paths.reports_dir())):
+        print(f"{k:<12} {v}{'' if os.path.exists(v) else '  (not created yet)'}")
+    return 0
+
+
+def _semi(v):
+    return [x.strip() for x in (v or "").replace(",", ";").split(";") if x.strip()]
+
+
+# ------------------------------------------------------------------ parser
+def build_parser():
+    ap = argparse.ArgumentParser(prog="jobhunt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"jobhunt {__version__}")
+    sub = ap.add_subparsers(dest="cmd", metavar="<command>")
+
+    def add(name, fn, help_, **kw):
+        p = sub.add_parser(name, help=help_, description=help_, **kw)
+        p.set_defaults(fn=fn)
+        return p
+
+    p = add("init", cmd_init, "Set up your preferences (interactive wizard; every answer also has a flag)")
+    p.add_argument("--yes", "-y", action="store_true", help="don't ask - use flags/defaults")
+    p.add_argument("--force", action="store_true", help="overwrite existing files (a .bak copy is kept)")
+    p.add_argument("--from-cv", metavar="FILE", help="pre-fill cv_content.json from your CV (.pdf/.docx/.txt)")
+    p.add_argument("--name"); p.add_argument("--email"); p.add_argument("--monitored-email"); p.add_argument("--phone")
+    p.add_argument("--town", help="home town/city for local searches")
+    p.add_argument("--nearby", default="", help="comma-separated towns you'd commute to")
+    p.add_argument("--radius", type=int, default=25, help="local search radius, miles (default 25)")
+    p.add_argument("--no-remote", action="store_true", help="don't search remote roles")
+    p.add_argument("--floor", type=int, default=30000, help="lowest acceptable salary (default 30000)")
+    p.add_argument("--target", type=int)
+    p.add_argument("--main-family", default="analyst", help="analyst|project|operations|engineering|it|customer|custom")
+    p.add_argument("--stopgap-family", default="operations", help="same choices as --main-family")
+    p.add_argument("--main-titles", help="comma-separated titles (with --main-family custom)")
+    p.add_argument("--stopgap-titles", help="comma-separated titles (with --stopgap-family custom)")
+    p.add_argument("--skills", help="comma-separated skills you can evidence (default: from your CV or the family)")
+    p.add_argument("--exclude", default="", help="comma-separated employers to hide")
+
+    p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
+    p.add_argument("--home", help="demo folder (default ~/.jobhunt-demo)")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--no-serve", action="store_true", help="just build it")
+    p.add_argument("--no-browser", action="store_true")
+
+    def harvest_args(p):
+        p.add_argument("--hours", type=int, default=48, help="only adverts newer than this (default 48)")
+        p.add_argument("--per", type=int, default=20, help="results per site per search (default 20)")
+        p.add_argument("--sites", default="indeed,linkedin", help="JobSpy sites (default indeed,linkedin)")
+
+    p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy using your saved searches")
+    harvest_args(p)
+    p.add_argument("--out", help="seed file path (default ~/.jobhunt/data/seed_jobspy_<date>.json)")
+
+    p = add("run", cmd_run, "The daily job: harvest, score, store, report")
+    harvest_args(p)
+    p.add_argument("--no-harvest", action="store_true", help="just re-score what is already there")
+    p.add_argument("--seed", help="extra jobs JSON to include")
+    p.add_argument("--seed-only", help="score only this jobs JSON")
+    p.add_argument("--log", action="store_true", help="append output to ~/.jobhunt/data/run.log (used by schedule)")
+    p = add("score", lambda a: cmd_run(a), "Re-score the board without harvesting (same as run --no-harvest)")
+    harvest_args(p)
+    p.set_defaults(no_harvest=True, seed=None, seed_only=None, log=False)
+
+    p = add("serve", cmd_serve, "Open the dashboard (jobs board, stats, automations)")
+    p.add_argument("--port", type=int, default=int(os.environ.get("JOBHUNT_PORT", "8765")))
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--no-browser", action="store_true")
+
+    p = add("board", cmd_board, "List open roles above the bar")
+    p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
+    p.add_argument("--min-score", type=int); p.add_argument("--json", action="store_true")
+
+    p = add("job", cmd_job, "Show one job in full (advert text, score reasons, reviews)")
+    p.add_argument("job_id")
+
+    p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")
+    p.add_argument("job_id", nargs="?"); p.add_argument("--allrounder", action="store_true")
+
+    p = add("review", cmd_review, "Record your read of a full advert: likelihood 0-100 + reason")
+    p.add_argument("job_id"); p.add_argument("likelihood", type=int); p.add_argument("reason")
+    p.add_argument("--haves", help="what you have, ';'-separated"); p.add_argument("--gaps", help="what you lack")
+
+    p = add("apply-log", cmd_apply_log, "Record an application YOU submitted")
+    p.add_argument("job_id", nargs="?", help="board job id (or use --title/--company)")
+    p.add_argument("--title"); p.add_argument("--company"); p.add_argument("--url")
+    p.add_argument("--method", default="", help='e.g. "company site", "Indeed Easy Apply"')
+    p.add_argument("--cv", default="", help="which CV you sent"); p.add_argument("--notes", default="")
+    p.add_argument("--date", help="YYYY-MM-DD if not today")
+
+    p = add("outcome", cmd_outcome, "Log a reply: ack|screening|assessment|interview|offer|rejected|closed|withdrawn")
+    p.add_argument("app_id", type=int); p.add_argument("stage")
+    p.add_argument("--date"); p.add_argument("--source", default="", help='where it came from, e.g. "gmail"')
+    p.add_argument("--ref", default="", help="message id or other evidence"); p.add_argument("--note", default="")
+
+    p = add("applications", cmd_applications, "List your applications and their stage")
+    p.add_argument("--limit", type=int, default=50); p.add_argument("--json", action="store_true")
+
+    p = add("stats", cmd_stats, "What is converting (from logged outcomes)")
+    p.add_argument("--json", action="store_true")
+
+    p = add("tasks", cmd_tasks, "Dashboard button queue (for your AI assistant to drain)")
+    p.add_argument("--status", default="queued"); p.add_argument("--done", type=int, metavar="TASK_ID")
+    p.add_argument("--fail", type=int, metavar="TASK_ID"); p.add_argument("--result", default="")
+
+    p = add("sweep-log", cmd_sweep_log, "Record a manual/assistant sweep on the Automations page")
+    p.add_argument("key", help="gmail|reed|indeed|linkedin|alerts|jobspy"); p.add_argument("found", type=int)
+    p.add_argument("new", type=int); p.add_argument("note", nargs="?", default="")
+    p.add_argument("--status", default="ok", choices=("ok", "warn", "failed"))
+
+    p = add("doctor", cmd_doctor, "Check your install, profile, database and connectivity")
+    p.add_argument("--offline", action="store_true", help="skip the network check")
+
+    p = add("schedule", cmd_schedule, "Show (or --install) a daily automatic run")
+    p.add_argument("--time", default="07:30", help="HH:MM (default 07:30)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--install", action="store_true"); g.add_argument("--remove", action="store_true")
+
+    add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    add("where", cmd_where, "Show where your files live")
+    return ap
+
+
+def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        try:  # £ signs and arrows on Windows consoles
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+    ap = build_parser()
+    a = ap.parse_args(argv)
+    if not getattr(a, "fn", None):
+        ap.print_help()
+        return 0
+    try:
+        return a.fn(a) or 0
+    except KeyboardInterrupt:
+        return 130
+    except ImportError as e:
+        return _err(f"{e}. Try: pip install --upgrade jobhunt-engine")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

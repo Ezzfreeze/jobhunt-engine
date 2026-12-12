@@ -1,0 +1,64 @@
+from jobhunt import score
+
+
+def prefs():
+    return score.load_prefs()  # the shipped fictional example (Bristol, floor 30k)
+
+
+def job(**kw):
+    base = {"title": "Process Analyst", "company": "Acme Ltd", "location": "Bristol",
+            "remote": "hybrid", "url": "https://example.com/1", "description": "process mapping, power bi, sql"}
+    base.update(kw)
+    return base
+
+
+def test_far_onsite_is_excluded():
+    s = score.score_job(job(location="Glasgow", remote="onsite"), prefs())
+    assert s["excluded"] and "commute" in s["exclude_reason"]
+    assert s["score"] == 0
+
+
+def test_far_hybrid_is_capped_below_bar():
+    s = score.score_job(job(location="Glasgow", remote="hybrid"), prefs())
+    assert not s["excluded"]
+    assert s["score"] <= 44
+
+
+def test_remote_anywhere_is_fine():
+    s = score.score_job(job(location="Glasgow", remote="remote"), prefs())
+    assert not s["excluded"] and s["score"] > 44
+
+
+def test_low_likelihood_caps():
+    p = prefs()
+    long_shot = score.score_job(job(likelihood_override=30, likelihood_reason="needs a degree"), p)
+    non_starter = score.score_job(job(likelihood_override=10, likelihood_reason="needs SC clearance"), p)
+    assert long_shot["score"] <= 44
+    assert non_starter["score"] <= 30
+
+
+def test_advert_read_overrides_keywords():
+    p = prefs()
+    s = score.score_job(job(likelihood_override=77, likelihood_reason="read it"), p)
+    assert s["likelihood"] == 77
+    assert "read full advert" in s["reasons"][0]
+
+
+def test_pay_judged_on_bottom_of_range():
+    lo, hi = score.parse_salary("£20,000 - £40,000 a year")
+    assert lo == 20000 and hi == 40000
+    p = prefs()
+    below = score.score_job(job(salary_min=20000, salary_max=40000, salary_text="£20,000 - £40,000"), p)
+    above = score.score_job(job(salary_min=36000, salary_max=40000, salary_text="£36,000 - £40,000"), p)
+    assert below["breakdown"]["money"] < above["breakdown"]["money"]
+
+
+def test_employer_exclude():
+    p = prefs()
+    p["scoring"]["employer_exclude"] = ["acme"]
+    s = score.score_job(job(), p)
+    assert s["excluded"]
+
+
+def test_job_id_stable():
+    assert score.job_id(job()) == score.job_id(job())

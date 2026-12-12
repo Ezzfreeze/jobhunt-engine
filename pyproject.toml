@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobhunt-engine"
+version = "0.2.0"
+description = "Local-first, AI-assisted job search: harvest UK roles, judge fit honestly, build factual tailored CVs, learn from outcomes. You press Submit."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Daniel Vickery" }]
+requires-python = ">=3.10"
+keywords = ["job search", "cv", "resume", "mcp", "ai agents", "jobspy"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+]
+dependencies = [
+  "python-docx>=1.1",
+  "reportlab>=4.0",
+  "python-jobspy>=1.1",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+import = ["pypdf>=4.0"]
+dev = ["pytest>=8"]
+all = ["mcp>=1.2", "pypdf>=4.0"]
+
+[project.scripts]
+jobhunt = "jobhunt.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Ezzfreeze/jobhunt-engine"
+Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+jobhunt = ["resources/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

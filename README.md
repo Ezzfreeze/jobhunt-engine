@@ -32,42 +32,71 @@ I built it for my own UK job search and use it every day. This repo is a sanitis
 - Within a few weeks the outcome stats showed which role types and work styles were actually converting, and that roles rated "60%+ likely" were being over-scored. The scoring weights were rebalanced the same day.
 - Reconciliation checks caught dead and duplicate adverts, applications missing from the board, and a date error in a CV template. Each one became an automated rule.
 
-## Quick start (demo data)
+## Quick start
+
+You need Python 3.10 or newer. Then:
 
 ```bash
-pip install -r requirements.txt
-python scripts/make_demo.py          # builds data/jobs.db from a fictional candidate + jobs
-python scrape/app.py                 # http://127.0.0.1:8765
+pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
+
+jobhunt demo        # look around first: fictional data in its own folder, opens the dashboard
+jobhunt init        # set up your own search (about 2 minutes; add --from-cv my_cv.pdf to pre-fill your CV facts)
+jobhunt run         # harvest fresh roles, score them, write the report
+jobhunt serve       # open the dashboard at http://127.0.0.1:8765
 ```
 
-Use your own profile:
+Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
+
+### Everyday commands
+
+| Command | What it does |
+|---|---|
+| `jobhunt run` | Harvest (JobSpy), score, store and report. `--no-harvest` just re-scores |
+| `jobhunt board` | Open roles above the bar, best first |
+| `jobhunt job <id>` | One job in full: advert text, score reasons, your reviews |
+| `jobhunt review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
+| `jobhunt cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
+| `jobhunt apply-log <id> --method "company site"` | Record an application you submitted |
+| `jobhunt outcome <app> interview --source gmail --ref <msg id>` | Log a reply, with its evidence |
+| `jobhunt stats` | What is converting |
+| `jobhunt schedule --install` | Run every morning (Task Scheduler, launchd or cron) |
+| `jobhunt doctor` | Check the install, profile, database and connectivity |
+
+Your data lives in `~/.jobhunt` (set `JOBHUNT_HOME` to move it). Every setting is explained in [docs/CONFIG.md](docs/CONFIG.md).
+
+### Hook up your AI assistant
+
+`jobhunt mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude (or any MCP client) can search, read adverts, record honest fit scores, draft CVs and log outcomes. It has no tool that submits applications or contacts employers.
 
 ```bash
-cp profile/preferences.example.json profile/preferences.json      # salary floor, commute towns, tracks
-cp profile/cv_content.example.json  profile/cv_content.json        # your facts — the CV builder uses only these
-python scrape/jobspy_harvest.py --hours 48                         # -> data/seed_jobspy_<date>.json
-python scrape/run_daily.py --seed data/seed_jobspy_<date>.json     # score, store, report
-python apply/build_analyst_cv.py --from-db <job_id>                # tailored DOCX + PDF
+claude mcp add jobhunt -- jobhunt mcp          # Claude Code
 ```
+
+For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSISTANTS.md). The working rules the assistant follows are in [AGENTS.md](AGENTS.md).
 
 ## How it's built
 
-| Area | Files |
+| Area | Files (`src/jobhunt/`) |
 |---|---|
-| Scoring | `scrape/score.py`: likelihood, pay, location and speed, with hard gates |
-| Storage | `scrape/db.py`: SQLite with `jobs`, `applications`, `reviews`, `app_events`, `runs`, `agent_tasks` |
-| Pipeline | `scrape/run_daily.py`: harvest → dedupe → score → reconcile → rescore → report |
-| Advert reads | `scrape/rescore_db.py add <job_id> <likelihood> "<reason>" --haves=… --gaps=…` |
-| Outcomes | `scrape/outcomes.py`: evidence-logged events, plus text stats and insights |
-| Dashboard | `scrape/app.py` (stdlib HTTP), `ui.py` shell, `jobs_page.py`, `stats_page.py`, `automations_page.py` |
-| CV | `apply/build_analyst_cv.py`: python-docx and reportlab from one content model |
+| CLI and MCP | `cli.py`, `mcp_server.py`, with `tools.py` as the shared operations layer (no submit tool by design) |
+| Scoring | `score.py`: likelihood, pay, location and speed, with hard gates |
+| Storage | `db.py`: SQLite with `jobs`, `applications`, `reviews`, `app_events`, `runs`, `agent_tasks` |
+| Pipeline | `run_daily.py`: harvest → dedupe → score → reconcile → rescore → report |
+| Harvest | `jobspy_harvest.py` (JobSpy), plus `browser_indeed.py` and `email_ingest.py` for assistant-driven sweeps |
+| Advert reads | `rescore_db.py`: the `reviews` table that overrides keyword likelihood |
+| Outcomes | `outcomes.py`: evidence-logged events, plus stats and insights |
+| Dashboard | `app.py` (stdlib HTTP), `ui.py` shell, `jobs_page.py`, `stats_page.py`, `automations_page.py` |
+| CV | `cvbuild.py` (python-docx and reportlab from one content model), `cvimport.py` (CV to skeleton, never invents) |
+| Setup | `wizard.py` (`jobhunt init`), `ops.py` (`doctor`, `schedule`), `paths.py` (where files live) |
 | Design | `design/design-system.md` (tokens and components), `design/bar.md` (the quality bar each page was reviewed against) |
+
+Tests: `pip install -e ".[dev,mcp,import]"`, then `pytest`. CI runs on Ubuntu and Windows with Python 3.10–3.12.
 
 **Design choices**
 - **Human in the loop.** The engine prepares and the person submits. Auto-apply bots break board terms, spam recruiters and get filtered out.
 - **Local-first.** Your CV and outcomes stay on your machine. Harvesting runs from your session at a gentle pace.
 - **Evidence over intuition.** Every outcome links back to the email or message that proves it, so the stats can be checked.
-- **AI-agnostic.** The engine is plain Python and SQLite. An assistant (Claude, via Claude Code or MCP) drives it through small, scriptable commands. See the roadmap in [PRODUCT_PLAN.md](PRODUCT_PLAN.md).
+- **AI-agnostic.** The engine is plain Python and SQLite. Any assistant can drive it through the CLI or the MCP server. See the roadmap in [PRODUCT_PLAN.md](PRODUCT_PLAN.md).
 
 ## Responsible use
 
