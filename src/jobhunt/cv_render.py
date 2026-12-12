@@ -42,37 +42,94 @@ def palettes() -> dict:
     return d
 
 
+USER_PREFIX = "my-"          # designs saved from CV Studio live in <home>/cv_templates/my-<slug>/
+BASE_FOR_USER = ["navy", "slate", "forest", "charcoal"]   # palettes a saved design can also be shown in
+
+
+def user_dir() -> Path:
+    return paths.home() / "cv_templates"
+
+
+def _tdir(name: str) -> Path:
+    name = str(name)
+    if name.startswith(USER_PREFIX) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,60}", name):
+        return user_dir() / name
+    return TEMPLATES_DIR / name
+
+
 def _manifest(name: str) -> dict:
-    m = json.loads((TEMPLATES_DIR / name / "manifest.json").read_text(encoding="utf-8"))
+    m = json.loads((_tdir(name) / "manifest.json").read_text(encoding="utf-8"))
     m["name"] = name
+    if str(name).startswith(USER_PREFIX):
+        m["mine"] = True
+        m.setdefault("order", 100)
+        m["palettes"] = ["custom"] + [p for p in BASE_FOR_USER if p != "custom"]
     return m
 
 
-def list_templates() -> list[dict]:
-    """Every template's manifest, with its palettes resolved (name -> colours)."""
+def _user_names() -> list[str]:
+    d = user_dir()
+    if not d.is_dir():
+        return []
+    return sorted(p.name for p in d.iterdir() if p.name.startswith(USER_PREFIX) and (p / "manifest.json").exists())
+
+
+def _palette_for(m: dict, name: str, pal: dict) -> dict:
+    if name == "custom" and m.get("colours"):
+        base = dict(pal.get(m.get("base_palette") or "navy") or pal["navy"])
+        base.update(m["colours"])
+        base["label"] = "Custom"
+        return base
+    return pal[name]
+
+
+def list_templates(include_mine: bool = True) -> list[dict]:
+    """Every template's manifest, with its palettes resolved (name -> colours). Saved CV Studio designs
+    (`my-*`) are listed after the 12 built-ins."""
     pal = palettes()
     out = []
-    for d in sorted(p for p in TEMPLATES_DIR.iterdir() if (p / "manifest.json").exists()):
-        m = _manifest(d.name)
-        m["palette_colours"] = {p: pal[p] for p in m["palettes"]}
+    names = [p.name for p in TEMPLATES_DIR.iterdir() if (p / "manifest.json").exists()]
+    names += _user_names() if include_mine else []
+    for n in sorted(names):
+        try:
+            m = _manifest(n)
+            m["palette_colours"] = {p: _palette_for(m, p, pal) for p in m["palettes"] if p == "custom" or p in pal}
+        except (OSError, ValueError, KeyError):
+            continue   # a broken saved design must not break the picker
         out.append(m)
-    out.sort(key=lambda m: m.get("order", 99))
+    out.sort(key=lambda m: (m.get("order", 99), m["name"]))
     return out
 
 
 def get_template(name: str) -> dict:
-    if not (TEMPLATES_DIR / str(name) / "manifest.json").exists():
+    if not (_tdir(str(name)) / "manifest.json").exists():
         raise ValueError(f"unknown template {name!r}. Try: " + ", ".join(m["name"] for m in list_templates()))
     return _manifest(name)
 
 
-def resolve(template: str | None, palette: str | None) -> tuple[dict, str, dict]:
-    m = get_template(template or "classic")
+def resolve(template: str | None, palette: str | None, manifest: dict | None = None) -> tuple[dict, str, dict]:
+    m = manifest or get_template(template or "classic")
     pal = palettes()
     p = palette or m["palettes"][0]
+    if p == "custom" and m.get("colours"):
+        return m, p, _palette_for(m, p, pal)
     if p not in pal:
         raise ValueError(f"unknown palette {p!r}. Try: " + ", ".join(m["palettes"]))
     return m, p, pal[p]
+
+
+FONT_STACKS = {"sans": "var(--sans)", "serif": "var(--serif)", "mono": "var(--mono)"}
+
+
+def _font_vars(m: dict) -> str:
+    f = m.get("fonts") or {}
+    bits = [f"--{k}:{FONT_STACKS[v]};" for k, v in (("body", f.get("body")), ("heading", f.get("heading")))
+            if v in FONT_STACKS]
+    return (":root{" + "".join(bits) + "}") if bits else ""
+
+
+def template_css(m: dict) -> str:
+    return (_tdir(m["name"]) / "style.css").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- model -> structure
@@ -229,10 +286,16 @@ def _vars(p: dict) -> str:
 
 def preview(content: dict | None = None, template: str | None = None, palette: str | None = None,
             photo: str | os.PathLike | None = None, photo_shape: str | None = None, links_row: bool = False,
-            job: dict | None = None, variant: str | None = None, model: dict | None = None) -> str:
-    """Self-contained HTML for one CV in one template/palette. `photo` = image path or data: URI."""
-    m, _pname, pal = resolve(template, palette)
+            job: dict | None = None, variant: str | None = None, model: dict | None = None,
+            design: dict | None = None) -> str:
+    """Self-contained HTML for one CV in one template/palette. `photo` = image path or data: URI.
+    `design` = {"manifest": {...}, "css": "..."} renders an unsaved CV Studio draft (CSS already sanitised)."""
+    m, _pname, pal = resolve(template, palette, manifest=(design or {}).get("manifest"))
     s = structure(model or model_for(content, job, variant))
+    order = [k for k in (m.get("section_order") or []) if isinstance(k, str)]
+    if order:
+        rank = {k: i for i, k in enumerate(order)}
+        s["sections"] = sorted(s["sections"], key=lambda x: rank.get(x["key"], len(rank)))
     shape = photo_shape or m.get("photo_shape", "round")
     ph = None
     if photo:
@@ -258,10 +321,10 @@ def preview(content: dict | None = None, template: str | None = None, palette: s
     else:
         body = f'{head}<main class="main">{main}</main>'
     base = (TEMPLATES_DIR / "base.css").read_text(encoding="utf-8")
-    css = (TEMPLATES_DIR / m["name"] / "style.css").read_text(encoding="utf-8")
+    css = design["css"] if design else template_css(m)
     cls = f'cv tpl-{e(m["name"])} {"has-photo" if ph else "no-photo"}'
     return (f'<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>{e(s["name"])} CV</title>'
-            f"<style>{_vars(pal)}{base}{css}</style></head><body class=\"{cls}\">{body}</body></html>")
+            f"<style>{_vars(pal)}{base}{_font_vars(m)}{css}</style></head><body class=\"{cls}\">{body}</body></html>")
 
 
 # ---------------------------------------------------------------- PDF via headless Chrome/Edge
@@ -315,15 +378,15 @@ def html_to_pdf(html_text: str, out: str | os.PathLike, browser: str | None = No
 def render(content: dict | None = None, template: str | None = None, palette: str | None = None,
            photo=None, fmt: str = "pdf", out: str | os.PathLike | None = None, job: dict | None = None,
            variant: str | None = None, photo_shape: str | None = None, links_row: bool = False,
-           model: dict | None = None) -> str:
+           model: dict | None = None, design: dict | None = None) -> str:
     """Write the CV as html | pdf | docx and return the path."""
-    out = Path(out or (Path(tempfile.gettempdir()) / f"cv.{fmt}"))
+    out = Path(out or (paths.tmp_dir() / f"cv.{fmt}"))
     if fmt == "docx":
         from . import cvbuild
-        m, _p, pal = resolve(template, palette)
+        m, _p, pal = resolve(template, palette, manifest=(design or {}).get("manifest"))
         mod = model or model_for(content, job, variant)
         return cvbuild.render_docx(mod, str(out), style=m.get("docx_style", "classic"), accent=pal["accent"])
-    h = preview(content, template, palette, photo, photo_shape, links_row, job, variant, model)
+    h = preview(content, template, palette, photo, photo_shape, links_row, job, variant, model, design)
     if fmt == "html":
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(h, encoding="utf-8")

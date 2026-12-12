@@ -140,6 +140,9 @@ Default look for generated CVs. Leave it out to keep the original classic PDF.
 | `palette` | Colour palette for that design, e.g. `"teal"` (defaults to the design's first) |
 | `photo` | Path to a headshot (`.jpg`/`.png`/`.webp`), or `""` for none (the default; see the UK note in [CV_TEMPLATES.md](CV_TEMPLATES.md)) |
 | `photo_shape` | `"round"` or `"square"` |
+| `design_provider` | AI for CV Studio designs: `claude`, `codex`, `gemini`, `antigravity` or `ollama` (default: your advert-reading AI, else your hand-off AI) |
+
+Designs you save in CV Studio are templates named `my-...`; use them like any other, with palette `"custom"` for the design's own colours. See [CV_STUDIO.md](CV_STUDIO.md).
 
 ## `review` (optional): automatic advert reading
 

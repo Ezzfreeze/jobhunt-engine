@@ -283,9 +283,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, html_, extra={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' data:; "
                                                                         "img-src data: blob:; font-src data:; sandbox"})
             return
+        if self.path.startswith("/cv-studio/draft-preview"):
+            from urllib.parse import urlparse, parse_qs
+            from . import cv_studio_page
+            code, html_ = cv_studio_page.preview_response(parse_qs(urlparse(self.path).query))
+            if code != 200:
+                return self._send(code, html_, "text/plain")
+            return self._send(200, html_, extra={"Content-Security-Policy": cv_studio_page.PREVIEW_CSP})
+        m_exp = re.fullmatch(r"/cv-studio/export/(my-[a-z0-9_-]{1,60})\.json", self.path.split("?")[0])
+        if m_exp:
+            from . import cv_studio_page
+            code, txt = cv_studio_page.export_response(m_exp.group(1))
+            return self._send(code, txt, "application/json" if code == 200 else "text/plain",
+                              {"Content-Disposition": f'attachment; filename="{m_exp.group(1)}.json"'} if code == 200 else None)
         if self.path.split('?')[0].rstrip('/') == '/cv-studio':
-            from . import profile_page, ui
-            body, script = profile_page.build_studio(prefs)
+            from . import cv_studio_page, ui
+            body, script = cv_studio_page.build(prefs)
             self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn), script=script))
             return
         if self.path.startswith("/profile"):
@@ -406,6 +419,24 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": "bad JSON"})
         return self._json(*prep_page.handle_action(data))
 
+    def _studio_post(self):
+        """POST /cv-studio/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        from . import cv_studio_page
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            if 0 < ln <= 128 * 1024:
+                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        if ln > 128 * 1024:
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*cv_studio_page.handle_action(data))
+
     def _profile_post(self):
         """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
         a plain cross-site form can't set custom headers, so these can't be forged from another site."""
@@ -452,6 +483,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._profile_post()      # own origin + X-JobHunt header check inside
             elif route == "/prep/action":
                 self._prep_post()         # same checks as /profile/action
+            elif route == "/cv-studio/action":
+                self._studio_post()       # same checks as /profile/action
             elif is_chat:
                 self._chat(route)
             else:
