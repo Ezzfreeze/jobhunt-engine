@@ -91,7 +91,12 @@ def build_state(conn, scored):
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
         has_pdf = draft == "done" and os.path.exists(cv_pdf(j))
-        state[jid] = {"draft": draft, "apply": apply_s,
+        try:
+            from . import cover_letter
+            cover = cover_letter.state(j, t.get("cover_letter"))
+        except Exception:
+            cover = {"state": "none"}
+        state[jid] = {"draft": draft, "apply": apply_s, "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
                       "cv_docx": f"/cv/{jid}" if draft == "done" else None,
                       "applied_here": cc.get((j.get("company") or "").strip().lower(), 0) - own}
@@ -101,7 +106,8 @@ def build_state(conn, scored):
 def state_html(scored, state):
     from . import jobs_page
     return {j["job_id"]: {"cvslot": jobs_page.render_cvslot(j["job_id"], state.get(j["job_id"], {})),
-                          "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {}))}
+                          "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {})),
+                          "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {}))}
             for j in scored}
 
 
@@ -256,6 +262,9 @@ class Handler(BaseHTTPRequestHandler):
                     return
             self._send(404, "PDF not found", "text/plain")
             return
+        if self.path.startswith("/cover/"):
+            from . import cover_page
+            return cover_page.handle_get(self)
         if self.path.startswith("/profile/job/"):
             from . import profile, profile_page
             jid = self.path[len("/profile/job/"):].split("?")[0]
@@ -341,9 +350,11 @@ class Handler(BaseHTTPRequestHandler):
         """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
         a plain cross-site form can't set custom headers, so these can't be forged from another site."""
         from . import profile, profile_page
-        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
-            return self._json(403, {"ok": False, "error": "forbidden"})
         ln = int(self.headers.get("Content-Length", "0") or 0)
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            if 0 < ln <= 256 * 1024:
+                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            return self._json(403, {"ok": False, "error": "forbidden"})
         if self.path == "/profile/upload":
             if ln > profile.UPLOAD_MAX_BYTES + 64 * 1024:
                 return self._json(413, {"ok": False, "error": "file is too big (max 5 MB)"})
@@ -514,12 +525,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/action":
             self._send(404, "{}", "application/json")
             return
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(min(ln, 256 * 1024)) if ln else b""   # read first: answering early resets the socket on Windows
         if not self._origin_ok():
             self._send(403, json.dumps({"ok": False, "error": "forbidden origin"}), "application/json")
             return
-        ln = int(self.headers.get("Content-Length", "0") or 0)
         try:
-            data = json.loads(self.rfile.read(ln) or b"{}")
+            data = json.loads(raw or b"{}")
         except Exception:
             data = {}
         action = data.get("action", "draft_cv")
@@ -561,6 +573,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(fit_feedback.skip_job(str(data.get("job_id") or ""), str(data.get("reason") or ""),
                                                              chips, trigger="dashboard")), "application/json")
             return
+        if action in ("cover_letter", "cover_save", "cover_confirm"):
+            from . import cover_page
+            return self._json(*cover_page.handle_action(data))
         if action not in ("draft_cv", "apply", "refresh"):
             self._send(400, json.dumps({"ok": False, "error": "bad action"}), "application/json")
             return

@@ -234,6 +234,23 @@ def draft_cv(job_id: str | None = None, variant: str | None = None) -> dict:
     return {"docx": out["docx"], "pdf": out["pdf"], "using_fictional_example": not paths.cv_content_path().exists()}
 
 
+def draft_cover_letter(job_id: str, tone: str = "warm", length: str = "standard", angle: str = "",
+                       force: bool = False) -> dict:
+    """Write a cover letter for a job with the person's own AI: a drafter, then a reviewer that checks
+    every claim against their CV facts and the advert. Sentences that can't be traced are returned in
+    'flags' for the person to check - never present them as fact. tone: warm|direct|formal;
+    length: short|standard|long. Returns the letter text, flags and file paths. Never sends anything.
+    If the person has edited the letter, pass force=True only after they confirm replacing it."""
+    from . import cover_letter
+    r = cover_letter.generate(job_id, tone=tone, length=length, angle=angle, force=force, trigger="mcp",
+                              log=lambda *_: None)
+    if not r.get("ok"):
+        return r
+    return {"ok": True, "text": cover_letter.letter_text(r["letter"]), "short_version": r["letter"].get("short_version"),
+            "flags": r["flags"], "issues": r["issues"], "method": r["method"], "provider": r["provider"],
+            "files": r["files"], "note": r.get("note", "")}
+
+
 # ------------------------------------------------------------------ applications / outcomes
 def log_application(job_id: str | None = None, title: str | None = None, company: str | None = None,
                     url: str | None = None, method: str = "", cv_variant: str = "", notes: str = "",

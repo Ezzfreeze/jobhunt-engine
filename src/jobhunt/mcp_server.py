@@ -14,6 +14,7 @@ INSTRUCTIONS = """JobHunt is the user's local job-search engine. Work with the p
 - Use list_board / get_job to find roles; read the FULL advert (get_job) before judging fit.
 - After reading, call record_review with an honest 0-100 likelihood, the reason, haves and gaps.
 - draft_cv only rearranges the user's real facts. Never add experience, dates or skills they don't have.
+- draft_cover_letter returns 'flags' (unverified sentences): show them to the person; never present them as fact.
 - You must never submit applications or contact employers. Prepare, then let the person decide and submit.
 - Only call log_application after the person confirms THEY submitted it; log_outcome needs evidence
   (e.g. source='gmail', ref=<message id>).
@@ -84,7 +85,8 @@ def build_server(profile: str = "full"):
         return mcp
     mcp = Server("jobhunt", instructions=INSTRUCTIONS)
     for fn in (tools.get_profile, tools.list_board, tools.get_job, tools.record_review, tools.search_jobs,
-               tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job):
+               tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job,
+               tools.draft_cover_letter):
         mcp.tool()(_logged(fn.__name__, fn))
 
     @mcp.tool()

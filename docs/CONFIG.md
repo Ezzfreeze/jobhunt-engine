@@ -160,3 +160,17 @@ After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the f
 | `essential_cap` | `35` | Likelihood ceiling when an essential requirement is missing (10 lower with two or more) |
 
 The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
+
+## `cover` (optional): cover letters
+
+See [COVER_LETTERS.md](COVER_LETTERS.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `provider` | (`review.provider`, else your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
+| `model` | | Model name for the provider |
+| `tone` | `warm` | `warm`, `direct` or `formal` |
+| `length` | `standard` | `short` (150-250 words), `standard` (250-400) or `long` (380-550) |
+| `max_rounds` | `2` | Reviewer rounds: draft, review, revise, review |
+| `timeout` | `180` | Seconds per AI call |
+| `cliches` | `[]` | Extra phrases to ban on top of the built-in list |
