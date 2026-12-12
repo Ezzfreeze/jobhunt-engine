@@ -183,7 +183,9 @@ class Wizard:
         if self.a.answers:
             qa = json.loads(Path(self.a.answers).read_text(encoding="utf-8"))
             qa = [x if isinstance(x, dict) else {"q": "", "a": str(x)} for x in qa]
-            qs = interview.questions(provider, g)
+            # Pre-written answers are matched to questions by position, so they must use the
+            # FIXED set: AI-written questions change from run to run and would misalign.
+            qs = interview.questions(None, g)
             for i, x in enumerate(qa):
                 if not x.get("q") and i < len(qs):
                     x["q"] = qs[i]

@@ -271,7 +271,9 @@ def test_cli_setup_unattended_with_fake_ai(home, tmp_path, monkeypatch):
     bullets = [r[1] for r in content["variants"]["dream"]["experience"] if r[0] == "bullet"]
     assert bullets == ["Led a shift of 12 pickers and loaders"]  # invented one dropped
     iv = json.loads((paths.profile_dir() / "interview.json").read_text(encoding="utf-8"))
-    assert iv["answers"][0] == {"q": "Dream job?", "a": "Operations Manager"}
+    # --answers always pairs with the FIXED questions (AI-written ones vary run to run)
+    from jobhunt import interview
+    assert iv["answers"][0] == {"q": interview.FIXED[0][1], "a": "Operations Manager"}
 
 
 def test_cli_setup_dry_run_writes_nothing(home, tmp_path, monkeypatch):
