@@ -107,7 +107,7 @@ Installed job boards themselves live in `~/.jobhunt/portals/` with their own reg
 
 ## `sources`
 
-Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
+Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. Reed's API key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
 
 **Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `jobhunt doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
 

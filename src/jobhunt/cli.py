@@ -456,6 +456,41 @@ def cmd_sweep_log(a):
     return 0
 
 
+def cmd_alerts(a):
+    """`jobhunt alerts setup` prints pre-filled search links; `jobhunt alerts filters` writes the XML."""
+    from . import alert_setup, score
+    prefs = score.load_prefs()
+    act = getattr(a, "aact", None) or "setup"
+    if act == "filters":
+        xml = alert_setup.gmail_filters_xml(prefs, getattr(a, "label", None) or alert_setup.DEFAULT_LABEL)
+        out = getattr(a, "out", None)
+        if out:
+            p = Path(out).expanduser()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(xml, encoding="utf-8")
+            print(f"Wrote {p}")
+            print("Import it in Gmail: Settings > Filters and Blocked Addresses > Import filters.")
+        else:
+            print(xml, end="")
+        return 0
+    groups = alert_setup.links_by_site(prefs)
+    if not groups:
+        print("No main-track titles in your preferences yet - add some on the Profile page, then try again.")
+        return 0
+    for g in groups:
+        s = g["site"]
+        print(f"\n{s['name']}  -  {s['url']}")
+        print(f"  {s['howto']}")
+        if s.get("max_alerts"):
+            print(f"  Max {s['max_alerts']} alerts.")
+        for l in g["links"]:
+            tag = "remote" if l["remote"] else "local "
+            print(f"  [{tag}] {l['query']}: {l['url']}")
+    print("\nThen run `jobhunt alerts filters --out gmail-filters.xml` and import it in Gmail "
+          "(Settings > Filters and Blocked Addresses > Import filters).")
+    return 0
+
+
 def cmd_dispatch(a):
     from . import dispatch
     if a.action == "status":
@@ -791,6 +826,14 @@ def build_parser():
     p.add_argument("key", help="gmail|reed|indeed|linkedin|alerts|jobspy"); p.add_argument("found", type=int)
     p.add_argument("new", type=int); p.add_argument("note", nargs="?", default="")
     p.add_argument("--status", default="ok", choices=("ok", "warn", "failed"))
+
+    p = add("alerts", cmd_alerts, "Set up free job-board email alerts and the Gmail filters file")
+    asub = p.add_subparsers(dest="aact", metavar="<action>")
+    asub.add_parser("setup", help="print pre-filled alert search links, grouped by site (default)")
+    q = asub.add_parser("filters", help="write a Gmail filters export to import in Gmail")
+    q.add_argument("--out", metavar="FILE", help="where to write the XML (default: print it)")
+    q.add_argument("--label", help="Gmail label to file alerts under (default JobHunt/Alerts)")
+    p.set_defaults(aact="setup", out=None, label=None)
 
     p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")
     p.add_argument("action", choices=("status", "kick", "finish"))

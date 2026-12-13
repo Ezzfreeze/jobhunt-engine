@@ -146,6 +146,7 @@ Example:
 By default `jobhunt run` skips JobSpy. To see roles you need a source:
 
 - **Community job boards** such as NHS Jobs: `jobhunt sources add-portal <url>`, then `jobhunt sources enable <board> --accept-terms`. See [JOB_BOARDS.md](JOB_BOARDS.md). These need [Bun](https://bun.sh).
+- **Adzuna and Reed** (optional API keys). Reed's key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). See [CONFIG.md](CONFIG.md#sources).
 - **JobSpy** (Indeed and LinkedIn). Those sites' terms prohibit scraping, and accounts or IP addresses can be blocked. If you accept that risk: `jobhunt sources jobspy on` (it prints the warning and asks for `yes`). `jobhunt sources jobspy status` shows where you are, and `jobhunt sources jobspy off` turns it off. Keep to a few searches a day.
 - **Job-alert emails over IMAP** (no AI, any provider). See below.
 - **Your own browser**, driven by your AI from the Automations page.
@@ -167,6 +168,12 @@ Your job-board alert emails already land in your mailbox. JobHunt can read them 
 5. Try it: `jobhunt alerts imap --dry-run` shows what it found and imports nothing; `jobhunt alerts imap` imports and scores. `jobhunt doctor` shows `IMAP alerts  on (folder …)`, `off`, `enabled but no password`, or `login failed`.
 
 It opens only that one folder, read-only, fetches with `BODY.PEEK` so nothing is marked read, and never deletes, flags, moves or sends anything. `jobhunt run` runs it after the harvest once it is on.
+
+### Email alerts
+
+Job boards will email you new matching roles for free, and each alert is a role you didn't have to go looking for. The **[Email alerts](/alerts-setup)** page (also `jobhunt alerts setup`) gives you pre-filled searches for Civil Service Jobs, Totaljobs, CV-Library, CharityJob, jobs.ac.uk, Indeed, LinkedIn and Reed: sign in, open each link, and press the site's **Create alert** button. It is free and within each site's terms.
+
+The same page (**Download Gmail filters**, or `jobhunt alerts filters --out gmail-filters.xml`) gives you a Gmail filters file. Import it under **Settings → Filters and Blocked Addresses → Import filters** and alert mail is filed under `JobHunt/Alerts`. The filters only match alert-only senders and, if you set `alerts.plus_address`, your own `+jobalerts` address - never a whole site domain, so application replies are never hidden. The Automations **Job-alert emails** sweep then reads them and adds the roles to your board.
 
 ## 6. Troubleshooting and FAQ
 
