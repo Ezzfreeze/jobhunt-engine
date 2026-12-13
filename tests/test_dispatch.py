@@ -225,6 +225,9 @@ def test_open_session_launches_without_real_window(demo, monkeypatch):
     from jobhunt import ai_session
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
     monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+    # CI runners have no terminal app; pretend one exists so the launch path is exercised everywhere.
+    monkeypatch.setattr(ai_session, "launch_command",
+                        lambda key, exe, home, **kw: {"argv": ["term", exe], "cwd": str(home), "new_console": False})
     seen = {}
     res = ai_session.open_session(popen=lambda argv, **kw: seen.update(argv=argv, kw=kw))
     assert res["ok"] and res["launched"] and seen["kw"]["cwd"] == str(paths.home())

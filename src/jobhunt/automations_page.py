@@ -296,8 +296,13 @@ def build(snap):
         ("Job-board APIs", "Adzuna · Reed", "Free keys go in preferences.json (sources)", ("Not set", "c-amber")),
         _boards_connection(),
     ]
+    def _conn_status(c):
+        if c[1] in ("c-green", "c-gray"):
+            return '<span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>' + e(c[0]) + '</span>'
+        return '<span class="chip ' + c[1] + '"><i></i>' + e(c[0]) + '</span>'
+
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
-                        f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{('<span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>' + e(c[0]) + '</span>') if c[1] in ('c-green', 'c-gray') else ('<span class="chip ' + c[1] + '"><i></i>' + e(c[0]) + '</span>')}</td></tr>'
+                        f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{_conn_status(c)}</td></tr>'
                         for n, a, d, c in conns)
     boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">jobhunt sources add-portal &lt;folder URL&gt;</code> '
                    '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')

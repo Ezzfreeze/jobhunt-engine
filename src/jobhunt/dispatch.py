@@ -272,11 +272,12 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                                         stdin=subprocess.DEVNULL,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 _popen[task["task_id"]] = proc
-                threading.Thread(target=_watch, args=(task["task_id"], proc, fh, log), daemon=True).start()
                 ref, hint = f"pid {proc.pid}", f"log: {log}"
             c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? WHERE task_id=?",
                       (f"with {key} - {hint}", now(), task["task_id"]))
             c.commit()
+            if key != "claude":   # watch only once 'doing' is committed: a worker that exits at once must still close it
+                threading.Thread(target=_watch, args=(task["task_id"], proc, fh, log), daemon=True).start()
             automation.log_run(c, rk, None, None, f"Handed to {key} ({ref}) - task #{task['task_id']}",
                                "ok", "dashboard -> ai")
             _fail.update(msg=None, at=None)

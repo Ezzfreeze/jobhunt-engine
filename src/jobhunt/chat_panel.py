@@ -201,6 +201,7 @@ def render(page: str, ctx: dict | None = None) -> tuple[str, str, str]:
     name = ctx.get("ai_name") or "AI"
     cfg = {"page": page or "", "read_only": bool(ctx.get("read_only")), "ai_name": name,
            "chips": [{"kind": k, "label": l, "cls": c} for k, l, c in chips_for(page or "", ctx)]}
+    cfg_json = json.dumps(cfg).replace("</", "<\\/")   # outside the f-string: Python < 3.12 forbids backslashes there
     html = f"""<aside class="chat" id="jhchat" role="complementary" aria-label="AI assistant" data-dot="idle">
 <div class="chat-rail"><button class="chat-tog" id="jhchat-tog" aria-expanded="false" aria-controls="jhchat-panel" title="Ask {e(name)} (Ctrl+/)">{AI_MARK}<span class="sd"></span></button></div>
 <div class="chat-panel" id="jhchat-panel">
@@ -223,7 +224,7 @@ def render(page: str, ctx: dict | None = None) -> tuple[str, str, str]:
   <div class="chat-foot">Your AI can suggest changes. Nothing changes until you press Apply.</div>
  </form>
 </div></aside><div class="chat-scrim" id="jhchat-scrim"></div>
-<script type="application/json" id="jhchat-cfg">{json.dumps(cfg).replace("</", "<\\/")}</script>"""
+<script type="application/json" id="jhchat-cfg">{cfg_json}</script>"""
     return html, CSS, JS.replace("__SEND__", SEND).replace("__STOP__", STOP)
 
 
