@@ -60,14 +60,15 @@ This builds a fictional candidate ("Alex Morgan", Bristol) with invented jobs, a
 jobhunt setup
 ```
 
-The setup wizard walks you through six steps:
+The setup wizard walks you through these steps:
 
 1. **Finds your AI tools.** It looks for Claude Code, OpenAI Codex, Gemini CLI, Google Antigravity (`agy`), Claude Desktop, Cursor and Ollama, and shows which can read a CV and which can connect to JobHunt. This step only looks; it changes nothing. You don't need any of them; without one, everything still works.
 2. **Reads your CV.** Give it your CV (`.pdf`, `.docx` or `.txt`). If you have an AI tool, it reads the CV and pulls out your roles, dates, bullet points, skills, certificates and education. Then JobHunt **checks every fact against your CV text**. Anything it can't find in your CV is dropped or marked **UNVERIFIED**, and listed for you. It never invents experience. Without AI, a simpler line-by-line import is used.
 3. **The basics:** home town, commute radius, remote or not, lowest salary, and your main and stop-gap tracks (suggested from your CV).
-4. **Optional interview:** up to 10 questions, written by your AI to fit your CV. They cover what you can't or won't do, deal-breakers, your dream job, a realistic next role, pay, commute, shifts, certificates and timing. Skip any you like. Without AI there is a fixed set of 10. You see every resulting change to your settings before it's saved. Your answers are kept in `~/.jobhunt/profile/interview.json`.
-5. **Connects your AI tools** to JobHunt (MCP) if you want. For each one it shows exactly what will change and asks first. It backs up any file it edits and keeps your other settings.
-6. **Summary and next steps.**
+4. **JobSpy harvesting (optional).** It prints the terms warning and asks whether to switch JobSpy on. The default is **No**; you can turn it on later with `jobhunt sources jobspy on`.
+5. **Optional interview:** up to 10 questions, written by your AI to fit your CV. They cover what you can't or won't do, deal-breakers, your dream job, a realistic next role, pay, commute, shifts, certificates and timing. Skip any you like. Without AI there is a fixed set of 10. You see every resulting change to your settings before it's saved. Your answers are kept in `~/.jobhunt/profile/interview.json`.
+6. **Connects your AI tools** to JobHunt (MCP) if you want. For each one it shows exactly what will change and asks first. It backs up any file it edits and keeps your other settings.
+7. **Summary and next steps.**
 
 > **Privacy: who sees your CV?** Only the AI tool you pick in step 1, and only if you say yes. Claude Code, Codex, Gemini and Antigravity send it to their online service, the same as if you pasted it into them. **Ollama runs on your own computer, so your CV never leaves it.** Choose `none` to use no AI at all.
 
@@ -92,15 +93,22 @@ Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace every **TODO**
 ## 5. Daily use
 
 ```bash
-jobhunt run        # harvest new roles (Indeed + LinkedIn via JobSpy), score, report
+jobhunt run        # harvest from the sources you've switched on, score, report
 jobhunt serve      # open the dashboard
 ```
 
+**A new home harvests nothing until you switch a source on.** Indeed and LinkedIn come from JobSpy, which is **off** by default because those sites' terms forbid scraping. To see roles, switch on at least one source:
+
+- **JobSpy** (Indeed and LinkedIn): `jobhunt sources jobspy on` prints the terms warning, then you type `yes` to accept it (or pass `--yes`). Keep to a few searches a day. `jobhunt sources jobspy status` shows where you are, and `jobhunt sources jobspy off` turns it back off.
+- **Community job boards** such as NHS Jobs: `jobhunt sources list` shows what is installed and whether it is enabled. Add a board with `jobhunt sources add-portal <url>`, then switch it on with `jobhunt sources enable <board> --accept-terms`. These need [Bun](https://bun.sh). See [JOB_BOARDS.md](JOB_BOARDS.md).
+
+**Harvest finds nothing?** Check that `harvest.searches` is not empty (`jobhunt doctor` warns if it is), and that at least one source is switched on (`jobhunt sources list`). Boards rate-limit, so try again later.
+
 On the dashboard:
-- **Jobs:** open roles ranked by score. Hover a score for its breakdown. Under each role is one line on what you have and what you lack.
-- **Stats:** which roles, pay bands and work styles actually get replies.
-- **Automations:** when each sweep last ran and whether it's healthy.
-- **Profile:** keep things current later - upload a newer CV (you pick which changes to keep), edit your interview answers, tweak pay/commute/titles, and undo any save. See [PROFILE.md](PROFILE.md). Terminal: `jobhunt profile`, `jobhunt setup --update --cv new_cv.pdf`.
+- **Today:** your morning view and your apply queue.
+- **Discover:** open roles ranked by score. Hover a score for its breakdown. Under each role is one line on what you have and what you lack.
+- **Pipeline:** your roles by stage.
+- The other pages - **Stats**, **Automations**, **Profile** and so on - are under **More**. **Stats** shows which roles, pay bands and work styles actually get replies. **Automations** shows when each sweep last ran and whether it's healthy. **Profile** keeps things current later - upload a newer CV (you pick which changes to keep), edit your interview answers, tweak pay/commute/titles, and undo any save. See [PROFILE.md](PROFILE.md). Terminal: `jobhunt profile`, `jobhunt setup --update --cv new_cv.pdf`.
 
 The habits that make the scores honest:
 1. **Read the advert** before applying, and record your read: `jobhunt review <job_id> 60 "strong match on reporting; no SAP" --haves "excel;power bi" --gaps "sap"`. A read beats keyword matching.
@@ -118,6 +126,8 @@ jobhunt schedule --remove
 
 The computer has to be on (or asleep with "wake to run" ticked on Windows) at that time. Output is appended to `~/.jobhunt/data/run.log`.
 
+You can also change the start time on the dashboard: **More → Automations**, then the drop-down on the daily scan's row. That control **only works on Windows** (it changes the scheduled task) and offers **05:30 to 10:30**. On macOS and Linux, change it from the terminal instead - run `jobhunt schedule --help` to see the options, then reinstall with a new time, for example `jobhunt schedule --time 06:45 --install`.
+
 ## 7. Let your AI assistant help
 
 Pressing **Apply** on the dashboard hands the job straight to your AI (Claude Code prepares it in Chrome and stops
@@ -131,7 +141,7 @@ See [AI_ASSISTANTS.md](AI_ASSISTANTS.md).
 | Problem | Fix |
 |---|---|
 | `jobhunt: command not found` | Activate the virtual environment (step 2) |
-| Harvest finds nothing | Check `harvest.searches` in your preferences (`jobhunt doctor` warns if empty). Boards sometimes rate-limit, so try again later, or use `--sites indeed` |
-| LinkedIn errors with 429 | Normal rate limiting. Indeed results still come through; space your runs out |
+| Harvest finds nothing | Check `harvest.searches` is not empty (`jobhunt doctor` warns if empty), and that at least one source is switched on: `jobhunt sources list`. Boards rate-limit, so try again later. See step 5 |
+| LinkedIn errors with 429 | Normal rate limiting when JobSpy is on. Indeed results still come through; space your runs out |
 | Dashboard port busy | `jobhunt serve --port 8766` |
 | A CV still shows "Alex Morgan" | You haven't created `cv_content.json` yet (see step 4) |

@@ -8,7 +8,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 
 ![Demo: a tour of the dashboard - Today, Discover with a role scored for fit and interview likelihood, a CV in CV Studio, a cover letter, interview prep, the Pipeline board, Automations and the Ask AI panel (fictional data)](docs/demo.gif)
 
-![Discover: the jobs board with a role open](docs/screenshots/jobs.png)
+![Discover: the ranked board with a role open](docs/screenshots/jobs.png)
 
 ## What it does
 
@@ -23,8 +23,10 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 - **Harvest:** job boards from ai-job-search's [community-portals](docs/JOB_BOARDS.md) (NHS Jobs, Germany, Denmark and more), your own browser session, or job-alert emails. [JobSpy](https://github.com/speedyapply/JobSpy) (Indeed and LinkedIn, no API keys) is **opt-in**: it stays off until you read the terms warning and run `jobhunt sources jobspy on` (see [Responsible use](#responsible-use)). Rows are deduped, and expired or unverifiable adverts are kept off the board.
 - **Judge:** each role gets a 0–100 score that is mostly *likelihood of landing it* (60%), plus pay (15), location and work style (15) and time to hire (5). Likelihood starts as requirements-vs-profile matching. When the full advert has been read, that reading overrides it, with the reason, the skills you have and the gaps recorded. Hard rules keep long shots and non-commutable on-site roles off the board.
 - **Read:** after every harvest your AI automatically reads the full advert of each role that could reach the board, after the filters run and within a daily budget, and rescores it. Advert reads can use any OpenAI-compatible API ([advert reading](docs/ADVERT_READING.md)). "Not for me" on any role teaches it what to rank lower next time.
+- **Morning digest:** the **Today** page's "New strong matches today" card lists the roles whose full advert was read today and scored at or above your likelihood floor (65% by default), each with its reason. See [the user guide](docs/GUIDE.md#the-today-page).
 - **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience. Pick from 12 CV designs and 58 colour combinations ([CV templates](docs/CV_TEMPLATES.md)). Or describe the look you want to your own AI in **CV Studio** and save it as your own template ([CV Studio](docs/CV_STUDIO.md)).
 - **Cover letters:** your AI drafts a UK-style letter for the role, then a second pass checks every claim against your CV and the advert. Anything it can't trace is highlighted for you to check, never silently kept. DOCX, PDF in your CV's design, a text copy for application forms and a short version for Easy Apply ([cover letters](docs/COVER_LETTERS.md)).
+- **Apply queue:** star a role (**Queue to apply**) and JobHunt prepares its tailored CV, cover letter and grounded draft answers in the background, ready on the **Today** page for you to check and submit. See [the user guide](docs/GUIDE.md#day-2-choose-what-to-apply-for).
 - **Interview prep:** when an application reaches screening or interview, a prep pack is built: a checklist, a brief of the role from the advert, "tell me about yourself", likely questions with answers linked to your real STAR stories, the awkward points handled honestly, and questions to ask. A checker removes phrases your notes ban and flags any number it can't trace back to you. Then practise in a mock interview and log how it went ([interview prep](docs/INTERVIEW_PREP.md)).
 - **Learn:** every reply (acknowledgement, screening, interview, rejection) is logged as an event with its source. The Stats page breaks conversion down by role type, pay band, work style, track and channel, and those numbers feed back into the scoring weights.
 - **Operate:** an Automations page shows every sweep's last run, health and cadence, with run, queue and pause controls. A scheduled daily run harvests and rescores unattended.
@@ -73,6 +75,8 @@ jobhunt serve       # open the dashboard at http://127.0.0.1:8765
 `jobhunt setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Only the AI you choose sees your CV; with Ollama it never leaves your computer. Prefer no AI? `jobhunt init` asks the basics instead.
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
+
+New here? **[docs/GUIDE.md](docs/GUIDE.md)** is the user guide: a day-by-day walkthrough of your first week, every page, the settings that matter, troubleshooting and privacy.
 
 ### Everyday commands
 
