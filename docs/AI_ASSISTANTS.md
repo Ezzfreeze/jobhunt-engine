@@ -182,7 +182,7 @@ How each AI is kept isolated, the HTTP API and the data formats are in [chat.md]
 
 ## Ground rules
 
-These are built into the server's instructions and spelled out in [AGENTS.md](../AGENTS.md):
+These are built into the server's instructions and spelled out in [AGENTS.md](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/AGENTS.md):
 - **Facts only.** CVs and answers use only what's in your profile.
 - **Never auto-submit.** The person reviews and submits every application.
 - **Read before judging.** A likelihood comes from the full advert, not the title.

@@ -6,6 +6,37 @@ Status: working tool (Dec 2026), tested on real UK job adverts. This plan descri
 
 ---
 
+## Status - 13 Dec 2026
+
+Where the plan stands, checked against the code on this branch. A **done** area is built and working; **in
+progress** is partly built; **next** has not started.
+
+| Area | Status | Progress | What is there |
+|---|---|---|---|
+| Finding jobs | done | `██████████ 100%` | JobSpy (opt-in), your browser session, job-alert emails over IMAP, community-portals boards, and the Adzuna and Reed APIs. Cross-source dedupe (`dupes.py`), expired-advert reconciliation (`reconcile.py`) and API call budgets (`apibudget.py`) |
+| Reading and scoring | in progress | `████████░░ 85%` | Full-advert reads (`advert_read.py`), the 60/15/15/5 score (`score.py`), the unread cap of 65%, the commute gate, the morning digest (`digest.py`), Insights (`holdback.py`) and Track record calibration (`track_record.py`). One headline likelihood and a real commute check are next |
+| Preparing applications | done | `██████████ 100%` | One factual CV model, 12 templates and 58 palettes (`cv_render.py`), CV Studio (`cv_designs.py`), checked cover letters (`cover_letter.py`) and the background apply queue (`apply_queue.py`) |
+| Applying (manual by design) | done | `██████████ 100%` | The Apply hand-off fills a form and stops at the Review page (`dispatch.py`). `apply-log` and **Mark applied** record what you submitted. No tool can submit, send or contact anyone |
+| Tracking and interview prep | done | `██████████ 100%` | Pipeline stages, evidence-logged outcomes (`outcomes.py`), Stats, the STAR story bank (`stories.py`), prep packs, practice, mock interviews and the day-of page (`interview_prep.py`) |
+| Onboarding | in progress | `████████░░ 80%` | The setup wizard (`setup.py`), the plain `init` route, the demo home, the Profile page's confirmed diffs and undo history, `doctor` and `schedule`. A one-click installer, auto-update and a pilot with other job seekers are next |
+| Trust and privacy | done | `██████████ 100%` | Local-first storage, grounded facts, redacted bug reports (`redact.py`, `bugreport.py`), the local error log, dashboard request guards (`web_guard.py`), read-only IMAP, and no auto-submit or GitHub posting |
+| Brand and docs | in progress | `███████░░░ 70%` | The Legwork brand guide and assets, the README and the docs set, the December 2026 design audit (P1 and cheap P2 fixes done), and now a GitBook-ready structure. Screenshots and the demo GIF still show the old name |
+| Learning from outcomes | done | `██████████ 100%` | Conversion stats by role type, pay, work style and channel; a reliability curve and shrunk factor offsets fitted from your own outcomes; recurring-gap themes. Small data stays close to the original read |
+
+### Next up
+
+- **One headline likelihood percentage.** Rows show points and a percentage side by side (design audit P2-9).
+  Show one number, labelled "(from title only)" when the advert has not been read.
+- **Commute check - done (13 Dec).** Office days are read from each advert (`commute.py`, Commute tab, `jobhunt commute`); roles you can't reach are skipped before reading and flagged. Next: travel-time estimates instead of a town/postcode list.
+- **AI routing per task.** Per-task keys exist (`review.provider`, `cover.provider`, `cv.design_provider`,
+  `interview_prep.provider`, `insights.provider`, `chat.provider`). Add one place to set them, backed by
+  `ai_routing.py` (not on this branch yet).
+- **A performance pass.** Keep harvest, advert reading and large boards responsive, and check memory and
+  run time on a big database.
+- **Re-captured screenshots and a new GIF** showing the Legwork name and brand.
+
+---
+
 ## 1. The problem
 
 A serious job search is a part-time operations job. You search five boards, read adverts that turn out to be expired or off-target, tailor a CV for each one, fill in forms, and track replies across email, LinkedIn and recruiter calls. Then you guess at what's working.

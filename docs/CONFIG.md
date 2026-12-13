@@ -137,7 +137,7 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 
 ## `alerts`: job-alert emails over IMAP
 
-Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email you alerts you can read straight from your mailbox — **no AI and no API key**, and it works with any provider that speaks IMAP. JobHunt logs in, reads **one folder, read-only**, and treats the job links it finds there as a source.
+Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email you alerts you can read straight from your mailbox — **no AI and no API key**, and it works with any provider that speaks IMAP. Legwork logs in, reads **one folder, read-only**, and treats the job links it finds there as a source.
 
 ```json
 "alerts": {
