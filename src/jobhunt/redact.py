@@ -76,6 +76,17 @@ def _norm(s: str) -> str:
     return re.sub(r"[\W_]+", "", (s or "").lower())
 
 
+def _in_placeholder(text: str, start: int, end: int) -> bool:
+    """True when [start, end) is the inner text of a ``<TAG>`` placeholder we emitted.
+
+    Placeholders are our own tokens, not personal data: a company genuinely called "Path" must
+    never match the word inside the path tag it already replaced (``<PATH>``).
+    """
+    if start <= 0 or end >= len(text) or text[start - 1] != "<" or text[end] != ">":
+        return False
+    return PLACEHOLDER_RE.fullmatch(text[start - 1:end + 1]) is not None
+
+
 # ------------------------------------------------------------------ known literals
 _cache: dict = {"key": None, "at": 0.0, "val": None}
 
@@ -220,6 +231,18 @@ class Redactor:
     def _sub(self, rx, text, fn):
         return rx.sub(fn, text)
 
+    def _literal(self, pat: str, text: str, kind: str, numbered: bool, value: str) -> str:
+        """Tag one known literal, but never inside a ``<TAG>`` we already emitted.
+
+        Without the guard a company called "Path" matches the word in the path tag it replaced
+        and turns ``<PATH>`` into ``<<COMPANY_1>>``, losing the path.
+        """
+        def repl(m):
+            if _in_placeholder(text, *m.span()):
+                return m.group(0)
+            return self._tag(kind, value, numbered)
+        return re.sub(pat, repl, text, flags=re.I)
+
     def scrub(self, text) -> str:
         if text is None:
             return ""
@@ -255,7 +278,7 @@ class Redactor:
                     continue
                 pat = (r"(?<!\w)" + _sep_variant(v) + r"(?!\w)") if kind in ("NAME", "USER") else (
                     r"(?<!\w)" + re.escape(v) + r"(?!\w)")
-                t = re.sub(pat, lambda m, k=kind, nb=numbered, vv=v: self._tag(k, vv, nb), t, flags=re.I)
+                t = self._literal(pat, t, kind, numbered, v)
         # 6. other personal patterns
         t = PHONE_RE.sub(lambda m: self._tag("PHONE", m.group(0)), t)
         t = NINO_RE.sub(lambda m: self._tag("NINO", "", False), t)
@@ -313,6 +336,8 @@ def leak_scan(text: str, literals: dict | None = None, extra: list[str] | None =
     hits: list[dict] = []
 
     def add(s, e, kind):
+        if _in_placeholder(text, s, e):
+            return
         if not any(h["start"] <= s < h["end"] for h in hits):
             hits.append({"start": s, "end": e, "kind": kind, "text": text[s:e]})
 

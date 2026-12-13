@@ -60,6 +60,17 @@ def test_paths(r, home, monkeypatch):
     assert r.scrub(f"File {pkg}") == "File jobhunt/dispatch.py"
 
 
+def test_company_named_like_a_tag_never_re_tags_the_path(home):
+    """A company genuinely called 'Path' once matched the word in the <PATH> placeholder it had
+    already replaced: C:\\Users\\alexm\\.claude\\jobs\\28032ee7 -> <<COMPANY_1>>, losing the path."""
+    lit = {**LIT, "COMPANY": ["Path", "Northwind Traders"]}
+    r = redact.Redactor(lit)
+    out = r.scrub(r"C:\Users\alexm\.claude\jobs\28032ee7")
+    assert out == "<PATH>" and "<COMPANY" not in out
+    assert not redact.leak_scan(out, lit)                    # our own placeholder is not a leak
+    assert r.scrub("applied to Path last week") == "applied to <COMPANY_1> last week"
+
+
 def test_urls_ips_refs(r):
     out = r.scrub("see https://uk.indeed.com/viewjob?jk=abc&from=alex and https://evil.example.net/p?q=1#x")
     assert "https://uk.indeed.com/viewjob" in out and "jk=" not in out and "evil" not in out and "<URL>" in out
