@@ -107,7 +107,7 @@ def known_literals(refresh: bool = False) -> dict[str, list[str]]:
     """{kind: [values]} of personal strings to hide. Cached for 60 s per JOBHUNT_HOME."""
     key = os.environ.get("JOBHUNT_HOME", "")
     if not refresh and _cache["key"] == key and time.time() - _cache["at"] < 60 and _cache["val"] is not None:
-        return _cache["val"]
+        return {**_cache["val"], "KEY": _api_keys()}
     lit: dict[str, list[str]] = {"NAME": [], "EMAIL": [], "PHONE": [], "PLACE": [], "EMPLOYER": [], "COMPANY": [],
                                  "ROLE": [], "USER": [], "HOST": []}
     prefs, cv = {}, {}
@@ -187,7 +187,21 @@ def known_literals(refresh: bool = False) -> dict[str, list[str]]:
     for k in lit:   # de-dup, longest first
         lit[k] = sorted({v.strip() for v in lit[k] if v and v.strip()}, key=len, reverse=True)
     _cache.update(key=key, at=time.time(), val=lit)
-    return lit
+    return {**lit, "KEY": _api_keys()}
+
+
+def _api_keys() -> list[str]:
+    """Configured job-board API keys (environment + preferences.json), longest first. Read fresh, never cached."""
+    try:
+        from . import sources
+        prefs = {}
+        try:
+            prefs = json.loads(paths.prefs_file().read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        return sorted(sources.configured_key_values(prefs), key=len, reverse=True)
+    except Exception:
+        return []
 
 
 def _path_variants(p) -> list[str]:
@@ -247,6 +261,10 @@ class Redactor:
         if text is None:
             return ""
         t = str(text)
+        # 0. configured API keys, wherever they appear (even inside a URL)
+        for v in self.literals.get("KEY", []):
+            if len(v) >= 6:
+                t = t.replace(v, self._tag("SECRET", "", False))
         # 1. known paths (package / JobHunt home / APPDATA / user home)
         for v in _path_variants(PKG_DIR):
             t = re.sub(re.escape(v) + r"([\\/][^\s\"'<>|)\]]*)?",

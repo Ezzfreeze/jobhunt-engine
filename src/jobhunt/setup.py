@@ -255,6 +255,8 @@ class Wizard:
         from . import jobspy_harvest
         for line in jobspy_harvest.TERMS_WARNING:
             self.out("  " + line)
+        self.out("  (Job-board API keys for Adzuna/Reed can instead be set as environment variables: "
+                 "ADZUNA_APP_ID, ADZUNA_APP_KEY, REED_API_KEY.)")
         on = self.yes("  Switch JobSpy harvesting on?", False)
         self.out("  JobSpy harvest: " + ("ON - keep it to a few searches a day and respect their terms."
                                          if on else

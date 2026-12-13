@@ -13,8 +13,12 @@ from .ui import e
 from . import report as rp
 
 SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin": "LinkedIn", "linkedin-alert": "LinkedIn alert",
-       "email-alert": "Email alert", "adzuna": "Adzuna", "websearch": "Web search"}
-FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna"}
+       "email-alert": "Email alert", "adzuna": "Adzuna", "websearch": "Web search",
+       "civilservice-alert": "Civil Service Jobs alert", "totaljobs-alert": "Totaljobs alert",
+       "cvlibrary-alert": "CV-Library alert", "charityjob-alert": "CharityJob alert",
+       "jobsacuk-alert": "jobs.ac.uk alert", "indeed-alert": "Indeed alert", "reed-alert": "Reed alert"}
+FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna",
+         "civilservice-alert", "totaljobs-alert", "cvlibrary-alert", "charityjob-alert", "jobsacuk-alert", "indeed-alert", "reed-alert"}
 DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
 SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
 ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
@@ -166,11 +170,15 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         if rstate != "read":
             lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
             rchip = f'<span class="tg unread" title="{e(tip)}">{e(lab)}</span>'
+        from . import dupes as _dupes
+        also = _dupes.also_on(j, SRC)
+        alsochip = (f'<span class="tg" title="Also listed on {e(", ".join(also))}">also on: {e(", ".join(also[:3]))}</span>'
+                    if also else "")
         rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{e(jid)}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
  <td class="r mono" title="{e(bdt)}">{j['score']}</td>
  <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
  <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>

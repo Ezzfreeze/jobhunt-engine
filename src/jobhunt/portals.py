@@ -482,11 +482,36 @@ def run_cli(p: Portal, args: list[str], timeout: int = 120) -> tuple[int, str, s
     return _runner(cli_argv(p, args), str(p.dir()), timeout)
 
 
-def search_args(p: Portal, query: str, location: str | None, jobage_days: int | None, limit: int) -> list[str]:
+# Remote-only filters for boards that document one (flag, value); passed only if the portal lists the flag.
+REMOTE_ARGS = {"nhsjobs-search": ("pattern", "remote-working")}
+DEFAULT_QUERY_CAP = 6
+
+
+def ordered_searches(searches, cap: int = DEFAULT_QUERY_CAP) -> list[tuple[str, str, str]]:
+    """Main-track titles first (dream, then others, stop-gap last), de-duplicated, at most `cap`."""
+    rows, seen = [], set()
+    for s in searches or []:
+        track, term, mode = (list(s) + ["", "", ""])[:3]
+        key = (str(term).strip().lower(), mode == "remote")
+        if not str(term).strip() or key in seen:
+            continue
+        seen.add(key)
+        rows.append((track, str(term).strip(), mode))
+    rank = {"dream": 0, "stopgap": 2}
+    rows = sorted(enumerate(rows), key=lambda x: (rank.get(x[1][0], 1), x[0]))
+    return [r for _, r in rows][:max(1, int(cap))]
+
+
+def search_args(p: Portal, query: str, location: str | None, jobage_days: int | None, limit: int,
+                distance: int | None = None, remote: bool = False) -> list[str]:
     """Only pass flags this portal documents (an unknown flag is an error in the contract)."""
     args = ["search", "--query", query]
     if location and "location" in p.flags:
         args += ["--location", location]
+        if distance and "distance" in p.flags:
+            args += ["--distance", str(int(distance))]
+    if remote and p.board in REMOTE_ARGS and REMOTE_ARGS[p.board][0] in p.flags:
+        args += ["--" + REMOTE_ARGS[p.board][0], REMOTE_ARGS[p.board][1]]
     if jobage_days and "jobage" in p.flags:
         args += ["--jobage", str(max(1, jobage_days))]
     if "limit" in p.flags:
@@ -528,10 +553,13 @@ def harvest(prefs: dict, hours: int = 48, per: int | None = None, pause: float =
             only: list[str] | None = None) -> tuple[list[dict], list[str], dict]:
     """Run every enabled portal x saved search. Returns (jobs, log lines, per-board stats).
     A failing portal is logged and skipped; the others carry on."""
-    searches = prefs.get("harvest", {}).get("searches", [])
     loc = prefs.get("location", {})
-    town = loc.get("search_town") or ""
+    town = loc.get("search_postcode") or loc.get("search_town") or ""
+    radius = loc.get("search_radius_miles")
     remote_loc = loc.get("remote_search_location", "")
+    # per-portal per-run query cap (default 6), main-track titles first
+    searches = ordered_searches(prefs.get("harvest", {}).get("searches", []),
+                                prefs.get("harvest", {}).get("portal_query_cap", DEFAULT_QUERY_CAP))
     per = per or int(prefs.get("harvest", {}).get("portal_limit", 10))
     jobs, log, stats = [], [], {}
     paused = _paused_keys()
@@ -551,12 +579,13 @@ def harvest(prefs: dict, hours: int = 48, per: int | None = None, pause: float =
             st["note"] = "needs Bun (https://bun.sh)"
             continue
         seen = set()
-        for s in searches:
-            track, term, mode = (list(s) + ["", "", ""])[:3]
+        for track, term, mode in searches:
             location = town if mode != "remote" else remote_loc
             st["searches"] += 1
             try:
-                rc, out, err = run_cli(p, search_args(p, term, location, max(1, hours // 24), per))
+                rc, out, err = run_cli(p, search_args(p, term, location, max(1, hours // 24), per,
+                                                   distance=radius if mode != "remote" else None,
+                                                   remote=(mode == "remote")))
                 if rc != 0:
                     msg = err.strip()
                     try:

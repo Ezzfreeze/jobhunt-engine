@@ -44,7 +44,10 @@ jobhunt sources add-portal ~/code/community-portals/portals/gb/nhsjobs-search
 
 - **Searches:** your `harvest.searches` in `preferences.json` drive every enabled board, the same as JobSpy.
   - A `"local"` search passes your `search_town`.
-  - A `"remote"` search passes `remote_search_location`.
+  - A `"remote"` search passes `remote_search_location` (and the board's remote filter where it documents one, e.g. NHS Jobs `--pattern remote-working`).
+  - A local search also passes `--distance` (your `search_radius_miles`) when the board documents it.
+  - Searches run main-track titles first, with at most `harvest.portal_query_cap` (default 6) per board per run.
+  - Adzuna/Reed API keys can come from environment variables (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `REED_API_KEY`) instead of `preferences.json`; see `docs/CONFIG.md` (`sources`) for the call budget.
   - JobHunt only passes flags a board documents in its SKILL.md (`--location`, `--jobage`, `--limit`), because the contract treats an unknown flag as an error.
 - **Results** become jobs with source `portal:<board>`, and are scored and stored like any other role.
 - **Advert reading:** when you, your AI or the dashboard opens a portal job with no advert text, JobHunt runs the board's own `detail` command once and keeps the text, so likelihood scoring can read it.

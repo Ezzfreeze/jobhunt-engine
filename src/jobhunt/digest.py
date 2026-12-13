@@ -45,7 +45,7 @@ def _read_rows(c, since: dt.datetime) -> list[dict]:
         "SELECT j.job_id, j.title, j.company, j.location, j.url, j.score, j.status, j.excluded, "
         "r.likelihood, r.reason, a.method, a.read_at, r.reviewed "
         "FROM reviews r JOIN jobs j ON j.job_id=r.job_id LEFT JOIN advert_reads a ON a.job_id=r.job_id "
-        "WHERE (a.read_at IS NOT NULL AND a.read_at>=?) OR (a.read_at IS NULL AND r.reviewed>=?)",
+        "WHERE j.duplicate_of IS NULL AND ((a.read_at IS NOT NULL AND a.read_at>=?) OR (a.read_at IS NULL AND r.reviewed>=?))",
         (stamp, day)).fetchall()
     return [dict(r) for r in rows if r["method"] != "auto-read:rules"]
 
@@ -87,7 +87,7 @@ def summary(since: dt.datetime | None = None, prefs=None) -> dict:
     since = since or start_of_today()
     c = _conn()
     matches = new_matches(since, prefs)
-    harvested = c.execute("SELECT count(*) FROM jobs WHERE substr(coalesce(first_seen,''),1,10)>=?",
+    harvested = c.execute("SELECT count(*) FROM jobs WHERE duplicate_of IS NULL AND substr(coalesce(first_seen,''),1,10)>=?",
                           (since.date().isoformat(),)).fetchone()[0]
     try:
         from . import advert_read

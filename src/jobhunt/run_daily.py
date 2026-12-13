@@ -107,6 +107,13 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         if dbmod.upsert_job(conn, j):
             new_count += 1
     conn.commit()
+    try:        # same role from several sources -> one visible row (nothing is deleted)
+        from . import dupes
+        rep = dupes.apply(conn)
+        if rep["hidden"]:
+            print(f"  duplicates: {rep['hidden']} extra listing(s) folded into {len(rep['groups'])} role(s)")
+    except Exception as e:
+        print(f"  duplicates: skipped ({e})")
 
     # The DB is the source of truth: tie applications to board rows, then rescore every row with
     # the stored advert reads (seed files lack them) and report from the DB, hiding
@@ -122,7 +129,7 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         from . import advert_read
         if auto_read or advert_read.auto_enabled(prefs):
             read = advert_read.auto_after_run(prefs) if auto_read is None else advert_read.run(prefs=prefs, trigger="after run")
-    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND coalesce(status,'new') NOT IN "
+    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND coalesce(status,'new') NOT IN "
                         "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC").fetchall()
     scored = []
     for r in rows:
