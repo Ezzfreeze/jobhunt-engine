@@ -123,6 +123,14 @@ def log_application(conn, job, method="", cv_variant="", cover_letter_path="", n
           ts, method, cv_variant, cover_letter_path, stage, notes, ts))
     conn.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job.get("job_id"),))
     conn.commit()
+    if stage == "applied":
+        try:
+            from . import track_record
+            from . import score
+            track_record.record_application_snapshot(conn, cur.lastrowid, job, method=method, prefs=score.load_prefs())
+            conn.commit()
+        except Exception:
+            pass  # historical snapshot is best-effort; logging an application must never fail
     return cur.lastrowid
 
 

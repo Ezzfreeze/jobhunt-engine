@@ -454,6 +454,21 @@ def cmd_insights(a):
     return 0
 
 
+def cmd_track_record(a):
+    from . import score, track_record
+    prefs = score.load_prefs()
+    c = track_record.conn()
+    try:
+        model = track_record.load_model(c, force=bool(a.recompute), prefs=prefs)
+    finally:
+        c.close()
+    if a.json:
+        _print_json(model)
+    else:
+        print(track_record.report_text(model, prefs=prefs))
+    return 0
+
+
 def cmd_tasks(a):
     from . import db
     c = db.init_db()
@@ -845,6 +860,10 @@ def build_parser():
     p = add("insights", cmd_insights, "What's holding you back: the top gaps across every advert read")
     p.add_argument("--days", type=int, default=30, help="look back this many days (default 30)")
     p.add_argument("--json", action="store_true")
+
+    p = add("track-record", cmd_track_record, "Calibrated interview likelihood from your own outcomes")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--recompute", action="store_true", help="rebuild the cached model now")
 
     p = add("tasks", cmd_tasks, "Dashboard button queue (for your AI assistant to drain)")
     p.add_argument("--status", default="queued"); p.add_argument("--done", type=int, metavar="TASK_ID")

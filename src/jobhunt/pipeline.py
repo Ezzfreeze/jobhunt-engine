@@ -53,4 +53,15 @@ def apply(conn, data):
                 conn.execute("UPDATE jobs SET status='applied' WHERE job_id=(SELECT job_id FROM applications WHERE app_id=?)", (aid,))
             from . import outcomes
             outcomes.log(conn, aid, target, db.now()[:10], 'dashboard', note='Manually confirmed in pipeline')
+    if target == 'applied' and stage == 'prepared':
+        try:
+            from . import track_record
+            app = conn.execute('SELECT * FROM applications WHERE app_id=?', (aid,)).fetchone()
+            job = conn.execute('SELECT * FROM jobs WHERE job_id=?', (app['job_id'],)).fetchone() if app and app['job_id'] else None
+            if app and job:
+                from . import score
+                track_record.record_application_snapshot(conn, aid, dict(job), method=app['method'] or '', prefs=score.load_prefs())
+                conn.commit()
+        except Exception:
+            pass
     return 200, {'ok': True}

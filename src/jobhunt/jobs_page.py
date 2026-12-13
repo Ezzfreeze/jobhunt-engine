@@ -121,8 +121,12 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None, track_predictions=None):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
+    if track_predictions is not None:
+        from . import track_record
+        if not track_record.enabled(prefs):
+            track_predictions = None
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
     apps_all = list(apps)
@@ -137,7 +141,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     remote = sum(1 for j in listed if j["workstyle"] == "remote")
     top_pay = max((rp._pay_num(j) for j in listed), default=0)
 
-    # ---- open roles: two-line rows (title + company / top reason)
+    # ---- open roles: title + company / top reason / optional personal track-record line
     rows = []
     try:
         from . import apply_queue
@@ -166,6 +170,10 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
         rstate = "read" if is_read(j) else reads.get(jid, "pending")
+        track_html = ""
+        if track_predictions is not None and jid in track_predictions:
+            from . import track_record
+            track_html = track_record.format_html(track_predictions[jid])
         rchip = ""
         if rstate != "read":
             lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
@@ -178,7 +186,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
  data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
  <td class="r mono" title="{e(bdt)}">{j['score']}</td>
  <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
  <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
