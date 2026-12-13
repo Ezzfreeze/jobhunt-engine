@@ -1,8 +1,9 @@
 """Run one prompt through the AI tool the person already has, and get JSON back.
 
 Providers: Claude Code (`claude -p`), OpenAI Codex (`codex exec`), Gemini CLI (`gemini -p`),
-Google Antigravity (`agy -p`) and Ollama (local HTTP). Each is asked for JSON only; tools are not
-needed and the call runs in an empty temporary folder so no project files are in reach.
+Google Antigravity (`agy -p`), Ollama (local HTTP) and any OpenAI-compatible `/chat/completions`
+endpoint (`openai-compat`). Each is asked for JSON only; tools are not needed and the call runs in
+an empty temporary folder so no project files are in reach.
 """
 from __future__ import annotations
 
@@ -11,8 +12,10 @@ import os
 import re
 import subprocess
 import tempfile
+import urllib.error
 import urllib.request
 
+from . import paths
 from . import ai_detect
 
 DEFAULT_TIMEOUT = 240
@@ -85,7 +88,9 @@ class _CLIProvider(Provider):
         return stdout
 
     def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
-        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-") as cwd:
+        # ignore_cleanup_errors: on Windows a child the CLI spawned can still hold the folder for a moment
+        # after it exits (WinError 32) - that must not throw away an answer we already have.
+        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
             try:
                 r = subprocess.run(self.argv(), input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=timeout, cwd=cwd)
@@ -163,6 +168,63 @@ class OllamaProvider(Provider):
             raise AIError(f"Ollama ({self.model}) failed: {e}") from e
 
 
+class OpenAICompatProvider(Provider):
+    """Any OpenAI-compatible `/chat/completions` endpoint (a gateway, a proxy, a self-hosted server).
+
+    The API key is read from the environment at call time and never stored on the instance, so it
+    cannot leak into a config dump, a log line or a `repr()`.
+    """
+    key, name, local = "openai-compat", "OpenAI-compatible API", False
+
+    def __init__(self, model, base_url, api_key_env="OPENAI_API_KEY"):
+        self.model = model
+        self.base_url = (base_url or "").rstrip("/")
+        self.api_key_env = api_key_env or "OPENAI_API_KEY"
+
+    def __repr__(self):
+        # Never include the key: it is not held here, and this repr is the one thing that could carry it.
+        return (f"{type(self).__name__}(model={self.model!r}, base_url={self.base_url!r}, "
+                f"api_key_env={self.api_key_env!r})")
+
+    def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
+        api_key = os.environ.get(self.api_key_env)
+        if not api_key:
+            raise AIError(f"{self.api_key_env} is not set")
+        body = json.dumps({
+            "model": self.model,
+            "messages": [{"role": "system", "content": "Follow the instructions exactly. Reply with JSON only."},
+                         {"role": "user", "content": prompt}],
+            "temperature": 0,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=body, method="POST",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+        except urllib.error.HTTPError as e:
+            # Status code + a short slice of the body only: never the request headers or the key.
+            try:
+                detail = e.read()[:200].decode("utf-8", "replace")
+            except Exception:
+                detail = ""
+            msg = f"{self.name} HTTP {e.code}: {detail}".strip()
+            raise AIError(msg.replace(api_key, "[redacted]") if api_key in msg else msg) from None
+        except Exception as e:
+            raise AIError(f"{self.name} request failed: {type(e).__name__}") from None
+        try:
+            payload = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            raise AIError(f"{self.name} returned a non-JSON reply") from None
+        try:
+            content = payload["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise AIError(f"{self.name} reply is missing choices[0].message.content") from None
+        if not isinstance(content, str):
+            raise AIError(f"{self.name} reply content is not a string")
+        return content
+
+
 class FakeProvider(Provider):
     """Deterministic stand-in for tests and `--provider fake`: answers from a script of replies,
     or from a function. With no script it returns an empty object."""
@@ -187,10 +249,14 @@ _CLASSES = {"claude": ClaudeProvider, "codex": CodexProvider, "gemini": GeminiPr
 ORDER = ["claude", "codex", "gemini", "antigravity", "ollama"]
 
 
-def get(key: str, tools=None, model=None) -> Provider:
-    """Build a provider by key (claude|codex|gemini|antigravity|ollama|fake)."""
+def get(key: str, tools=None, model=None, base_url=None, api_key_env=None) -> Provider:
+    """Build a provider by key (claude|codex|gemini|antigravity|ollama|openai-compat|fake)."""
     if key == "fake":
         return FakeProvider(fn=_fake_from_env())
+    if key == "openai-compat":
+        if not base_url:
+            raise AIError("openai-compat needs base_url")
+        return OpenAICompatProvider(model, base_url, api_key_env or "OPENAI_API_KEY")
     tools = tools if tools is not None else ai_detect.detect(check_versions=False)
     t = next((x for x in tools if x.key == key and x.found), None)
     if key == "ollama":
@@ -229,5 +295,11 @@ def _fake_from_env():
             return data.get("questions", {"questions": []})
         if "TASK: INTERVIEW_MAPPING" in prompt:
             return data.get("mapping", {})
+        if "TASK: COVER_REVIEW" in prompt:
+            return data.get("cover_review", {"issues": []})
+        if "TASK: COVER_DRAFT" in prompt:
+            return data.get("cover_draft", {})
+        if "TASK: ADVERT_READ" in prompt:
+            return data.get("advert", {"likelihood": 50, "reason": "fake read"})
         return {}
     return fn

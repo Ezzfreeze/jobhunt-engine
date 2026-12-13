@@ -1,0 +1,31 @@
+{
+  "order": 3,
+  "title": "Sidebar",
+  "description": "Dark sidebar with contact, skills and qualifications; experience gets the wide column.",
+  "structure": "sidebar",
+  "sidebar_side": "left",
+  "contact_in": "sidebar",
+  "header_in_main": true,
+  "sidebar_sections": [
+    "skills",
+    "certifications",
+    "education"
+  ],
+  "columns": 2,
+  "ats_safe": false,
+  "photo": true,
+  "photo_position": "sidebar",
+  "photo_shape": "round",
+  "docx_style": "modern",
+  "palettes": [
+    "navy",
+    "forest",
+    "slate",
+    "burgundy",
+    "charcoal"
+  ],
+  "recommended_for": [
+    "emailing a CV directly",
+    "creative or client-facing roles"
+  ]
+}

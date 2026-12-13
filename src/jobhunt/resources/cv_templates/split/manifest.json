@@ -1,0 +1,23 @@
+{
+  "order": 10,
+  "title": "Split header",
+  "description": "Name and headline on the left, contact details stacked on the right, tidy single-column body.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "square",
+  "docx_style": "classic",
+  "palettes": [
+    "slate",
+    "navy",
+    "teal",
+    "charcoal",
+    "signal"
+  ],
+  "recommended_for": [
+    "any role",
+    "a neat professional look"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "order": 9,
+  "title": "Timeline",
+  "description": "Experience drawn as a timeline with dates down the left. Shows career progression at a glance.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "modern",
+  "palettes": [
+    "ocean",
+    "forest",
+    "plum",
+    "ochre",
+    "slate"
+  ],
+  "recommended_for": [
+    "showing progression",
+    "career changers"
+  ]
+}

@@ -73,6 +73,53 @@ During `jobhunt setup` the AI you choose reads your CV once, headlessly. Each to
 
 Every fact it returns is then checked against your CV text. What can't be traced is dropped or marked UNVERIFIED. **Only the tool you choose sees your CV; Ollama keeps it on your computer.**
 
+## Hand-off: buttons start your AI
+
+The dashboard's buttons don't wait for you to open a chat:
+
+- **Draft CV** builds the tailored DOCX + PDF straight away (no AI needed). It's ready in a few seconds.
+- **Apply**, and **Run** on an email/browser sweep (Gmail, job-alert emails, Reed, Indeed, LinkedIn), queue the task
+  *and* hand it to your AI at once:
+  - **Claude Code** gets a background session with Chrome
+    (`claude --bg --chrome --permission-mode auto -n "JobHunt: ..."`), started in your JobHunt folder. Watch or join it
+    with `claude agents` / `claude attach <id>`. It fills the application in the browser and **stops at the review
+    page**. You press Submit.
+  - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.jobhunt/data/worker_logs/`). They have
+    no browser, so they prepare the materials: tailored CV and draft answers.
+- One task runs at a time; the next starts when it finishes. If a hand-off fails, JobHunt waits 10 minutes before
+  retrying and logs the reason once.
+- Everything shows on **Automations** in the run log: *Apply prep (AI hand-off)*, *CV drafts* and each sweep, with
+  hand-off, finish and failure rows.
+
+Pick the AI with `"ai": {"worker": "claude"}` in `preferences.json` (`codex`, `gemini`, `antigravity`, or `none` to
+keep tasks queued for you to run by hand). By default it uses the first one installed. By hand:
+
+```bash
+jobhunt dispatch status            # what's queued / with your AI
+jobhunt dispatch kick --dry-run    # show the exact command it would run
+jobhunt dispatch finish 12 ok "prepared at the review page"
+```
+
+### The one-time "trust this folder" step (Claude Code)
+
+Claude Code asks you to trust a folder before it will work there on its own. JobHunt's hand-offs run in your JobHunt
+folder, so it needs a Yes **once**:
+
+```bash
+jobhunt open-ai        # opens a normal Claude window in your JobHunt folder - answer Yes, then close it
+```
+
+`jobhunt setup` offers this step, the dashboard shows an **Open Claude here** banner until it's done, and
+`jobhunt doctor` reports it. JobHunt never answers the question for you and never uses flags that skip it. Queued
+tasks start by themselves once it's done. The **Open Claude session** button (top bar) opens the same window any
+time you want to watch or steer the work.
+
+### Your private notes
+
+Put your own rules and context in `~/.jobhunt/profile/notes.md`, e.g. "never mention my notice period" or
+"company X already said no". Every hand-off tells your AI to read it first, and `get_profile` returns it to MCP
+clients. It lives in your home folder, never in the repo.
+
 ## The tools
 
 | Tool | What it does |
@@ -99,6 +146,39 @@ Every fact it returns is then checked against your CV text. What can't be traced
 - *"Look at my stats. What kinds of role should I focus on next week?"*
 
 If your assistant can also read your email (for example, a Gmail connector), it can find replies and log them as outcomes, with the message ID as evidence. That keeps the Stats page honest.
+
+## Chat panel
+
+Every dashboard page has an **Ask AI** panel on the right. Open it with the top-bar button, the speech-bubble rail, or **Ctrl+/** (Cmd+/ on a Mac). **Esc** stops an answer; a second Esc closes the panel. It never opens by itself.
+
+![Chat panel, open, with a short conversation](screenshots/chat_conversation.png)
+
+**It uses the AI you already have.** JobHunt picks, in order: the AI you chose in **⋯ → Switch AI**, your hand-off AI, then the first one it finds that it can run safely.
+
+| AI | How chat works | What leaves your computer |
+|---|---|---|
+| **Claude Code** | Looks things up live through a restricted JobHunt connection (`jobhunt mcp --profile chat`), streams its answer | Your messages and the JobHunt data it looks up go to Anthropic |
+| **Ollama** | Looks things up live if the model supports tools; otherwise answers from a summary of your data | Nothing: it runs on this computer |
+| **Codex CLI / Gemini CLI** | Answers from a summary of your data (profile without contact details, top of the board, recent errors). Off until you tick *I understand* in Switch AI: their read-only / plan modes block writes, not reads, so they can still read files on this computer (your CV, notes, other folders) and Gemini can fetch web pages | That summary, your messages and anything they choose to read go to OpenAI / Google |
+| **Antigravity (`agy`)** | Same as Codex, also off until you tick *I understand* (it may load your own MCP servers) | As above, to Google |
+| **Claude Desktop / Cursor** | Not available in the panel (they can't run headless). Chat with JobHunt in the app itself | — |
+| **None found** | Help mode: setup help, **Check my setup** and **Report a problem** still work | Nothing |
+
+Before the first message to a cloud AI the panel asks you once. Your CV file and contact details are never sent from chat, and the history stays in `data/chat.db` on your computer (kept 30 days; **⋯ → Clear history** deletes it; `chat.retention_days` in preferences changes it).
+
+**Your AI can only suggest; you decide.** When you ask for a change ("lower my pay floor", "stop showing warehouse jobs"), it creates a card showing exactly what would change and how your board would move. Nothing happens until you press **Apply**. Every applied change is backed up to `profile/backups/` first and can be undone for 24 hours (if nothing else has changed since). Cards expire after 30 minutes.
+
+![A suggested settings change waiting for Apply](screenshots/chat_proposal.png)
+
+What chat can change: pay floor / target / strong, the board bar, words and employers to hide or flag, search radius, remote/hybrid OK, and the job titles in each track. It can also suggest preparing an application (the normal Apply hand-off: your AI stops before Submit), pausing or resuming an automation, or re-scoring the board. It **cannot** touch your CV facts, contact details, saved searches, skills, scoring weights, API keys, notes, which AI JobHunt uses, run harvests, log applications, or do anything on GitHub.
+
+**Adverts can contain text aimed at AI.** Advert text is passed to your AI marked as untrusted data. Once your AI has read an advert (or application / run notes) in a conversation, the rest of that conversation counts as having read it, because the text is still in what the AI sees: every card says so, it can't remove a filter, prepare an application or pause an automation, a likelihood it wants to save becomes a card you apply, and a bug report it drafts is kept short and flagged. Start a **New chat** (the ⋯ menu) and ask again if you meant it.
+
+**Help without an AI.** *Help me set up Claude in Chrome* shows the steps and a live checklist (Claude Code installed, `--chrome` available, folder trusted, MCP connected, Chrome installed, last Apply hand-off). **Check my setup** runs `jobhunt doctor`'s checks.
+
+**From the terminal:** `jobhunt chat "which three jobs should I apply to today?"` uses the same engine (cards it suggests are applied from the dashboard). `serve --no-chat` hides the panel; a `serve --no-dispatch` dashboard is read-only, so cards can't be applied there.
+
+How each AI is kept isolated, the HTTP API and the data formats are in [chat.md](chat.md).
 
 ## Ground rules
 

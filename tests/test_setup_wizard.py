@@ -288,3 +288,9 @@ def test_cli_setup_dry_run_writes_nothing(home, tmp_path, monkeypatch):
 def test_bare_command_suggests_setup(home, capsys):
     assert cli.main([]) == 0
     assert "jobhunt setup" in capsys.readouterr().out
+
+
+def test_rule_map_drops_workstyle_qualifiers_from_titles():
+    from jobhunt import interview
+    assert interview._titles("Process improvement lead, ideally hybrid") == ["Process improvement lead"]
+    assert interview._titles("BI analyst / data analyst, remote") == ["BI analyst", "data analyst"]

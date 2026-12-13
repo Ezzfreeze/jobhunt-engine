@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JobHunt local app — interactive dashboard with Draft CV / Apply buttons.
 
-Buttons enqueue tasks into agent_tasks; Claude drains them in-session. Once a
+Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (jobhunt.dispatch). Once a
 Draft CV is generated (file exists in ~/.jobhunt/cv/), the Draft button is replaced by
 a thumbnail link that opens the CV (served from /cv/<job_id>). The page polls
 /state every few seconds so this updates live.
@@ -12,12 +12,15 @@ import os, sys, json, datetime, re, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import db as dbmod
+from . import errlog, web_guard
 from . import report as reportmod
 from . import score as scoremod
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("JOBHUNT_PORT", "8765"))
 from . import paths
 DOCX_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+CHAT = None          # chat.Chat when the Ask AI panel is on (serve --no-chat turns it off)
+READ_ONLY = False    # serve --no-dispatch: a second, read-only dashboard
 
 
 def _slug(s):
@@ -83,12 +86,17 @@ def build_state(conn, scored):
     for j in scored:
         jid = j["job_id"]; t = ts.get(jid, {})
         draft = "done" if os.path.exists(cv_path(j)) else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
-        apply_s = "done" if t.get("apply") == "done" else ("queued" if t.get("apply") in ("queued", "doing") else "none")
+        apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
         has_pdf = draft == "done" and os.path.exists(cv_pdf(j))
-        state[jid] = {"draft": draft, "apply": apply_s,
+        try:
+            from . import cover_letter
+            cover = cover_letter.state(j, t.get("cover_letter"))
+        except Exception:
+            cover = {"state": "none"}
+        state[jid] = {"draft": draft, "apply": apply_s, "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
                       "cv_docx": f"/cv/{jid}" if draft == "done" else None,
                       "applied_here": cc.get((j.get("company") or "").strip().lower(), 0) - own}
@@ -98,11 +106,59 @@ def build_state(conn, scored):
 def state_html(scored, state):
     from . import jobs_page
     return {j["job_id"]: {"cvslot": jobs_page.render_cvslot(j["job_id"], state.get(j["job_id"], {})),
-                          "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {}))}
+                          "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {})),
+                          "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {}))}
             for j in scored}
 
 
-def shell_ctx(conn, snap=None, hide_run=False):
+def trust_banner() -> str:
+    """One-time Claude folder-trust banner (Jobs + Automations), or ''."""
+    from . import ai_session, ui
+    try:
+        need = ai_session.needs_trust_step()
+    except Exception:
+        need = None
+    if not need:
+        return ""
+    sig = f"{need['reason']}"
+    return (f'<div class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status"><div class="tx">'
+            f'<b>One-time step: let Claude work in your JobHunt folder.</b> Claude Code asks you to trust a folder '
+            f'before it can work there on its own - until then, Apply and AI sweeps wait in the queue '
+            f'({ui.e(need["reason"])}).<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
+            f'<li>Answer <b>Yes</b> when it asks to trust this folder.</li>'
+            f'<li><b>Close that window</b> (type <code>/exit</code>, or click its X).</li></ol></div>'
+            f'<button class="btn sm" data-openai>Open Claude here</button>'
+            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></div>')
+
+
+def ai_button() -> str:
+    """Top-bar button to start an interactive session with the user's AI any time."""
+    from . import dispatch, ai_session
+    try:
+        key = dispatch.worker_key()
+    except Exception:
+        key = None
+    if not key:
+        return ""
+    name = ai_session.CLI_NAMES.get(key, key)
+    return (f'<button class="btn" data-openai title="Open a {name} session in your JobHunt folder - watch or steer '
+            f'the work">Open {name} session</button>')
+
+
+def chat_opts(page_ctx=None):
+    """Context for the Ask AI side panel, or None when chat is off."""
+    if CHAT is None:
+        return None
+    try:
+        p, _, _ = CHAT.provider()
+        from . import chat_providers
+        name = chat_providers.NAMES.get(p.key, p.name) if p else "AI"
+    except Exception:
+        name = "AI"
+    return {"token": web_guard.TOKEN, "read_only": READ_ONLY, "ai_name": name, **(page_ctx or {})}
+
+
+def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
     """Sidebar counts + status footer + top-bar status shared by every page."""
     from . import automation, ui
     snap = snap or automation.snapshot(automation.conn())
@@ -126,9 +182,11 @@ def shell_ctx(conn, snap=None, hide_run=False):
         ui.ago(lh["started_at"]) if lh else "never")
     if not hide_run:
         top += ('<button class="btn" data-run="daily_scan" title="Re-score the board now">%sRun daily scan</button>' % ui.ICONS["refresh"])
-    return {"status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
+    top = ai_button() + top
+    return {"banner": trust_banner() if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
-            "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top}
+            "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top,
+            "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -141,12 +199,43 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")  # never show a stale board
+        for k, v in web_guard.SECURITY_HEADERS.items():
+            self.send_header(k, v)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(b)
 
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False, default=str), "application/json")
+
+    def _fail(self, where, e):
+        eid = errlog.record("app", "exception", str(e), e, where=f"http {self.command} {where}",
+                            ctx={"route": where})
+        try:
+            if where.startswith(("/action", "/chat", "/clientlog", "/state", "/tasks", "/trust")):
+                self._json(500, {"ok": False, "error": "internal error", "error_id": eid})
+            else:
+                from . import ui
+                self._send(500, f'<!doctype html><meta charset="utf-8"><title>Error</title><body style="font:14px system-ui;'
+                                f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in JobHunt. '
+                                f'It was logged as <code>{ui.e(eid)}</code>. Run <code>jobhunt bug-report --error-id '
+                                f'{ui.e(eid)}</code> or use Ask AI &rarr; Report a problem.</body>')
+        except Exception:
+            pass
+
     def do_GET(self):
+        if not web_guard.host_ok(self, PORT):
+            self._send(421, "misdirected request", "text/plain")
+            return
+        try:
+            self._get()
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:
+            self._fail(self.path.split("?")[0], e)
+
+    def _get(self):
         conn = dbmod.init_db()
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
@@ -173,6 +262,50 @@ class Handler(BaseHTTPRequestHandler):
                     return
             self._send(404, "PDF not found", "text/plain")
             return
+        if self.path.startswith("/cover/"):
+            from . import cover_page
+            return cover_page.handle_get(self)
+        if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
+            return self._prep_get(conn)
+        if self.path.startswith("/profile/job/"):
+            from . import profile, profile_page
+            jid = self.path[len("/profile/job/"):].split("?")[0]
+            self._send(200, json.dumps(profile_page.public_job(profile.job_get(jid)), ensure_ascii=False), "application/json")
+            return
+        if self.path.startswith("/profile/template-preview"):
+            from urllib.parse import urlparse, parse_qs
+            from . import profile
+            q = parse_qs(urlparse(self.path).query)
+            html_ = profile.template_preview((q.get("t") or [""])[0], (q.get("p") or [""])[0])
+            if html_ is None:
+                self._send(404, "templates not installed", "text/plain")
+            else:   # shown in a sandboxed iframe; no scripts
+                self._send(200, html_, extra={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline' data:; "
+                                                                        "img-src data: blob:; font-src data:; sandbox"})
+            return
+        if self.path.startswith("/cv-studio/draft-preview"):
+            from urllib.parse import urlparse, parse_qs
+            from . import cv_studio_page
+            code, html_ = cv_studio_page.preview_response(parse_qs(urlparse(self.path).query))
+            if code != 200:
+                return self._send(code, html_, "text/plain")
+            return self._send(200, html_, extra={"Content-Security-Policy": cv_studio_page.PREVIEW_CSP})
+        m_exp = re.fullmatch(r"/cv-studio/export/(my-[a-z0-9_-]{1,60})\.json", self.path.split("?")[0])
+        if m_exp:
+            from . import cv_studio_page
+            code, txt = cv_studio_page.export_response(m_exp.group(1))
+            return self._send(code, txt, "application/json" if code == 200 else "text/plain",
+                              {"Content-Disposition": f'attachment; filename="{m_exp.group(1)}.json"'} if code == 200 else None)
+        if self.path.split('?')[0].rstrip('/') == '/cv-studio':
+            from . import cv_studio_page, ui
+            body, script = cv_studio_page.build(prefs)
+            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn), script=script))
+            return
+        if self.path.startswith("/profile"):
+            from . import profile_page, ui
+            body, script = profile_page.build(prefs)
+            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()
@@ -192,12 +325,21 @@ class Handler(BaseHTTPRequestHandler):
             ac = automation.conn()
             snap = automation.snapshot(ac)
             body, script = automations_page.build(snap)
-            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True), script=script))
+            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True), script=script))
             return
         if self.path.startswith("/state"):
             scored = load_scored(conn, prefs)
             self._send(200, json.dumps(state_html(scored, build_state(conn, scored)), ensure_ascii=False),
                        "application/json")
+            return
+        if self.path.startswith("/trust"):
+            # Polled by the banner after "Open Claude here": flips it to the green confirmation.
+            from . import ai_session
+            try:
+                st = ai_session.trust_state("claude")
+            except Exception:
+                st = None
+            self._send(200, json.dumps({"trusted": st}), "application/json")
             return
         if self.path.startswith("/tasks"):
             rows = dbmod.list_tasks(conn, "all")
@@ -205,26 +347,339 @@ class Handler(BaseHTTPRequestHandler):
             return
         scored = load_scored(conn, prefs)
         state = build_state(conn, scored)
-        apps = [dict(r) for r in conn.execute("SELECT title, company, url, stage, applied_at FROM applications")]
+        apps = [dict(r) for r in conn.execute("SELECT app_id, job_id, title, company, url, stage, applied_at FROM applications")]
+        try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
+            from . import interview_prep
+            pst = interview_prep.status_for_apps([a["app_id"] for a in apps])
+            for a in apps:
+                a["prep"] = pst.get(a["app_id"])
+        except Exception:
+            pass
         from . import jobs_page, ui
-        body, script = jobs_page.build(scored, prefs, state, apps)
-        self._send(200, ui.shell("jobs", "Jobs", body, **shell_ctx(conn), script=script))
+        try:
+            from . import advert_read
+            reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
+        except Exception:
+            reads = None
+        from . import pipeline
+        body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
+                                       saved=pipeline.saved_ids(conn))
+        top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
+        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top})
+        ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
+        self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
+
+    def _origin_ok(self) -> bool:
+        """Only accept clicks from this dashboard itself (blocks cross-site POSTs)."""
+        origin = self.headers.get("Origin")
+        return not origin or origin in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}")
+
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False), "application/json")
+
+    def _drain(self, ceiling=4 * 1024 * 1024):
+        """Read and discard the request body before refusing it. Answering with unread bytes resets the
+        socket on Windows, so the browser (or a test) sees 'connection aborted' instead of our status."""
+        try:
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if 0 < n <= ceiling:
+                while n > 0:
+                    chunk = self.rfile.read(min(n, 64 * 1024))
+                    if not chunk:
+                        break
+                    n -= len(chunk)
+            elif n > ceiling:
+                self.close_connection = True
+        except (ValueError, OSError):
+            self.close_connection = True
+
+    def _prep_get(self, conn):
+        """/prep/<app_id>, /prep/job/<job_id>, /prep/status/<key>, /prep/file/<key>.<md|docx|pdf>, /stories."""
+        from . import interview_prep, prep_page, ui
+        route = self.path.split("?")[0]
+        if route == "/stories":
+            body, script = prep_page.stories_page()
+            return self._send(200, ui.shell("profile", "Story bank", body, **shell_ctx(conn), script=script))
+        m = re.fullmatch(r"/prep/status/((?:app-\d{1,9})|(?:job-[A-Za-z0-9_-]{1,64}))", route)
+        if m:
+            p = interview_prep.load_pack(m.group(1)) or {}
+            return self._send(200, json.dumps({"status": p.get("status") or "none"}), "application/json")
+        m = re.fullmatch(r"/prep/file/((?:app-\d{1,9})|(?:job-[A-Za-z0-9_-]{1,64}))\.(md|docx|pdf)", route)
+        if m:
+            try:
+                path = interview_prep.export(m.group(1), m.group(2))
+            except ValueError:
+                return self._send(404, "No prep pack yet", "text/plain")
+            ct = {"md": "text/markdown; charset=utf-8", "pdf": "application/pdf", "docx": DOCX_CT}[m.group(2)]
+            with open(path, "rb") as f:
+                return self._send(200, f.read(), ct, {"Content-Disposition": f'attachment; filename="interview-prep-{m.group(1)}.{m.group(2)}"'})
+        if route.rstrip("/") == "/prep":
+            body, script = prep_page.hub_page()
+            return self._send(200, ui.shell("prep", "Interview prep", body, **shell_ctx(conn), script=script))
+        rv = prep_page.route_view(route)
+        if not rv:
+            return self._send(404, "Not found", "text/plain")
+        key, view = rv
+        if view == "practice":
+            qm = re.search(r"[?&]q=(\d{1,2})(?:&|$)", self.path)
+            body, script = prep_page.practice_page(key, int(qm.group(1)) if qm else 0)
+            return self._send(200, ui.shell("prep", "Practice", body, crumbs=["Interview prep", "Practice"], **shell_ctx(conn), script=script))
+        if view == "day":
+            body, script = prep_page.day_page(key)
+            return self._send(200, ui.shell("prep", "Day-of page", body, crumbs=["Interview prep", "Day-of"], **shell_ctx(conn), script=script))
+        body, script = prep_page.build(key)
+        return self._send(200, ui.shell("prep", "Interview prep", body, **shell_ctx(conn), script=script))
+
+    def _prep_post(self):
+        """POST /prep/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        from . import prep_page
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            self._drain()
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if ln > 64 * 1024:
+            self._drain()
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*prep_page.handle_action(data))
+
+    def _studio_post(self):
+        """POST /cv-studio/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        from . import cv_studio_page
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            if 0 < ln <= 128 * 1024:
+                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        if ln > 128 * 1024:
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*cv_studio_page.handle_action(data))
+
+    def _profile_post(self):
+        """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
+        a plain cross-site form can't set custom headers, so these can't be forged from another site."""
+        from . import profile, profile_page
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+            if 0 < ln <= 256 * 1024:
+                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            return self._json(403, {"ok": False, "error": "forbidden"})
+        if self.path == "/profile/upload":
+            if ln > profile.UPLOAD_MAX_BYTES + 64 * 1024:
+                return self._json(413, {"ok": False, "error": "file is too big (max 5 MB)"})
+            ctype = self.headers.get("Content-Type", "")
+            if not ctype.startswith("multipart/form-data"):
+                return self._json(400, {"ok": False, "error": "expected a file upload"})
+            fname, data = parse_multipart(ctype, self.rfile.read(ln), "cv")
+            if data is None:
+                return self._json(400, {"ok": False, "error": "no file in the upload"})
+            return self._json(*profile_page.handle_upload(fname, data))
+        if ln > 256 * 1024:
+            return self._json(413, {"ok": False, "error": "request too large"})
+        try:
+            data = json.loads(self.rfile.read(ln) or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*profile_page.handle_action(data))
 
     def do_POST(self):
+        route = self.path.split("?")[0]
+        is_chat = route.startswith("/chat/") or route == "/clientlog"
+        ok, code, msg = web_guard.check(self, PORT, chat=is_chat)
+        if is_chat and CHAT is None:
+            ok, code, msg = False, 404, "not found"
+        if not ok:
+            # Drain the request first: closing with unread bytes resets the connection on Windows, and the
+            # client then sees "connection aborted" instead of our status (that made a test flaky).
+            # Oversized bodies are read and thrown away in chunks, up to a hard ceiling.
+            try:
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                if 0 < n <= 4 * 1024 * 1024:
+                    while n > 0:
+                        chunk = self.rfile.read(min(n, 64 * 1024))
+                        if not chunk:
+                            break
+                        n -= len(chunk)
+                else:
+                    self.close_connection = True
+            except (ValueError, OSError):
+                self.close_connection = True
+            self._json(code, {"ok": False, "error": msg} if code != 404 else {})
+            return
+        try:
+            if route in ("/profile/action", "/profile/upload"):
+                self._profile_post()      # own origin + X-JobHunt header check inside
+            elif route == "/prep/action":
+                self._prep_post()         # same checks as /profile/action
+            elif route == "/cv-studio/action":
+                self._studio_post()       # same checks as /profile/action
+            elif is_chat:
+                self._chat(route)
+            else:
+                self._post()
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:
+            self._fail(route, e)
+
+    def _body(self):
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        try:
+            d = json.loads(self.rfile.read(ln) or b"{}")
+        except Exception:
+            d = None
+        return d if isinstance(d, dict) else {}
+
+    def _chat(self, route):
+        """POST /chat/* and /clientlog (already through web_guard.check)."""
+        from . import bugreport, chat_store, chat_tools, proposals
+        d = self._body()
+        allowed, retry_at = web_guard.rate(route)
+        if not allowed:
+            self._json(429, {"ok": False, "error": "rate_limited", "retry_at": retry_at})
+            return
+        c = chat_store.conn()
+        if route == "/clientlog":
+            eid = errlog.record("client", "client_error", str(d.get("message") or "")[:500],
+                                where=f"client:{str(d.get('page') or '')[:60]}",
+                                ctx={"source": os.path.basename(str(d.get("source") or ""))[:80], "line": d.get("line"),
+                                     "col": d.get("col"), "stack_tail": str(d.get("stack") or "")[:4000]})
+            self._json(200, {"error_id": eid})
+        elif route == "/chat/state":
+            self._json(200, CHAT.state(d.get("conv_id")))
+        elif route == "/chat/send":
+            page = d.get("page") if isinstance(d.get("page"), dict) else {}
+            jid = page.get("job_id")
+            if jid is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(jid)):
+                self._json(400, {"ok": False, "error": "bad job_id"})
+                return
+            page = {"name": page.get("name") if page.get("name") in ("jobs", "stats", "automations") else "jobs",
+                    **({"job_id": jid} if jid else {})}
+            code, res = CHAT.send(d.get("conv_id"), str(d.get("text") or ""), page)
+            self._json(code, res)
+        elif route == "/chat/stream":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            for k, v in web_guard.SECURITY_HEADERS.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+
+            def write(b):
+                self.wfile.write(b)
+                self.wfile.flush()
+            CHAT.stream(str(d.get("turn_id") or ""), int(d.get("after") or 0), write)
+        elif route == "/chat/cancel":
+            self._json(200, {"ok": CHAT.cancel(str(d.get("turn_id") or ""))})
+        elif route == "/chat/consent":
+            chat_store.give_consent(c, str(d.get("provider_key") or "")[:20])
+            self._json(200, {"ok": True})
+        elif route == "/chat/provider":
+            key = str(d.get("provider_key") or "")
+            if key not in ("claude", "codex", "gemini", "antigravity", "ollama"):
+                self._json(400, {"ok": False, "error": "unknown provider"})
+                return
+            chat_store.viewer_set(c, "provider", key)
+            from . import chat_providers
+            if "agy_unisolated_ok" in d:       # older pages
+                d.setdefault("optin", d.get("agy_unisolated_ok"))
+            if "optin" in d and key in chat_providers.OPTIN:
+                chat_store.viewer_set(c, chat_providers.OPTIN[key][0], "1" if d.get("optin") else "0")
+            CHAT.provider(refresh=True)
+            self._json(200, {"ok": True})
+        elif route == "/chat/proposal":
+            code, res = proposals.decide(c, str(d.get("proposal_id") or ""), d.get("decision"), READ_ONLY)
+            self._json(code, res)
+        elif route == "/chat/new":
+            p, _, _ = CHAT.provider()
+            self._json(200, {"conv_id": chat_store.new_conv(c, p.key if p else None)})
+        elif route == "/chat/clear":
+            chat_store.clear(c, d.get("conv_id"), everything=bool(d.get("all")))
+            self._json(200, {"ok": True})
+        elif route == "/chat/doctor":
+            chrome = chat_tools.chrome_doctor()
+            self._json(200, {"checks": [] if d.get("chrome_only") else chat_tools.doctor_checks(), "chrome": chrome})
+        elif route == "/chat/help":
+            try:
+                self._json(200, {"markdown": chat_tools.help_text(str(d.get("topic") or ""))})
+            except chat_tools.ToolError as e:
+                self._json(400, {"ok": False, "error": str(e)})
+        elif route == "/chat/report/draft":
+            inc = d.get("include") if isinstance(d.get("include"), dict) else {}
+            asum = None
+            if inc.get("assistant_summary") and d.get("conv_id"):
+                msgs = [m for m in chat_store.messages(c, d["conv_id"], 10) if m["role"] == "assistant"]
+                if msgs:
+                    asum = {"text": msgs[-1]["text"][:600], "suspected_cause": "see text", "confidence": "low"}
+            p, _, _ = CHAT.provider()
+            rep = bugreport.draft(str(d.get("user_text") or "")[:4000], expected=str(d.get("expected") or "")[:2000],
+                                  steps=[str(x)[:300] for x in (d.get("steps") or [])][:10] if isinstance(d.get("steps"), list) else [],
+                                  error_id=d.get("error_id"), include=inc, page=str(d.get("page") or "")[:60],
+                                  read_only=READ_ONLY, assistant_summary=asum,
+                                  ai={"provider": p.key if p else None, "version": None,
+                                      "mode": (p.tools if p else "help")})
+            chat_store.save_report(c, rep)
+            self._json(200, rep)
+        elif route == "/chat/report/recheck":
+            rep = chat_store.get_report(c, str(d.get("report_id") or ""))
+            if not rep:
+                self._json(404, {"ok": False, "error": "no such report"})
+                return
+            extra = d.get("extra_redactions") if isinstance(d.get("extra_redactions"), list) else []
+            rep = bugreport.recheck(rep, d.get("edited") if isinstance(d.get("edited"), dict) else {}, extra)
+            chat_store.save_report(c, rep)
+            self._json(200, rep)
+        elif route == "/chat/report/url":
+            rep = chat_store.get_report(c, str(d.get("report_id") or ""))
+            if not rep:
+                self._json(404, {"ok": False, "error": "no such report"})
+                return
+            if not rep.get("leak_ok"):
+                self._json(409, {"ok": False, "error": "Hide the highlighted personal text first."})
+                return
+            url, fits = bugreport.issue_url(rep)
+            saved = bugreport.save(rep)
+            self._json(200, {"url": url, "fits": fits, "markdown": rep["markdown"], "file_path": saved["markdown"]})
+        else:
+            self._json(404, {"ok": False, "error": "not found"})
+
+    def _post(self):
         if self.path != "/action":
             self._send(404, "{}", "application/json")
             return
-        # Only accept button clicks from this dashboard itself (blocks cross-site POSTs).
-        origin = self.headers.get("Origin")
-        if origin and origin not in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}"):
+        ln = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(min(ln, 256 * 1024)) if ln else b""   # read first: answering early resets the socket on Windows
+        if not self._origin_ok():
             self._send(403, json.dumps({"ok": False, "error": "forbidden origin"}), "application/json")
             return
-        ln = int(self.headers.get("Content-Length", "0") or 0)
         try:
-            data = json.loads(self.rfile.read(ln) or b"{}")
+            data = json.loads(raw or b"{}")
         except Exception:
             data = {}
         action = data.get("action", "draft_cv")
+        if action in ("save_job", "pipeline_stage"):
+            from . import pipeline
+            ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=pipeline.TOKEN)
+            if not ok or READ_ONLY:
+                return self._json(code if not ok else 403, {"ok": False, "error": msg if not ok else "Read-only dashboard"})
+            from . import outcomes
+            conn = outcomes.conn()
+            try:
+                return self._json(*pipeline.apply(conn, data))
+            finally:
+                conn.close()
         if action == "wake":
             from . import automation
             self._send(200, json.dumps(automation.set_wake(True)), "application/json")
@@ -243,26 +698,107 @@ class Handler(BaseHTTPRequestHandler):
             from . import automation
             self._send(200, json.dumps(automation.set_enabled(data.get("automation"), action == "resume")), "application/json")
             return
+        if action == "open_ai_session":
+            from . import ai_session
+            self._send(200, json.dumps(ai_session.open_session(data.get("ai"))), "application/json")
+            return
+        if action == "kick":
+            # Trust just confirmed: start queued hand-offs now instead of waiting for the next poll.
+            from . import dispatch
+            dispatch.kick_async()
+            self._send(200, json.dumps({"ok": True}), "application/json")
+            return
         if action == "run":
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")
             return
+        if action == "skip_job":
+            from . import fit_feedback
+            chips = data.get("chips") if isinstance(data.get("chips"), list) else []
+            self._send(200, json.dumps(fit_feedback.skip_job(str(data.get("job_id") or ""), str(data.get("reason") or ""),
+                                                             chips, trigger="dashboard")), "application/json")
+            return
+        if action in ("cover_letter", "cover_save", "cover_confirm"):
+            from . import cover_page
+            return self._json(*cover_page.handle_action(data))
         if action not in ("draft_cv", "apply", "refresh"):
             self._send(400, json.dumps({"ok": False, "error": "bad action"}), "application/json")
             return
         conn = dbmod.init_db()
         tid = dbmod.enqueue_task(conn, data.get("job_id"), action)
-        self._send(200, json.dumps({"ok": True, "task_id": tid}), "application/json")
+        if action == "draft_cv" and data.get("job_id"):
+            # Drafting needs no AI - build it now so the button responds in seconds.
+            threading.Thread(target=build_cv_now, args=(tid, data.get("job_id")), daemon=True).start()
+        elif action == "apply":
+            from . import dispatch
+            dispatch.kick_async()   # hand it straight to the user's AI (Apply needs a browser + a human Submit)
+        self._send(200, json.dumps({"ok": True, "task_id": tid, "instant": action == "draft_cv"}), "application/json")
 
 
-def main(port=None, host=None, open_browser=False):
+def parse_multipart(ctype: str, body: bytes, field: str):
+    """(filename, bytes) of one file field from a multipart/form-data body, or (None, None)."""
+    from email.parser import BytesParser
+    from email.policy import HTTP
+    msg = BytesParser(policy=HTTP).parsebytes(b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body)
+    if not msg.is_multipart():
+        return None, None
+    for part in msg.iter_parts():
+        if part.get_param("name", header="content-disposition") == field:
+            return part.get_filename() or "", part.get_payload(decode=True)
+    return None, None
+
+
+def build_cv_now(task_id, job_id):
+    """Build the tailored DOCX + PDF straight away, mark the task, and log it on the Automations page."""
+    from . import automation, tools
+    conn = dbmod.init_db()
+    try:
+        dbmod.set_task(conn, task_id, "doing")
+        out = tools.draft_cv(job_id)
+        if "error" in out:
+            raise ValueError(out["error"])
+        dbmod.set_task(conn, task_id, "done", "built: " + os.path.basename(out["pdf"]))
+        row = conn.execute("SELECT title, company FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        what = f"{row['title']} @ {row['company']}" if row else job_id
+        automation.log_run(automation.conn(), "cv_draft", 1, 1, f"{what} - DOCX + PDF", "ok", "dashboard")
+    except Exception as e:  # visible reason instead of a silently stuck task
+        errlog.record("cv", "exception", f"CV build failed: {e}", e, where="cv:draft_cv")
+        dbmod.set_task(conn, task_id, "failed", f"build failed: {e}"[:200])
+        automation.log_run(automation.conn(), "cv_draft", None, None, f"build failed for {job_id}: {e}"[:160],
+                           "failed", "dashboard")
+
+
+def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on=True, allow_remote_chat=False):
     """Serve the dashboard until Ctrl+C."""
-    global HOST, PORT
+    global HOST, PORT, CHAT, READ_ONLY
     HOST = host or HOST
     PORT = int(port or PORT)
+    READ_ONLY = not dispatch_poller
+    errlog.install(rotate=True)
     dbmod.init_db()
+    web_guard.set_bind(HOST)
+    if HOST not in ("127.0.0.1", "localhost"):
+        if allow_remote_chat:
+            web_guard.allow_bind_hosts(HOST, PORT)
+        else:
+            chat_on = False
+            print("Ask AI panel is off: the dashboard is not on 127.0.0.1 (use --allow-remote-chat to override).")
+    if chat_on:
+        from . import chat
+        CHAT = chat.Chat(read_only=READ_ONLY)
+    if dispatch_poller:
+        from . import dispatch
+        dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
+    if dispatch_poller:
+        try:   # interview prep packs queued while the dashboard was closed (e.g. `jobhunt outcome ... interview`)
+            from . import interview_prep
+            interview_prep.SERVER = True
+            threading.Thread(target=interview_prep.kick_pending, daemon=True).start()
+        except Exception:
+            pass
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
+    srv.daemon_threads = True
     print(f"JobHunt dashboard -> {url}  (Ctrl+C to stop)")
     if open_browser:
         import webbrowser
@@ -272,6 +808,8 @@ def main(port=None, host=None, open_browser=False):
     except KeyboardInterrupt:
         print("\nstopped")
     finally:
+        if CHAT is not None:
+            CHAT.shutdown()
         srv.server_close()
 
 

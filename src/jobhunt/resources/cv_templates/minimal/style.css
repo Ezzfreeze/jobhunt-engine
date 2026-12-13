@@ -1,0 +1,8 @@
+:root{ --fs: 9.4pt; --gap: 13pt; }
+.tpl-minimal .name{ font-weight: 300; font-size: 26pt; letter-spacing: -0.6pt; }
+.tpl-minimal .headline{ font-weight: 400; color: var(--muted); }
+.tpl-minimal .cv-head{ margin-bottom: 16pt; }
+.tpl-minimal .sec{ display: grid; grid-template-columns: 30mm 1fr; column-gap: 7mm; }
+.tpl-minimal .sec-title{ border: 0; color: var(--accent); font-size: 8.4pt; letter-spacing: 1.4pt; font-weight: 600; padding-top: 1.5pt; }
+.tpl-minimal .bullets li::before{ background: var(--rule); }
+.tpl-minimal .role-org::before{ content: ", "; color: var(--muted); }

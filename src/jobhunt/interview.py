@@ -102,6 +102,16 @@ def _list(v):
     return [str(x).strip() for x in (v or []) if str(x).strip()]
 
 
+_QUALIFIER = re.compile(r"^(ideally|preferably|maybe|possibly|if possible|ideal|pref|ideally a|something)\b|"
+                        r"^(remote|hybrid|on-?site|in office|office based|full[- ]time|part[- ]time|permanent|contract)$", re.I)
+
+
+def _titles(v):
+    """Job titles from a free-text answer: split like _list, then drop qualifiers such as
+    "ideally hybrid" or "remote" that are about HOW, not WHAT ("Process improvement lead, ideally hybrid")."""
+    return [t for t in _list(v) if not _QUALIFIER.search(t.strip())]
+
+
 def _int(v):
     try:
         n = int(float(str(v).replace(",", "").replace("£", "").replace("k", "000").strip()))
@@ -137,9 +147,9 @@ def rule_map(qa) -> dict:
             by[key] = x["a"]
     p = {}
     if "dream" in by:
-        p["dream_titles"] = _list(by["dream"])
+        p["dream_titles"] = _titles(by["dream"])
     if "next" in by:
-        p["stopgap_titles"] = _list(by["next"])
+        p["stopgap_titles"] = _titles(by["next"])
     if "dealbreakers" in by:
         emp, sec = [], []
         for item in _list(by["dealbreakers"]):

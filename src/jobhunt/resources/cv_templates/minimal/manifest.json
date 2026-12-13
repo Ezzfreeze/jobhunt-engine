@@ -1,0 +1,22 @@
+{
+  "order": 7,
+  "title": "Minimal",
+  "description": "Lots of white space with section labels in a narrow left column. Quiet and confident.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": false,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "compact",
+  "palettes": [
+    "charcoal",
+    "slate",
+    "navy",
+    "forest"
+  ],
+  "recommended_for": [
+    "design-aware employers",
+    "short, strong histories"
+  ]
+}

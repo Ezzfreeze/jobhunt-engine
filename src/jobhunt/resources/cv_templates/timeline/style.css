@@ -1,0 +1,8 @@
+.tpl-timeline .sec-experience .sec-body{ border-left: 1.4pt solid var(--rule); margin-left: 31mm; padding-left: 7mm; }
+.tpl-timeline .sec-experience .role{ position: relative; }
+.tpl-timeline .sec-experience .role::before{ content: ""; position: absolute; left: calc(-7mm - 4pt); top: 3pt; width: 6.5pt; height: 6.5pt;
+  border-radius: 50%; background: #fff; border: 1.6pt solid var(--accent); }
+.tpl-timeline .sec-experience .role-dates{ position: absolute; left: calc(-38.5mm); width: 27mm; text-align: right; margin: 0;
+  white-space: normal; font-style: normal; font-weight: 600; color: var(--accent); font-size: 8.2pt; line-height: 1.25; top: 1pt; }
+.tpl-timeline .sec-title{ border-bottom: 0; }
+.tpl-timeline .cv-head{ border-bottom: 1pt solid var(--rule); padding-bottom: 8pt; }

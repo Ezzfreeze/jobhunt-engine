@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JobHunt daily orchestrator.
 
-  jobhunt run                         # harvest (JobSpy) + score + report
+  jobhunt run                         # harvest (JobSpy when opted in) + score + report
   jobhunt run --no-harvest            # re-score what is already there
   jobhunt run --seed my_jobs.json     # also ingest a hand/web-built seed
   jobhunt run --seed-only my_jobs.json  # score ONLY the seed file
@@ -67,7 +67,7 @@ def main(argv=None):
     return run(seed=args.seed, seed_only=args.seed_only, date=args.date)
 
 
-def run(seed=None, seed_only=None, date=None):
+def run(seed=None, seed_only=None, date=None, auto_read=None):
     """Score + store + report. Returns a summary dict (also printed)."""
     date = date or datetime.date.today().isoformat()
 
@@ -97,7 +97,8 @@ def run(seed=None, seed_only=None, date=None):
             print(f"no live sources -> falling back to newest seed {os.path.basename(seeds[-1])}")
             raw = dedupe(load_seed(seeds[-1]))
     if not raw and not conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
-        print("No jobs gathered yet. Run `jobhunt harvest` (or `jobhunt run`), or pass --seed <file.json>.")
+        print("No jobs gathered yet. Turn JobSpy on (`jobhunt sources jobspy on`), add a job board "
+              "(`jobhunt sources add-portal`), or pass --seed <file.json>.")
         return {"scored": 0, "new": 0, "listed": 0, "report": None}
 
     scored = scoremod.score_all(raw, prefs)
@@ -114,6 +115,13 @@ def run(seed=None, seed_only=None, date=None):
     from . import reconcile, rescore_db
     reconcile.main()
     rescore_db.rescore(rescore_db.conn())
+    # Read the full advert for every role that could reach the board (filters first, budgeted),
+    # so the report and board rank on what the adverts actually ask for - not the titles.
+    read = None
+    if auto_read is not False:
+        from . import advert_read
+        if auto_read or advert_read.auto_enabled(prefs):
+            read = advert_read.auto_after_run(prefs) if auto_read is None else advert_read.run(prefs=prefs, trigger="after run")
     rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND coalesce(status,'new') NOT IN "
                         "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC").fetchall()
     scored = []
@@ -138,7 +146,8 @@ def run(seed=None, seed_only=None, date=None):
     print("\nTop picks:")
     for i, j in enumerate(listed[: prefs['report']['top_n']], 1):
         print(f"  {i:2}. [{j['score']}] {j['track'][:5]:5} {str(j.get('title'))[:44]:44} {j.get('salary_text') or ''}")
-    return {"scored": len(scored), "new": new_count, "listed": len(listed), "report": os.path.abspath(html_path)}
+    return {"scored": len(scored), "new": new_count, "listed": len(listed), "report": os.path.abspath(html_path),
+            "advert_read": read}
 
 
 if __name__ == "__main__":

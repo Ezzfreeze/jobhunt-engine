@@ -47,7 +47,8 @@ READS = {
     6: (18, "Degree + 5 yrs SaaS BA asked; London on-site", "requirements", "degree;5+ yrs;on-site London"),
     7: (15, "Senior analytics engineering stack (Snowflake/dbt)", "sql", "snowflake;dbt;5+ yrs"),
 }
-RUNS = [("daily_scan", "schedule"), ("jobspy", "schedule"), ("gmail", "claude session"),
+# Fictional run history. No jobspy row: the demo home has JobSpy switched off (it is opt-in).
+RUNS = [("daily_scan", "schedule"), ("gmail", "claude session"),
         ("reed", "claude session"), ("indeed", "claude session"), ("alerts", "claude session")]
 
 
@@ -59,6 +60,11 @@ def build(home=None, quiet=True):
         dst = paths.profile_dir() / f"{name}.json"
         if not dst.exists():
             shutil.copyfile(paths.resource(f"{name}.example.json"), dst)
+    # The demo is fully offline: JobSpy scraping is opt-in, so a demo home has it switched off.
+    prefs_file = paths.prefs_path()
+    p = json.loads(prefs_file.read_text(encoding="utf-8"))
+    p.setdefault("harvest", {})["jobspy_enabled"] = False
+    prefs_file.write_text(json.dumps(p, indent=1, ensure_ascii=False), encoding="utf-8")
     DATA, DB = str(paths.data_dir()), str(paths.db_path())
     SEED = paths.resource("seed_demo.json")
     if os.path.exists(DB):
@@ -82,7 +88,7 @@ def build(home=None, quiet=True):
     from . import score, outcomes, automation, rescore_db, run_daily
     hush = (lambda: contextlib.redirect_stdout(io.StringIO())) if quiet else contextlib.nullcontext
     with hush():
-        run_daily.run(seed_only=tmp)                          # creates DB + scores the board
+        run_daily.run(seed_only=tmp, auto_read=False)                          # creates DB + scores the board
     c = outcomes.conn()
     ids = {j["url"]: score.job_id(j) for j in seed}
     for idx, (like, reason, haves, gaps) in READS.items():
@@ -121,7 +127,7 @@ def build(home=None, quiet=True):
     a.commit()
 
     with hush():
-        run_daily.run(seed_only=tmp)                          # final rescore + report with reads/applications
+        run_daily.run(seed_only=tmp, auto_read=False)                          # final rescore + report with reads/applications
     s = outcomes.compute(outcomes.conn())
     print(f"demo ready: {len(seed)} jobs, {s['total']} applications -> {DB}")
     return {"home": str(home), "jobs": len(seed), "applications": s["total"]}

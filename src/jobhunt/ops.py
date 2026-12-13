@@ -21,12 +21,18 @@ def _check(results, level, what, detail=""):
     results.append((level, what, detail))
 
 
-def doctor(network=True) -> int:
+def doctor_checks(network=True, cli_connections=True) -> list[dict]:
+    """Every install check as data: [{check, level: ok|warn|fail, msg}] (doctor() prints the same)."""
+    return [{"check": w, "level": {BAD: "fail"}.get(lv, lv), "msg": d} for lv, w, d in _run_checks(network, cli_connections)]
+
+
+def _run_checks(network=True, cli_connections=True) -> list:
     r = []
     v = sys.version_info
     _check(r, OK if v >= (3, 10) else BAD, "Python", f"{v.major}.{v.minor}.{v.micro} ({sys.executable})")
     for mod, need, hint in (("docx", True, "python-docx"), ("reportlab", True, "reportlab"),
-                            ("jobspy", True, "python-jobspy"), ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
+                            ("jobspy", False, "only needed if you switch JobSpy on: jobhunt sources jobspy on"),
+                            ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
                             ("pypdf", False, 'pip install "jobhunt-engine[import]" (PDF CV import)')):
         try:
             importlib.import_module(mod)
@@ -91,7 +97,7 @@ def doctor(network=True) -> int:
                    else f"no connection: {e}")
     try:
         from . import ai_detect
-        tools = [t for t in ai_detect.detect(check_cli_connections=True) if t.found]
+        tools = [t for t in ai_detect.detect(check_cli_connections=cli_connections) if t.found]
         if not tools:
             _check(r, WARN, "AI tools", "none found - JobHunt works without one; `jobhunt setup` explains options")
         for t in tools:
@@ -107,6 +113,23 @@ def doctor(network=True) -> int:
                    f"{t.version} - {', '.join(bits)}".strip(" -"))
     except Exception as e:  # detection must never break doctor
         _check(r, WARN, "AI tools", f"detection failed: {e}")
+    try:
+        from . import dispatch
+        lvl, msg = dispatch.trust_check()
+        _check(r, OK if lvl == "ok" else WARN, "AI hand-off", msg)
+    except Exception as e:
+        _check(r, WARN, "AI hand-off", f"check failed: {e}")
+    try:   # community-portals job boards (only shown once some are installed)
+        from . import portals
+        for lvl, what, detail in portals.doctor_rows():
+            _check(r, OK if lvl == "ok" else WARN, what, detail)
+    except Exception as e:
+        _check(r, WARN, "job-board portals", f"check failed: {e}")
+    return r
+
+
+def doctor(network=True) -> int:
+    r = _run_checks(network)
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")

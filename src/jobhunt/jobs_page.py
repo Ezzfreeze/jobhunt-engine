@@ -5,6 +5,7 @@ from /state every 4s, and .draftcv / .applybtn post draft_cv / apply tasks to /a
 """
 import datetime as dt
 import html
+import json
 import re
 
 from . import ui
@@ -16,7 +17,13 @@ SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin
 FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna"}
 DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
 SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
+ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
 EXT = '<svg viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></svg>'
+NOPE = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>'
+SKIP_CHIPS = ("wrong level", "people-manager role", "wrong sector", "too far", "pay too low", "not my skills")
+READ_CHIP = {"pending": ("not read yet", "Score is from the title only - the full advert hasn't been read yet"),
+             "failed": ("not read yet", "Couldn't fetch the advert - open it, or run 'Read new adverts now' later"),
+             "needs_browser": ("needs browser read", "This site needs a real browser - Apply hands it to your AI, or open it yourself")}
 
 STAGES = {  # label, kind: live (blue, in flight) / wait (quiet) / closed (dim)
     "offer": ("Offer", "live"), "interview": ("Interview", "live"), "assessment": ("Assessment", "live"),
@@ -34,13 +41,30 @@ def render_cvslot(jid, st):
         return (f'<a class="btn xs icon ghost done" href="{e(st["cv_url"])}" target="_blank" rel="noopener" title="Tailored CV ready - open it">'
                 f'{DOC}</a>')
     if st.get("draft") == "queued":
-        return f'<span class="btn xs icon ghost busy" title="CV queued - Claude drafts it next session">{DOC}</span>'
+        return f'<span class="btn xs icon ghost busy" title="Building your CV - a few seconds">{DOC}</span>'
     return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
+
+
+LETTER = '<svg viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></svg>'
+
+
+def render_coverslot(jid, st):
+    """Cover letter: write (your AI, in the background) -> 'writing...' -> open the preview page."""
+    c = (st or {}).get("cover") or {}
+    s = c.get("state")
+    if s == "writing":
+        return f'<span class="btn xs icon ghost busy" title="Writing your letter - your AI drafts it, then checks it">{LETTER}</span>'
+    if s == "done":
+        tip = "Cover letter ready - open it" + (f" ({c['flags']} sentence(s) to check)" if c.get("flags") else "")
+        return f'<a class="btn xs icon ghost done" href="/cover/{e(jid)}" title="{e(tip)}">{LETTER}</a>'
+    tip = "Write a cover letter (your AI drafts, a second pass checks every claim)" if s != "failed" else (
+        "The last attempt failed - click to try again")
+    return f'<button class="btn xs icon ghost coverbtn" data-job="{e(jid)}" title="{tip}">{LETTER}</button>'
 
 
 def render_apply(jid, st):
     ap = (st or {}).get("apply", "none")
-    label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued"}.get(ap)
+    label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
     if label:
         return f'<span class="btn xs icon ghost busy" title="{label}">{SEND}</span>'
     return f'<button class="btn xs icon ghost applybtn" data-job="{e(jid)}" title="Prepare the application - Claude fills it in, you press Submit">{SEND}</button>'
@@ -88,13 +112,18 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None):
+    """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
     apps_all = list(apps)
     bar = prefs["report"]["min_score_to_list"]
     listed = [j for j in scored if not j["excluded"] and j["score"] >= bar
               and (j.get("status") or "new") not in rp.HIDDEN_STATUS]
+    is_read = lambda j: reads is None or reads.get(str(j.get("job_id") or ""), "read") == "read"
+    if reads is not None:   # read adverts first; unread ones sink below (stable: score order kept within)
+        listed = sorted(listed, key=lambda j: 0 if is_read(j) else 1)
+    unread = sum(1 for j in listed if not is_read(j))
     dream = sum(1 for j in listed if j["track"] == "dream")
     remote = sum(1 for j in listed if j["workstyle"] == "remote")
     top_pay = max((rp._pay_num(j) for j in listed), default=0)
@@ -119,24 +148,44 @@ def build(scored, prefs, state, apps, today=None):
             why = "contract · " + why
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
         fade = max(.45, 1 - len(rows) * .08)
-        rows.append(f"""<tr style="--fade:{fade:.2f}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
+        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{e(jid)}" '
+               f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
+               f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
+        rstate = "read" if is_read(j) else reads.get(jid, "pending")
+        rchip = ""
+        if rstate != "read":
+            lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
+            rchip = f'<span class="tg unread" title="{e(tip)}">{e(lab)}</span>'
+        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{e(jid)}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
  <td class="r mono" title="{e(bdt)}">{j['score']}</td>
  <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})"><span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
- <td class="r"><span class="acts"><span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
+ <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
+  <span class="coverslot" data-job="{e(jid)}">{render_coverslot(jid, st)}</span>
   <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
-  <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a></span></td></tr>""")
+  <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
+  <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
 
     filters = [("all", "All"), ("dream", "Dream"), ("stopgap", "Stop-gap"), ("remote", "Remote"), ("hybrid", "Hybrid"),
                ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh")]
+    ronly = ""
+    if reads is not None:
+        extra = f' <span class="dimmer">({unread} unread)</span>' if unread else ""
+        # Only filter to read adverts once some exist - otherwise a fresh board would show nothing at all.
+        any_read = unread < len(scored)
+        tip = ("Only roles whose full advert has been read" if any_read else
+               "Nothing read yet - press 'Read new adverts now' and read roles will show first")
+        ronly = (f'<label class="ronly" title="{tip}">'
+                 f'<input type="checkbox" id="ronly"{" checked" if any_read else ""}> Read only' + extra + '</label>')
     fhtml = "".join(f'<button class="fbtn{" on" if k == "all" else ""}" data-f="{k}">{l}</button>' for k, l in filters)
+    acts_w = 204 if ask_ai else 164   # CV + cover + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
-  <div class="tools"><input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
- <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:104px"></colgroup>
+  <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
+ <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
  <thead><tr><th class="r">Score</th><th>Role · company · why</th><th class="r" title="Chance of an interview, from reading the advert against your CV">Likely</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
  <tbody>{''.join(rows) or '<tr><td colspan=5 class="empty">Nothing above the bar right now - run a harvest from Automations.</td></tr>'}</tbody></table>
  <div class="empty" id="none" hidden>No roles match these filters.</div></section>"""
@@ -162,7 +211,15 @@ def build(scored, prefs, state, apps, today=None):
         age_fade = f' style="opacity:{max(.5, 1 - max(0, k - len(live)) * .05):.2f}"' if kind == "wait" else ""
         quiet_row = (' class="closedrow" hidden' if kind == "closed" else
                      ' class="olderrow" hidden' if kind == "wait" and k >= len(live) + 8 else "")
-        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span></td>'
+        pr = a.get("prep") or {}
+        prep = ""
+        if a.get("app_id") and (kind == "live" or pr):
+            lbl = {"ready": "Prep ✓", "building": "Prep…", "failed": "Prep !"}.get(pr.get("status"), "Prep")
+            prep = (f' <a class="lnk" style="font-size:12px" href="/prep/{int(a["app_id"])}" '
+                    f'title="Interview prep pack: likely questions, your stories, questions to ask">{lbl}</a>')
+        if pr.get("follow_up") and kind != "closed":
+            prep += f' <span class="dimmer" style="font-size:12px" title="From your post-interview notes">follow up {e(pr["follow_up"][5:])}</span>'
+        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}</td>'
                      f'<td class="r mono dimmer">{e(str(a.get("applied_at") or "")[:10])}</td>'
                      f'<td class="r mono dimmer">{f"{d}d" if d is not None else "—"}</td></tr>')
     apps_panel = f"""<section class="panel">
@@ -180,28 +237,69 @@ def build(scored, prefs, state, apps, today=None):
              + stat("In progress", len(live), f"{len(waiting)} waiting · {len(closed)} closed") + '</div>')
 
     body = f"""<div class="head"><div><h1>Jobs</h1>
- <p class="lede">Roles worth applying to today, scored against your CV - and where every application stands.</p></div></div>
+ <p class="lede">Roles worth applying to today, scored against your CV - and where every application stands.</p></div>
+ <div><button class="btn sm" data-run="advert_read" title="Your AI reads the full advert of new roles and rescores them (also runs after every harvest)">Read new adverts now</button></div></div>
+<style>.tg.unread{{color:var(--amber-700,#b45309);border-color:currentColor}}.ronly{{display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-right:8px;white-space:nowrap}}
+.nfmpop{{position:absolute;z-index:30;width:300px;padding:12px;border:1px solid var(--gray-400,#444);border-radius:8px;background:var(--bg-100,#111);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px}}
+.nfmpop .chips{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}}.nfmpop .chips button{{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}}
+.nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:#fff}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
 {strip}{open_panel}{apps_panel}"""
     script = r"""
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');
+const ro=document.getElementById('ronly');
 const floor=""" + str(prefs["salary"]["floor"]) + r""";
-function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=!s||d.q.includes(s);
+function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=r.isConnected&&(!s||d.q.includes(s));
  if(f==='dream')ok=ok&&d.track==='dream';if(f==='stopgap')ok=ok&&d.track!=='dream';if(f==='remote')ok=ok&&d.work==='remote';
  if(f==='hybrid')ok=ok&&d.work==='hybrid';if(f==='pay')ok=ok&&+d.pay>=floor;if(f==='fresh')ok=ok&&d.fresh==='1';
+ if(ro&&ro.checked&&d.read==='0')ok=false;
  r.hidden=!ok;if(ok)n++});document.getElementById('none').hidden=n>0||!rows.length;
  document.getElementById('cnt').textContent=n+' of '+rows.length+' shown'}
 document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply()}));
-q.addEventListener('input',apply);
+q.addEventListener('input',apply);if(ro){ro.addEventListener('change',apply);apply()}
+const CHIPS=""" + json.dumps(list(SKIP_CHIPS)) + r""";let pop=null;
+function closePop(){if(pop){pop.remove();pop=null}}
+document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){if(pop&&!ev.target.closest('.nfmpop'))closePop();return}
+ ev.stopPropagation();closePop();const sel=new Set();pop=document.createElement('div');pop.className='nfmpop';pop.setAttribute('role','dialog');
+ const t=document.createElement('b');t.textContent='Not for me: '+(b.dataset.title||'this role');pop.appendChild(t);
+ const hint=document.createElement('div');hint.className='dimmer';hint.textContent='Why? (optional) - your AI uses this to judge similar roles.';pop.appendChild(hint);
+ const cw=document.createElement('div');cw.className='chips';CHIPS.forEach(c=>{const x=document.createElement('button');x.type='button';x.textContent=c;
+  x.addEventListener('click',()=>{sel.has(c)?sel.delete(c):sel.add(c);x.classList.toggle('on')});cw.appendChild(x)});pop.appendChild(cw);
+ const inp=document.createElement('input');inp.className='search';inp.maxLength=200;inp.placeholder='One line, e.g. "I want analyst roles, not managing a team"';pop.appendChild(inp);
+ const row=document.createElement('div');row.className='row';const cancel=document.createElement('button');cancel.className='btn sm';cancel.textContent='Cancel';
+ const ok=document.createElement('button');ok.className='btn sm primary';ok.textContent='Remove from board';row.append(cancel,ok);pop.appendChild(row);
+ cancel.addEventListener('click',closePop);
+ ok.addEventListener('click',()=>{ok.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({action:'skip_job',job_id:b.dataset.job,reason:inp.value,chips:[...sel]})}).then(r=>r.json()).then(r=>{
+  if(!r.ok){toast(r.error||'Could not skip');ok.disabled=false;return}
+  const tr=b.closest('tr')||rows.find(x=>x.dataset.job===b.dataset.job);if(tr)tr.remove();apply();closePop();toast('Off the board - thanks, your AI will judge similar roles with this in mind')})
+  .catch(()=>{ok.disabled=false;toast('Could not reach the app')})});
+ document.body.appendChild(pop);const rc=b.getBoundingClientRect();pop.style.top=(window.scrollY+rc.bottom+6)+'px';
+ pop.style.left=Math.max(8,window.scrollX+rc.right-300)+'px';inp.focus();
+ pop.addEventListener('keydown',k=>{if(k.key==='Escape')closePop();if(k.key==='Enter')ok.click()})});
 function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,action})})
- .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'CV queued - Claude drafts it next session':'Application queued - Claude prepares it, you submit');setTimeout(refresh,500)})
+ .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
  .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
+document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
+ fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'cover_letter'})})
+ .then(r=>r.json()).then(d=>{if(!d.ok){toast(d.error||'Could not start');b.disabled=false;return}
+ toast('Writing your letter - your AI drafts it, then checks every claim');setTimeout(refresh,500)})
+ .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
  if(on.some(j=>!(j in m))){location.reload();return}
- for(const j in m){const c=document.querySelector('.cvslot[data-job="'+j+'"]');if(c&&c.innerHTML!==m[j].cvslot)c.innerHTML=m[j].cvslot;
- const a=document.querySelector('.applyslot[data-job="'+j+'"]');if(a&&a.innerHTML!==m[j].apply)a.innerHTML=m[j].apply}}).catch(()=>{})}
+ // Compare server strings; the browser expands self-closing SVG tags during serialization.
+ for(const row of rows){const state=m[row.dataset.job];if(!row.isConnected||!state)continue;
+  for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover']]){
+   const node=row.querySelector('.'+slot),html=state[key];if(!node||!html||node._rendered===html)continue;
+   node._rendered=html;const next=document.createElement('template');next.innerHTML=html;
+   if(node.innerHTML!==next.innerHTML)node.replaceChildren(next.content)
+  }}}).catch(()=>{})}
 setInterval(refresh,4000);
+(()=>{const jid=new URLSearchParams(location.search).get('job');if(!jid)return;const r=document.querySelector('table.jobs tr[data-job="'+CSS.escape(jid)+'"]');
+ if(r){r.classList.add('jh-focus');r.scrollIntoView({block:'center'})}})();
 const so=document.getElementById('showolder');if(so)so.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.olderrow')];const show=rs[0]&&rs[0].hidden;rs.forEach(r=>r.hidden=!show);so.textContent=(show?'Hide ':'Show ')+rs.length+' older waiting '+(show?'▴':'▾')});
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""
-    return body, script
+    from .studio import dashboard
+    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'))
+    return studio + '<div id="classic">' + body + '</div>', script + '\n' + client

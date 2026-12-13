@@ -1,0 +1,23 @@
+{
+  "order": 8,
+  "title": "Header band",
+  "description": "Bold full-width colour band behind the name; clean single-column body underneath.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "modern",
+  "palettes": [
+    "navy",
+    "teal",
+    "burgundy",
+    "plum",
+    "ocean"
+  ],
+  "recommended_for": [
+    "standing out on screen",
+    "customer-facing roles"
+  ]
+}

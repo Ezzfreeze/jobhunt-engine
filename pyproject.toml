@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobhunt-engine"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local-first, AI-assisted job search: harvest UK roles, judge fit honestly, build factual tailored CVs, learn from outcomes. You press Submit."
 readme = "README.md"
 license = "MIT"
@@ -27,7 +27,7 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 import = ["pypdf>=4.0"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pillow>=10"]
 all = ["mcp>=1.2", "pypdf>=4.0"]
 
 [project.scripts]
@@ -41,7 +41,7 @@ Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jobhunt = ["resources/*"]
+jobhunt = ["resources/*", "resources/help/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

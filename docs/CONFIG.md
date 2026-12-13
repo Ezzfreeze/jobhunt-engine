@@ -101,6 +101,10 @@ The score is capped by likelihood: under 20% means at most 30 (off the board), a
 
 Keep it to about 10–20 searches. Each one is a request to every site, and the boards rate-limit.
 
+`portal_limit` (default `10`) is how many results each [community-portals job board](JOB_BOARDS.md) returns per search. The same `searches` drive those boards: a `"local"` search passes `location.search_town` (if the board supports `--location`), and a `"remote"` search passes `location.remote_search_location`.
+
+Installed job boards themselves live in `~/.jobhunt/portals/` with their own registry, `portals.json`. Manage them with `jobhunt sources`, not by editing this file.
+
 ## `sources`
 
 Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
@@ -120,6 +124,71 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 | `rules.skills_order` | Which skill groups to show first for stop-gap roles, data roles and the default |
 | `rules.stopgap_words` | Title words that mark a job as stop-gap if it has no track |
 | `variants.dream / stopgap / allrounder` | `summary`, optional `skills`, and `experience`: a list of `["role", title, organisation, dates]` and `["bullet", text]` entries |
+| `extra_skills` (optional) | more `["kv", label, text]` rows added to Core skills on every variant |
+| `extra_sections` (optional) | sections placed after Core skills, e.g. `{"title": "AI & automation", "items": [["bullet", "..."]], "stopgap_max": 1}`; `stopgap_max` limits items on the stop-gap CV |
 | `certs`, `education` | One line each |
 
 When the CV builder is called from Python with a job dict that carries `cv_headline` and `cv_highlights`, it adds a short "Relevant to this role" section. Only put your real facts in those.
+
+## `cv` (optional)
+
+Default look for generated CVs. Leave it out to keep the original classic PDF.
+
+| Field | Meaning |
+|---|---|
+| `template` | Design name from `jobhunt templates`, e.g. `"modern"` |
+| `palette` | Colour palette for that design, e.g. `"teal"` (defaults to the design's first) |
+| `photo` | Path to a headshot (`.jpg`/`.png`/`.webp`), or `""` for none (the default; see the UK note in [CV_TEMPLATES.md](CV_TEMPLATES.md)) |
+| `photo_shape` | `"round"` or `"square"` |
+| `design_provider` | AI for CV Studio designs: `claude`, `codex`, `gemini`, `antigravity` or `ollama` (default: your advert-reading AI, else your hand-off AI) |
+
+Designs you save in CV Studio are templates named `my-...`; use them like any other, with palette `"custom"` for the design's own colours. See [CV_STUDIO.md](CV_STUDIO.md).
+
+## `review` (optional): automatic advert reading
+
+After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | Read automatically at the end of every run. `false` = only when you run `jobhunt read` or press "Read new adverts now" |
+| `provider` | (your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (no AI). A local Ollama model is a good choice for bulk reads |
+| `model` | | Model name for the provider (e.g. an Ollama model) |
+| `pre_bar_offset` | `10` | Roles scoring at least the board bar minus this on title alone get read, so borderline roles get a fair look |
+| `daily_cap` | `40` | AI reads per day. Roles over the cap wait until tomorrow and are counted in the run log. Rules reads are free and uncapped |
+| `max_concurrency` | `1` | Parallel AI reads (1 or 2) |
+| `timeout` | `120` | Seconds per AI read |
+| `reread_days` | `30` | Don't re-read (or re-try) the same advert within this many days |
+| `min_chars` | `600` | A harvested description at least this long counts as the full advert; shorter ones are fetched from the job page |
+| `fetch_pause` | `1.5` | Seconds between page fetches to the same site |
+| `essential_cap` | `35` | Likelihood ceiling when an essential requirement is missing (10 lower with two or more) |
+
+The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
+
+## `cover` (optional): cover letters
+
+See [COVER_LETTERS.md](COVER_LETTERS.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `provider` | (`review.provider`, else your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
+| `model` | | Model name for the provider |
+| `tone` | `warm` | `warm`, `direct` or `formal` |
+| `length` | `standard` | `short` (150-250 words), `standard` (250-400) or `long` (380-550) |
+| `max_rounds` | `2` | Reviewer rounds: draft, review, revise, review |
+| `timeout` | `180` | Seconds per AI call |
+| `cliches` | `[]` | Extra phrases to ban on top of the built-in list |
+
+## `interview_prep` (optional): interview prep packs
+
+Packs are built when an application reaches screening, assessment or interview. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto` | `true` | Build a pack automatically when an outcome moves an application to screening/assessment/interview |
+| `provider` | (your advert-reading AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (template, no AI) |
+| `daily_cap` | `6` | Automatic packs per day. Building one yourself isn't capped |
+| `max_rounds` | `2` | Draft + review/revision rounds (2 = draft, review, one revision) |
+| `follow_up_days` | `7` | Days after the interview for the follow-up reminder on the Jobs page |
+| `banned_phrases` | `[]` | Extra phrases never to use, on top of any your `profile/notes.md` bans (e.g. "never say 'made redundant'") |
+
+`candidate.notice` (if set) is used for the notice/availability line. `JOBHUNT_AUTO_PREP=0` turns automatic packs off for one shell.

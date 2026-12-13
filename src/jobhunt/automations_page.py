@@ -8,16 +8,61 @@ from .automation import TASK_NAME
 HEALTH = {  # label, chip class
     "healthy": ("Healthy", "c-green"), "warn": ("Degraded", "c-amber"), "stale": ("Overdue", "c-amber"),
     "failed": ("Failed", "c-red"), "never": ("Never run", "c-gray"), "queued": ("Queued", "c-blue"),
-    "running": ("Running", "c-blue"), "paused": ("Paused", "c-gray"),
+    "running": ("Running", "c-blue"), "paused": ("Paused", "c-gray"), "off": ("Off", "c-gray"),
 }
 RUN_STATUS = {"ok": ("Success", "c-green"), "warn": ("Degraded", "c-amber"), "failed": ("Failed", "c-red")}
 RUN_FILL = {"ok": "var(--green-700)", "warn": "var(--amber-700)", "failed": "var(--red-700)"}
-METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy"}
+METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local", "portal": "bun"}
 SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts"}
 ATTN = ("warn", "stale", "failed", "never")
 
+CSS = r"""
+.auto-view .panel{border-radius:17px;min-width:0;overflow-x:auto}
+.auto-view .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em}
+.auto-view .ph .sub,.auto-view .alert .aw{white-space:normal;overflow-wrap:anywhere}
+.auto-view .alert{height:auto;min-height:52px;flex-wrap:wrap;padding-block:10px}
+.auto-view .t.auto{min-width:1030px}.auto-view .t.dense{min-width:768px}.auto-view .t.two{min-width:360px}
+.auto-view .t tbody tr:hover{background:color-mix(in srgb,var(--green-700) 6%,transparent)}
+.auto-view .t :is(select,input){background:var(--bg-100);color:var(--gray-1000);border:1px solid var(--gray-300);border-radius:8px;min-height:30px}
+.auto-view .keyrow,.auto-view .seg-group{flex-wrap:wrap;height:auto;gap:8px}
+.auto-view .chart svg{min-width:560px}.auto-view .ax text{fill:var(--gray-900)}
+.auto-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:18px;align-items:start}
+@media(max-width:1350px){.auto-panels{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}}
+"""
+
 PAUSE = '<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'
 
+
+
+def _worker_label():
+    """Which AI takes hand-offs, and whether Claude's one-time folder trust is done."""
+    try:
+        from . import dispatch, ai_session
+        k = dispatch.worker_key()
+        if not k:
+            return "none found"
+        if k == "claude":
+            st = ai_session.trust_state("claude")
+            return "claude · " + {True: "folder trusted", False: "needs one-time trust", None: "trust unknown"}[st]
+        return k
+    except Exception:
+        return "unknown"
+
+
+def _boards_connection():
+    """Connections row for community-portals job boards (ai-job-search's community collection)."""
+    try:
+        from . import portals
+        reg = portals.load()
+    except Exception:
+        reg = {}
+    if not reg:
+        return ("Job boards", "community-portals", "None installed - see the hint below", ("None", "c-gray"))
+    on = [p for p in reg.values() if p.enabled]
+    names = " · ".join(sorted(p.label for p in reg.values()))[:60]
+    return ("Job boards", names, f"{len(on)} of {len(reg)} enabled · from ai-job-search's community-portals",
+            (f"{len(on)} on", "c-green" if on else "c-gray"))
 
 
 def _monitored_email():
@@ -60,7 +105,7 @@ def area(series, height=140):
         pts += [(sx(i), sy(v)), (sx(i + 1), sy(v))]
     line = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
     fill = line + f" L{sx(n):.1f},{sy(0):.1f} L{sx(0):.1f},{sy(0):.1f} Z"
-    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{sy(t):.1f}" y2="{sy(t):.1f}" stroke="hsl(0,0%,13%)"/>'
+    ticks = "".join(f'<line x1="{L}" x2="{W}" y1="{sy(t):.1f}" y2="{sy(t):.1f}" stroke="var(--gray-300)"/>'
                     f'<text x="{L - 10}" y="{sy(t) + 4:.1f}" text-anchor="end">{t}</text>' for t in (0, top // 2, top))
     xl = "".join(f'<text x="{sx(i):.1f}" y="{H - 4}" text-anchor="{a}">{dt.date.fromisoformat(series[i][0]).strftime("%d %b")}</text>'
                  for i, a in ((0, "start"), (n - 1, "end")))
@@ -93,6 +138,8 @@ def next_check(after, hhmm):
 
 def due_text(i, now, hhmm):
     """Real next run: scheduled scan = the task's next run; Claude sweeps = first 07:30 check on/after due."""
+    if i["health"] == "off":
+        return '<span class="dimmer" title="JobSpy is opt-in">off</span>'
     if i["health"] == "paused":
         return "paused"
     if not i["due"]:
@@ -137,6 +184,7 @@ def build(snap):
     healthy = sum(1 for i in items if i["health"] == "healthy")
     lh, ls = snap["last_harvest"], snap["last_scan"]
     names = {i["key"]: i["name"] for i in items}
+    names.setdefault("assistant", "Ask AI (you applied)")
     found7 = sum(snap["by_src"].values())
     src_line = " · ".join(f"{SHORT[k]} {snap['by_src'].get(k, 0)}" for k in SHORT if snap["by_src"].get(k))
     nxt = sched.get("next")
@@ -152,7 +200,7 @@ def build(snap):
             act = (f'<button class="btn sm" data-run="{i["key"]}">{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}'
                    f'{"Run now" if i["runner"] == "local" else "Queue run"}</button>' if i["key"] != "daily_scan" else
                    '<a class="btn sm" href="#connections">Get API keys</a>')
-            short = {"daily_scan": "The scheduled `jobhunt run` harvests with JobSpy and re-scores; browser and inbox sweeps come from your AI assistant",
+            short = {"daily_scan": "The scheduled `jobhunt run` harvests (JobSpy only when opted in) and re-scores; browser and inbox sweeps come from your AI assistant",
                      "alerts": f"Not read for {int((i['age_h'] or 0) // 24)} days - it wasn't in the 07:30 check until today. Next: Sat 07:30, or queue now"}.get(i["key"], why)
             alerts.append((HEALTH[i["health"]], i["name"], short, why + " " + fix, act))
     if snap["late"] and not sched.get("wake"):
@@ -184,13 +232,15 @@ def build(snap):
         last = i["last"]
         busy = i["health"] in ("running", "queued")
         paused = i["health"] == "paused"
+        off = i["health"] == "off"   # JobSpy opt-in: never a failure, just off with the hint
         if i["health"] == "queued":
             run_btn = f'<button class="btn xs icon ghost" data-cancel="{i["key"]}" title="Cancel queued run">{XICON}</button>'
         else:
-            tip = "Run now on this PC" if i["runner"] == "local" else "Queue for your AI assistant's next session"
-            run_btn = (f'<button class="btn xs icon ghost" data-run="{i["key"]}" title="{tip}" {"disabled" if busy or paused else ""}>'
+            tip = e(i["reason"]) if off else ("Run now on this PC" if i["runner"] == "local" else "Queue for your AI assistant's next session")
+            run_btn = (f'<button class="btn xs icon ghost" data-run="{i["key"]}" title="{tip}" {"disabled" if busy or paused or off else ""}>'
                        f'{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}</button>')
-        btns = run_btn + (f'<button class="btn xs icon ghost" data-toggle="{i["key"]}" data-on="{0 if paused else 1}" '
+        btns = run_btn + ("" if off else
+                          f'<button class="btn xs icon ghost" data-toggle="{i["key"]}" data-on="{0 if paused else 1}" '
                           f'title="{"Resume" if paused else "Pause"} {e(i["name"])}">{ui.ICONS["play"] if paused else PAUSE}</button>')
         new = last["new"] if last and last["new"] is not None else "—"
         if i["health"] == "stale" and last:
@@ -211,11 +261,13 @@ def build(snap):
     key = (f'<span class="seg-group key"><span><span class="sw" style="background:var(--gray-900)"></span>run</span>'
            f'<span><span class="sw" style="background:var(--amber-700)"></span>degraded</span>'
            f'<span>{ui.ICONS["play"]}this PC</span><span>{CLOCK}Claude · {check}</span><span>{PAUSE}pause</span></span>')
+    off_hint = "".join(f'<div class="keyrow"><span class="dim">{e(i["reason"]).replace("`", "")}</span></div>'
+                       for i in items if i["health"] == "off")
     table = f"""<section class="panel">
  <div class="ph"><h2>Automations</h2><span class="sub">{len(items)} sweeps</span><div class="tools">{key}</div></div>
  <table class="t fixed auto"><colgroup><col><col style="width:76px"><col style="width:88px"><col style="width:168px"><col style="width:64px"><col style="width:126px"><col style="width:68px"><col style="width:108px"><col style="width:64px"></colgroup>
  <thead><tr><th>Automation · source</th><th>Every</th><th>Last run</th><th>Next run</th><th class="r" title="new roles from the last run">New</th><th>Runs · 14 days</th><th class="r" title="days with a run, of the last 14">Days</th><th>Status</th><th></th></tr></thead>
- <tbody>{''.join(rows)}</tbody></table></section>"""
+ <tbody>{''.join(rows)}</tbody></table>{off_hint}</section>"""
     panel = f"""<section class="panel">
  <div class="ph"><h2>Harvest</h2><span class="sub">new roles kept per day, all sources</span><div class="tools">{legend}</div></div>
  <div class="chart">{area(snap['harvest'], 120)}</div></section>"""
@@ -239,21 +291,32 @@ def build(snap):
         ("Chrome", "claude-in-chrome", "Reed · Indeed · LinkedIn harvests", ("Connected", "c-green")),
         ("Task Scheduler", TASK_NAME, f"Last ran {ui.when(sched.get('last'))} · exit {sched.get('result', '?')}",
          ("Ready", "c-green") if sched_ok else ("Disabled", "c-gray") if sched.get("state") == "Disabled" else ("Check", "c-amber")),
-        ("Claude queue", "agent_tasks", "Drained by your AI assistant (jobhunt tasks / MCP)", (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
+        ("AI hand-off", _worker_label(), "Apply + AI sweeps start in your AI as soon as you click",
+         (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
         ("Job-board APIs", "Adzuna · Reed", "Free keys go in preferences.json (sources)", ("Not set", "c-amber")),
+        _boards_connection(),
     ]
+    def _conn_status(c):
+        if c[1] in ("c-green", "c-gray"):
+            return '<span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>' + e(c[0]) + '</span>'
+        return '<span class="chip ' + c[1] + '"><i></i>' + e(c[0]) + '</span>'
+
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
-                        f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{('<span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>' + e(c[0]) + '</span>') if c[1] in ('c-green', 'c-gray') else ('<span class="chip ' + c[1] + '"><i></i>' + e(c[0]) + '</span>')}</td></tr>'
+                        f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{_conn_status(c)}</td></tr>'
                         for n, a, d, c in conns)
+    boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">jobhunt sources add-portal &lt;folder URL&gt;</code> '
+                   '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
     keys = ('<div class="keyrow"><span class="dim">Get free keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
+    ai_btn = ('<div class="keyrow"><span class="dim">Watch or steer the work:</span> '
+              '<button class="btn sm" data-openai>Open AI session</button></div>') if _worker_label() != "none found" else ""
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
- <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{keys}</section>"""
+ <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{boards_hint}{keys}</section>"""
 
-    body = f"""<div class="head"><div><h1>Automations</h1>
+    body = f"""<style>{CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
 {strip}{alert_panel}{table}{panel}
-<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:16px;align-items:start">{log}{connections}</div>"""
+<div class="auto-panels">{log}{connections}</div></div>"""
     script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
  toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));

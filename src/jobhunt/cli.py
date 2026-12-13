@@ -18,6 +18,7 @@ import io
 import json
 import os
 import sys
+from pathlib import Path
 
 from . import __version__, paths
 
@@ -33,13 +34,42 @@ def _err(msg) -> int:
 
 # ------------------------------------------------------------------ commands
 def cmd_init(a):
-    from . import wizard
-    return wizard.run(a)
+    from . import paths, wizard
+    fresh = not paths.prefs_path().exists()   # a NEW home: JobSpy is opt-in, so record the off default
+    rc = wizard.run(a)
+    if rc == 0 and fresh:
+        _jobspy_default_off()
+    return rc
+
+
+def _jobspy_default_off():
+    """`jobhunt init` has no JobSpy question, so a NEW home records the safe default: off.
+
+    Without this its fresh preferences.json would have no key and look like a home from before the
+    opt-in, which jobspy_harvest.enabled() counts as ON on purpose."""
+    from . import jobspy_harvest, paths, profile, score
+    if not paths.prefs_path().exists():
+        return
+    prefs = score.load_prefs()
+    if jobspy_harvest.PREF_KEY in (prefs.get("harvest") or {}):
+        return
+    prefs.setdefault("harvest", {})[jobspy_harvest.PREF_KEY] = False
+    profile.save_prefs(prefs, "`jobhunt init`: JobSpy off by default")
+    print("JobSpy harvesting: off by default - `jobhunt sources jobspy on` switches it on "
+          "(read the terms warning).")
 
 
 def cmd_setup(a):
+    if getattr(a, "update", False):
+        from . import profile_cli
+        return profile_cli.update_cv(a)
     from . import setup
     return setup.run(a)
+
+
+def cmd_profile(a):
+    from . import profile_cli
+    return profile_cli.run(a)
 
 
 def cmd_ai(a):
@@ -66,7 +96,10 @@ def cmd_demo(a):
 
 
 def cmd_harvest(a):
-    from . import jobspy_harvest
+    from . import jobspy_harvest, score
+    if not jobspy_harvest.enabled(score.load_prefs()):
+        print(jobspy_harvest.OFF_HINT)
+        return 0
     out, jobs, log = jobspy_harvest.run(a.hours, a.per, a.sites.split(","), a.out)
     print("\n".join(log))
     print(f"{len(jobs)} jobs -> {out}")
@@ -104,7 +137,8 @@ def cmd_run(a):
 
 def cmd_serve(a):
     from . import app
-    app.main(port=a.port, host=a.host, open_browser=not a.no_browser)
+    app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch,
+             chat_on=not a.no_chat, allow_remote_chat=a.allow_remote_chat)
     return 0
 
 
@@ -131,12 +165,202 @@ def cmd_job(a):
 
 def cmd_cv(a):
     from . import tools
-    res = tools.draft_cv(a.job_id, "allrounder" if a.allrounder else None)
+    if a.export_jsonresume:
+        from . import cvbuild, jsonresume
+        cvbuild.reload_content()
+        data = jsonresume.export(cvbuild.C, "allrounder" if a.allrounder else "dream")
+        Path(a.export_jsonresume).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"JSON Resume written: {a.export_jsonresume}")
+        print("Use any community theme yourself, e.g.: npx resume-cli export cv.html --theme even")
+        return 0
+    if a.template or a.palette or a.photo or a.no_photo:
+        from . import cvbuild, db as dbmod
+        job = None
+        if a.job_id:
+            r = dbmod.init_db().execute("SELECT * FROM jobs WHERE job_id=?", (a.job_id,)).fetchone()
+            if not r:
+                return _err(f"no job {a.job_id!r}")
+            job = dict(r)
+        try:
+            res = cvbuild.build(job, variant="allrounder" if a.allrounder else None, template=a.template or "classic",
+                                palette=a.palette, photo="" if a.no_photo else a.photo)
+        except ValueError as ex:
+            return _err(str(ex))
+        res["using_fictional_example"] = not paths.cv_content_path().exists()
+    else:
+        res = tools.draft_cv(a.job_id, "allrounder" if a.allrounder else None)
     if "error" in res:
         return _err(res["error"])
     print(f"docx: {res['docx']}\npdf : {res['pdf']}")
+    if res.get("template"):
+        print(f"template: {res['template']} / {res['palette']}")
+    for n in res.get("notes", []):
+        print("note:", n)
     if res["using_fictional_example"]:
         print("note: no cv_content.json yet, so this used the fictional example. Run `jobhunt init --from-cv`.")
+    return 0
+
+
+def cmd_cover(a):
+    from . import cover_letter
+    if a.template or a.palette:
+        from . import cv_render
+        try:
+            cv_render.resolve(a.template, a.palette)
+        except ValueError as ex:
+            return _err(str(ex))
+    res = cover_letter.generate(a.job_id, tone=a.tone, length=a.length, angle=a.angle or "", provider=a.provider,
+                                template=a.template, palette=a.palette, force=a.force, trigger="cli")
+    if not res.get("ok"):
+        if res.get("needs_confirm"):
+            return _err(res["error"] + " - add --force to replace your edited version")
+        return _err(res["error"])
+    if a.json:
+        _print_json({k: res[k] for k in ("letter", "flags", "issues", "method", "provider", "files", "note", "words")})
+        return 0
+    print(cover_letter.letter_text(res["letter"], ""))
+    print()
+    how = "your AI" if res["method"] == "ai" else "TEMPLATE - edit before sending"
+    print(f"-- {how} ({res['provider']}), {res['words']} words, {len(res['rounds'])} review round(s)")
+    if res.get("note"):
+        print("note:", res["note"])
+    for f in res["flags"]:
+        print(f"CHECK: \"{f['sentence']}\" - {f['why']}")
+    for i in res["issues"][:6]:
+        print(f"review: [{i['type']}] {i['quote']} - {i['fix']}")
+    fs = res["files"]
+    for k, label in (("docx", "docx "), ("pdf", "pdf  "), ("txt", "text "), ("short", "short")):
+        print(f"{label}: {fs[k]}")
+    return 0
+
+
+def cmd_style(a):
+    from . import cover_letter
+    if a.sact == "add":
+        res = cover_letter.add_style_sample(src=a.file, name=a.name)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Saved writing sample '{res['name']}' ({res['samples']} kept, max 3). Cover letters will match your voice.")
+        return 0
+    if a.sact == "remove":
+        res = cover_letter.remove_style_sample(a.name)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Removed '{a.name}'.")
+        return 0
+    rows = cover_letter.list_style_samples()
+    if not rows:
+        print("No writing samples yet. Add a past cover letter or a paragraph you wrote: jobhunt style add <file>")
+    for r in rows:
+        print(f"  {r['name']:30s} {r['chars']:>6} chars")
+    return 0
+
+
+def cmd_templates(a):
+    from . import cv_render
+    ts = cv_render.list_templates()
+    if getattr(a, "mine", False):
+        ts = [t for t in ts if t.get("mine")]
+        if not ts and not a.json:
+            print('No saved designs yet. Make one: jobhunt cv-design "two columns, navy sidebar" --save "My design"')
+            return 0
+    if a.json:
+        _print_json([{k: v for k, v in t.items() if k != "palette_colours"} for t in ts])
+        return 0
+    print(f"{len(ts)} templates, {sum(len(t['palettes']) for t in ts)} template/palette combinations\n")
+    for t in ts:
+        flag = "ATS-safe" if t["ats_safe"] else "visual  "
+        print(f"  {t['name']:10s} {flag}  {(t.get('title') + ' - ') if t.get('mine') else ''}{t['description']}")
+        print(f"  {'':10s}           palettes: {', '.join(t['palettes'])}")
+    print("\nUse: jobhunt cv [job_id] --template <name> --palette <name> [--photo me.jpg]")
+    print('Default: set "cv": {"template": ..., "palette": ...} in preferences.json')
+    return 0
+
+
+def cmd_cv_design(a):
+    """Design a CV look with your AI in the terminal; previews go to an HTML file you open in a browser."""
+    from . import cv_designs, paths
+    try:
+        d = cv_designs.design(a.prompt, a.base, draft_id=a.draft, provider=a.provider,
+                              progress=lambda s: print(f"  ... {s}"))
+        for extra in a.refine or []:
+            d = cv_designs.design(extra, draft_id=d["id"], provider=a.provider, progress=lambda s: print(f"  ... {s}"))
+    except cv_designs.DesignError as e:
+        print("Design rejected: " + "; ".join(e.problems))
+        return 1
+    now = d["now"]
+    prev = paths.tmp_dir() / f"cv-design-{d['id']}.html"
+    prev.write_text(cv_designs.preview_draft(d["id"]), encoding="utf-8")
+    print()
+    print(f"{now['name']} (draft {d['id']}, version {d['current'] + 1}) - {now['summary']}")
+    print(f"  {'ATS-safe' if now['ats_safe'] else 'NOT ATS-safe (multi-column layout)'}")
+    for c in now["contrast"]:
+        print(f"  {'ok ' if c['ok'] else 'LOW'} contrast {c['ratio']}:1  {c['label']}")
+    for n in now["notes"]:
+        print(f"  removed for safety: {n}")
+    print(f"  preview: {prev}")
+    if a.save:
+        try:
+            name = cv_designs.save(d["id"], a.save)
+        except cv_designs.DesignError as e:
+            print("Not saved: " + "; ".join(e.problems))
+            return 1
+        print(f"Saved as template '{name}'. Use it: jobhunt cv <job_id> --template {name} --palette custom")
+    else:
+        print(f'Refine: jobhunt cv-design "<change>" --draft {d["id"]}   Save: add --save "<name>" (or use CV Studio)')
+    return 0
+
+
+def cmd_read(a):
+    from . import advert_read
+    if getattr(a, "needs_browser", False):
+        rows = advert_read.needs_browser_list(limit=a.limit or 12)
+        if a.json:
+            print(json.dumps(rows, indent=1, ensure_ascii=False))
+        else:
+            for r in rows:
+                print(f"  {r['job_id']}  {r['score']:>3}  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
+            print(f"{len(rows)} role(s) need a browser read.")
+        return 0
+    res = advert_read.run(limit=a.limit, job_id=a.job, provider=a.provider, trigger="cli", min_chars=a.min_chars,
+                          log=lambda *_: None)
+    if a.json:
+        print(json.dumps(res, indent=1, ensure_ascii=False))
+        return 0
+    print(f"Read {res['read']} advert(s) with {res['provider']} - {res['note']}")
+    for j in res["jobs"]:
+        print(f"  {j['job_id']}  quick score {j['pre']:>3} -> likelihood {j['likelihood']:>3}%  {str(j['title'])[:50]}  ({j['method']})")
+    if res["needs_browser"]:
+        print(f"  {res['needs_browser']} need a browser read (LinkedIn/Indeed/bot checks) - use Apply/your AI, or open them yourself.")
+    if not res["read"] and not res["candidates"]:
+        print("Nothing to read: every role that could reach the board has already been read.")
+    return 0
+
+
+def cmd_skip(a):
+    from . import fit_feedback
+    res = fit_feedback.skip_job(a.job_id, a.reason or "", a.chip or [], trigger="cli")
+    if not res.get("ok"):
+        return _err(res["error"])
+    print(f"Skipped '{res['title']}' (feedback #{res['id']}). The advert reader will calibrate similar roles."
+          f"  Undo: jobhunt feedback remove {res['id']}")
+    return 0
+
+
+def cmd_feedback(a):
+    from . import fit_feedback
+    if a.fact == "remove":
+        res = fit_feedback.delete_fit_feedback(a.id)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"Removed feedback #{a.id}" + (" - the job is back on the board." if res["restored"] else "."))
+        return 0
+    rows = fit_feedback.list_fit_feedback(a.limit)
+    if not rows:
+        print("No 'not for me' feedback yet. Use the board's 'Not for me' button or `jobhunt skip <job_id>`.")
+    for f in rows:
+        why = " / ".join([*f["chips"], f["reason"]] if f["reason"] else f["chips"]) or "no reason"
+        print(f"#{f['id']:<4} {f['created_at'][:10]}  {str(f['title'])[:44]:44} {str(f['company'] or '')[:24]:24} {why}")
     return 0
 
 
@@ -152,10 +376,10 @@ def cmd_review(a):
 
 def cmd_apply_log(a):
     from . import tools
-    res = tools.log_application(a.job_id, a.title, a.company, a.url, a.method, a.cv, a.notes, a.date)
+    res = tools.log_application(a.job_id, a.title, a.company, a.url, a.method, a.cv, a.notes, a.date, a.stage)
     if "error" in res:
         return _err(res["error"])
-    print(f"logged application #{res['app_id']}: {res['title']} @ {res['company']}")
+    print(f"logged application #{res['app_id']} ({res['stage']}): {res['title']} @ {res['company']}")
     return 0
 
 
@@ -165,6 +389,8 @@ def cmd_outcome(a):
     if "error" in res:
         return _err(res["error"])
     print(f"#{res['app_id']} {res['title']} @ {res['company']} -> {res['stage']}")
+    if res.get("prep") == "building":
+        print(f"  building an interview prep pack in the background - `jobhunt prep {res['app_id']}` or /prep/{res['app_id']}")
     return 0
 
 
@@ -213,6 +439,45 @@ def cmd_sweep_log(a):
     return 0
 
 
+def cmd_dispatch(a):
+    from . import dispatch
+    if a.action == "status":
+        rows = dispatch.status()
+        _print_json(rows) if rows else print("nothing queued or with your AI")
+        print(f"worker: {dispatch.worker_key() or 'none found'}")
+        return 0
+    if a.action == "kick":
+        res = dispatch.kick(dry_run=a.dry_run, force=True)
+        _print_json(res)
+        return 0 if res.get("ok") else 1
+    if a.action == "finish":
+        if a.task_id is None or not a.status:
+            return _err("usage: jobhunt dispatch finish <task_id> ok|warn|failed \"result\" [found] [new]")
+        res = dispatch.finish(a.task_id, a.status, a.result or "", a.found, a.new, chain=not a.no_chain)
+        if not res.get("ok"):
+            return _err(res["error"])
+        print(f"task {a.task_id} -> {res['status']}")
+        if not a.no_chain:   # give the next hand-off a moment before this process exits
+            import time
+            time.sleep(2)
+        return 0
+    return _err("dispatch status|kick|finish")
+
+
+def cmd_open_ai(a):
+    from . import ai_session
+    res = ai_session.open_session(a.ai, dry_run=a.dry_run)
+    if a.dry_run:
+        _print_json(res)
+        return 0
+    if not res.get("ok"):
+        return _err(res.get("error") or res.get("message"))
+    print(res.get("message") or "opened")
+    if not res.get("launched"):
+        print(res.get("manual", ""))
+    return 0
+
+
 def cmd_doctor(a):
     from . import ops
     print(f"jobhunt {__version__}  home: {paths.home()}\n")
@@ -226,7 +491,74 @@ def cmd_schedule(a):
 
 def cmd_mcp(a):
     from . import mcp_server
-    mcp_server.main()
+    mcp_server.main(a.profile)
+    return 0
+
+
+def cmd_chat(a):
+    """Ask your AI from the terminal - the same orchestrator as the dashboard panel."""
+    from . import chat, chat_store
+    if a.clear_history:
+        chat_store.clear(chat_store.conn(), everything=True)
+        print("Chat history cleared (applied changes and their undo records are kept).")
+        return 0
+    if not a.question:
+        return _err('give a question, e.g. jobhunt chat "which three jobs should I apply to today?"')
+    c = chat_store.conn()
+    if a.provider:
+        chat_store.viewer_set(c, "provider", a.provider)
+    ch = chat.Chat(consent_required=False)   # typing the command is the consent
+    p, reason, _ = ch.provider()
+    if not p:
+        return _err(reason)
+    code, res = ch.send(None, a.question, {"name": "cli"})
+    if code != 202:
+        return _err(res.get("message") or res.get("error"))
+    out = sys.stdout
+
+    def write(b):
+        ev = json.loads(b)
+        e = ev.get("e")
+        if e == "delta":
+            out.write(ev["text"]); out.flush()
+        elif e == "tool" and ev.get("status") != "run":
+            print(f"\n  ↳ {ev['name']} · {ev['status']}")
+        elif e == "notice":
+            print(f"\n  ! {ev['text']}")
+        elif e == "proposal":
+            pr = ev["proposal"]
+            print(f"\n  [proposal {pr['id']}] {pr['title']} - apply it from the dashboard's Ask AI panel")
+        elif e == "error":
+            print(f"\n  error: {ev['text']} ({ev.get('error_id')}) {ev.get('hint') or ''}")
+        elif e == "done":
+            print()
+    ch.stream(res["turn_id"], 0, write)
+    return 0
+
+
+def cmd_bug_report(a):
+    """Draft a redacted bug report you can read, edit and submit on GitHub yourself."""
+    from . import bugreport
+    text = a.summary or "(describe what went wrong)"
+    rep = bugreport.draft(text, expected=a.expected or "", steps=a.steps or [], component=a.component,
+                          error_id=a.error_id)
+    if a.errors is not None:
+        rep["errors"] = rep["errors"][:a.errors]
+        rep = bugreport.recheck(rep)
+    saved = bugreport.save(rep)
+    if a.out:
+        Path(a.out).write_text(rep["markdown"], encoding="utf-8")
+    print(rep["markdown"])
+    if not rep["leak_ok"]:
+        print("WARNING: personal text may still be in this report: "
+              + ", ".join(sorted({h['text'] for h in rep['leaks']}))[:300] + " - edit it before sharing.")
+    url, fits = bugreport.issue_url(rep)
+    print(f"\nSaved: {saved['markdown']}")
+    print("Nothing has been sent. To file it, open:" + ("" if fits else " (too long for a link - paste the saved file into the form)"))
+    print(url)
+    if a.open and rep["leak_ok"]:
+        import webbrowser
+        webbrowser.open(url)
     return 0
 
 
@@ -286,6 +618,17 @@ def build_parser():
     p.add_argument("--radius", type=int); p.add_argument("--floor", type=int)
     p.add_argument("--no-remote", action="store_true")
     p.add_argument("--main-family"); p.add_argument("--stopgap-family"); p.add_argument("--exclude", default="")
+    p.add_argument("--update", action="store_true",
+                   help="with --cv: re-read a new CV and merge the changes you pick into your existing profile")
+
+    p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
+    ps = p.add_subparsers(dest="pact", metavar="<action>")
+    ps.add_parser("show", help="show your profile (default)")
+    q = ps.add_parser("set", help="change one setting, e.g. `jobhunt profile set floor 32000`")
+    q.add_argument("key"); q.add_argument("value"); q.add_argument("--yes", "-y", action="store_true")
+    ps.add_parser("history", help="list saved versions")
+    q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
+    q.add_argument("ts"); q.add_argument("--yes", "-y", action="store_true")
 
     p = add("ai", cmd_ai, "List the AI tools found on this computer and whether JobHunt is connected")
     p.add_argument("--json", action="store_true")
@@ -301,7 +644,7 @@ def build_parser():
         p.add_argument("--per", type=int, default=20, help="results per site per search (default 20)")
         p.add_argument("--sites", default="indeed,linkedin", help="JobSpy sites (default indeed,linkedin)")
 
-    p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy using your saved searches")
+    p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy (opt-in) using your saved searches")
     harvest_args(p)
     p.add_argument("--out", help="seed file path (default ~/.jobhunt/data/seed_jobspy_<date>.json)")
 
@@ -319,6 +662,11 @@ def build_parser():
     p.add_argument("--port", type=int, default=int(os.environ.get("JOBHUNT_PORT", "8765")))
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--no-dispatch", action="store_true",
+                   help="don't hand queued tasks to your AI (e.g. a second, read-only dashboard; chat is read-only too)")
+    p.add_argument("--no-chat", action="store_true", help="hide the Ask AI side panel")
+    p.add_argument("--allow-remote-chat", action="store_true",
+                   help="allow the chat panel when --host is not 127.0.0.1 (not recommended)")
 
     p = add("board", cmd_board, "List open roles above the bar")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
@@ -329,6 +677,64 @@ def build_parser():
 
     p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")
     p.add_argument("job_id", nargs="?"); p.add_argument("--allrounder", action="store_true")
+    p.add_argument("--template", help="CV design (see `jobhunt templates`)")
+    p.add_argument("--palette", help="colour palette for the template")
+    p.add_argument("--photo", metavar="IMAGE", help="add a headshot (.jpg/.png/.webp); off by default")
+    p.add_argument("--no-photo", action="store_true", help="ignore a photo set in preferences")
+    p.add_argument("--export-jsonresume", metavar="FILE", help="write your CV as JSON Resume (for community themes)")
+
+    p = add("cover", cmd_cover, "Write a cover letter for a job with your AI (drafted, then checked against your CV)")
+    p.add_argument("job_id")
+    p.add_argument("--tone", choices=("warm", "direct", "formal"))
+    p.add_argument("--length", choices=("short", "standard", "long"))
+    p.add_argument("--angle", help='what to lead with, e.g. "the reporting automation" (only if your facts back it)')
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: preferences cover.provider, "
+                                      "else review.provider, else your hand-off AI)")
+    p.add_argument("--template", help="match this CV design (see `jobhunt templates`)")
+    p.add_argument("--palette", help="colour palette for the template")
+    p.add_argument("--force", action="store_true", help="replace a letter you edited by hand")
+    p.add_argument("--json", action="store_true")
+
+    p = add("style", cmd_style, "Writing samples so cover letters sound like you (add <file> | list | remove <name>)")
+    ss = p.add_subparsers(dest="sact", metavar="<action>")
+    q = ss.add_parser("add", help="add a past letter or paragraph (.txt/.md/.docx/.pdf)")
+    q.add_argument("file"); q.add_argument("--name")
+    ss.add_parser("list", help="list your samples (default)")
+    q = ss.add_parser("remove", help="remove a sample"); q.add_argument("name")
+    p.set_defaults(sact="list")
+
+    p = add("templates", cmd_templates, "List CV designs and colour palettes")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--mine", action="store_true", help="only the designs you saved in CV Studio")
+
+    p = add("cv-design", cmd_cv_design, "Design a CV look by describing it to your AI (content always stays your facts)")
+    p.add_argument("prompt", help='e.g. "two columns, navy sidebar with skills, serif headings, no photo"')
+    p.add_argument("--from", dest="base", default="classic", help="template to start from (default classic)")
+    p.add_argument("--draft", help="refine an earlier draft id instead of starting a new one")
+    p.add_argument("--refine", action="append", help="follow-up change (repeatable)")
+    p.add_argument("--save", metavar="NAME", help="save the result as a template with this name")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama (default: your AI)")
+
+    p = add("read", cmd_read, "Read full adverts with your AI and rescore (runs automatically after every run)")
+    p.add_argument("--limit", type=int, help="read at most N adverts this time")
+    p.add_argument("--job", metavar="JOB_ID", help="read just this job (even if already read)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: preferences review.provider, "
+                                      "else your hand-off AI)")
+    p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
+    p.add_argument("--needs-browser", action="store_true",
+                   help="list roles whose adverts block plain fetches (for a browser read by your AI)")
+    p.add_argument("--json", action="store_true")
+
+    p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")
+    p.add_argument("job_id"); p.add_argument("--reason", help="one line, e.g. 'people-manager role'")
+    p.add_argument("--chip", action="append", help="wrong level | people-manager role | wrong sector | too far | "
+                                                  "pay too low | not my skills (repeatable)")
+
+    p = add("feedback", cmd_feedback, "List or remove your 'not for me' feedback (removing puts the job back)")
+    fs = p.add_subparsers(dest="fact", metavar="<action>")
+    q = fs.add_parser("list", help="show your feedback (default)"); q.add_argument("--limit", type=int, default=50)
+    q = fs.add_parser("remove", help="forget one entry and restore its job"); q.add_argument("id", type=int)
+    p.set_defaults(fact="list", limit=50)
 
     p = add("review", cmd_review, "Record your read of a full advert: likelihood 0-100 + reason")
     p.add_argument("job_id"); p.add_argument("likelihood", type=int); p.add_argument("reason")
@@ -340,6 +746,8 @@ def build_parser():
     p.add_argument("--method", default="", help='e.g. "company site", "Indeed Easy Apply"')
     p.add_argument("--cv", default="", help="which CV you sent"); p.add_argument("--notes", default="")
     p.add_argument("--date", help="YYYY-MM-DD if not today")
+    p.add_argument("--stage", default="applied", choices=("applied", "prepared"),
+                   help="prepared = filled in, waiting for you to press Submit")
 
     p = add("outcome", cmd_outcome, "Log a reply: ack|screening|assessment|interview|offer|rejected|closed|withdrawn")
     p.add_argument("app_id", type=int); p.add_argument("stage")
@@ -361,6 +769,19 @@ def build_parser():
     p.add_argument("new", type=int); p.add_argument("note", nargs="?", default="")
     p.add_argument("--status", default="ok", choices=("ok", "warn", "failed"))
 
+    p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")
+    p.add_argument("action", choices=("status", "kick", "finish"))
+    p.add_argument("task_id", nargs="?", type=int); p.add_argument("status", nargs="?")
+    p.add_argument("result", nargs="?", default=""); p.add_argument("found", nargs="?", type=int)
+    p.add_argument("new", nargs="?", type=int)
+    p.add_argument("--dry-run", action="store_true", help="kick: show the command, start nothing")
+    p.add_argument("--no-chain", action="store_true", help="finish: don't start the next task")
+
+    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your JobHunt folder - "
+                                     "also the one-time 'trust this folder' step")
+    p.add_argument("--ai", help="claude|codex|gemini|antigravity (default: your hand-off AI)")
+    p.add_argument("--dry-run", action="store_true", help="show what would open; open nothing")
+
     p = add("doctor", cmd_doctor, "Check your install, profile, database and connectivity")
     p.add_argument("--offline", action="store_true", help="skip the network check")
 
@@ -369,8 +790,29 @@ def build_parser():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--install", action="store_true"); g.add_argument("--remove", action="store_true")
 
-    add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p.add_argument("--profile", default="full", choices=("full", "chat"),
+                   help="chat = the restricted read/propose set used by the dashboard's Ask AI panel")
+
+    p = add("chat", cmd_chat, "Ask your AI about your search (it can only suggest changes)")
+    p.add_argument("question", nargs="?")
+    p.add_argument("--provider", choices=("claude", "codex", "gemini", "antigravity", "ollama"))
+    p.add_argument("--clear-history", action="store_true", help="delete chat history")
+
+    p = add("bug-report", cmd_bug_report, "Draft a redacted bug report to review and submit on GitHub yourself")
+    p.add_argument("summary", nargs="?", help="what went wrong, in a sentence")
+    p.add_argument("--expected", default=""); p.add_argument("--steps", nargs="*")
+    p.add_argument("--component", default="dashboard",
+                   choices=("dashboard", "chat", "dispatch", "harvest", "scoring", "cv", "mcp", "automations", "setup"))
+    p.add_argument("--error-id", help="an E-xxxxxx id from the error log")
+    p.add_argument("--errors", type=int, metavar="N", help="include at most N recent errors")
+    p.add_argument("--out", metavar="FILE.md", help="also write the report here")
+    p.add_argument("--open", action="store_true", help="open the prefilled GitHub form in your browser")
     add("where", cmd_where, "Show where your files live")
+    from . import portals_cli
+    portals_cli.add_parser(add)
+    from . import prep_cli
+    prep_cli.add_parser(add)
     return ap
 
 
@@ -387,6 +829,9 @@ def main(argv=None) -> int:
         if not paths.prefs_path().exists():
             print("\nFirst time here? Run `jobhunt setup` - it finds your AI tools, reads your CV and gets you going.")
         return 0
+    if a.fn is not cmd_mcp:   # the MCP server installs its own hooks
+        from . import errlog
+        errlog.install(rotate=a.fn is cmd_serve)
     try:
         return a.fn(a) or 0
     except KeyboardInterrupt:

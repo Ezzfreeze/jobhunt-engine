@@ -5,9 +5,10 @@
   2. Read your CV with the AI you choose (or Ollama, fully local), then check every fact against
      the CV text. Nothing invented; gaps stay TODO; anything doubtful is flagged.
   3. Ask a few basics (pre-filled from the CV).
-  4. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
-  5. Connect JobHunt to the AI tools you tick (MCP), with a preview, a backup, and your OK.
-  6. Summary and next steps.
+  4. Ask once about JobSpy (scraping Indeed/LinkedIn) - it is off unless you say yes.
+  5. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
+  6. Connect JobHunt to the AI tools you tick (MCP), with a preview, a backup, and your OK.
+  7. Summary and next steps.
 
 `--dry-run` writes nothing anywhere. `--yes` runs unattended (flags/defaults; no tool configs are
 changed unless you pass --connect).
@@ -30,6 +31,7 @@ class Wizard:
         self.a, self.input, self.out = args, input_fn, out
         self.interactive = not args.yes
         self.dry = args.dry_run
+        self.launch = None   # tests replace the terminal launcher
 
     # -------------------------------------------------- prompts
     def ask(self, prompt, default=""):
@@ -107,8 +109,12 @@ class Wizard:
         if g.get("likely_titles") and main_family != "custom":
             prefs = interview.apply_patch(prefs, {"dream_titles": g["likely_titles"][:3]})
 
-        # 4. interview
-        self.section("4. Optional interview (up to 10 questions)")
+        # 4. JobSpy is opt-in: it scrapes Indeed/LinkedIn, whose terms forbid automated scraping.
+        self.section("4. JobSpy harvesting (optional)")
+        prefs.setdefault("harvest", {})["jobspy_enabled"] = self.ask_jobspy()
+
+        # 5. interview
+        self.section("5. Optional interview (up to 10 questions)")
         do_iv = self.a.interview if self.a.interview is not None else (
             self.yes("Answer a few questions so results fit you better?", True) if self.interactive else False)
         if do_iv:
@@ -119,11 +125,14 @@ class Wizard:
         # save
         self.save(prefs, parsed)
 
-        # 5. connect
-        self.section("5. Connect JobHunt to your AI tools (MCP)")
+        # 6. connect
+        self.section("6. Connect JobHunt to your AI tools (MCP)")
         self.connect()
 
-        # 6. summary
+        # 7. one-time Claude folder trust (hand-offs run Claude unattended in the JobHunt home)
+        self.trust_step()
+
+        # 8. summary
         self.section("Done")
         self.summary(prefs, parsed)
         return 0
@@ -155,6 +164,17 @@ class Wizard:
         except ai_runner.AIError as e:
             self.out(f"\n  {e} - using the rule-based importer.")
             return None
+
+    def ask_jobspy(self) -> bool:
+        """The JobSpy opt-in, asked once. Default No: scraping Indeed/LinkedIn is the person's call."""
+        from . import jobspy_harvest
+        for line in jobspy_harvest.TERMS_WARNING:
+            self.out("  " + line)
+        on = self.yes("  Switch JobSpy harvesting on?", False)
+        self.out("  JobSpy harvest: " + ("ON - keep it to a few searches a day and respect their terms."
+                                         if on else
+                                         "off - enable it later with `jobhunt sources jobspy on`"))
+        return on
 
     def pick_family(self, label, default):
         keys = list(wizard.FAMILIES) + ["custom"]
@@ -249,12 +269,44 @@ class Wizard:
         ask = (lambda q: self.yes(q, True)) if self.interactive else None
         mcp_connect.connect(chosen, ask=ask, out=self.out)
 
+    def trust_step(self):
+        from . import ai_session
+        if not any(t.key == "claude" and t.found for t in getattr(self, "tools", [])):
+            return
+        self.section("7. Allow Claude to work in your JobHunt folder (one time)")
+        home = paths.home()
+        if ai_session.trust_state("claude") is True:
+            self.out(f"  ✓ Claude is already allowed to work in {home}.")
+            return
+        self.out("  When you press Apply (or Run on an email/browser sweep), JobHunt hands the job to Claude Code,")
+        self.out("  which works in the background in your JobHunt folder. Claude Code asks you to trust a folder")
+        self.out("  once before it works there on its own. JobHunt never answers that question for you.")
+        self.out(f"  Folder: {home}")
+        if self.dry or not self.interactive:
+            self.out("  Later, run `jobhunt open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")
+            return
+        if not self.yes("  Open Claude now in a new window?", True):
+            self.out("  OK - run `jobhunt open-ai` when you're ready. Until then Apply/sweeps wait in the queue.")
+            return
+        res = (self.launch or ai_session.open_session)("claude")
+        if not res.get("ok"):
+            self.out(f"  ! {res.get('error') or res.get('message')}")
+            return
+        self.out("  " + (res.get("message") or "Opened."))
+        self.input("  Press Enter here once you've answered Yes in the Claude window (you can then close it)... ")
+        st = ai_session.trust_state("claude", probe=True)
+        if st is True:
+            self.out("  ✓ Done - Claude can now take tasks from the dashboard.")
+        else:
+            self.out("  Not confirmed yet. Run `jobhunt open-ai` again and answer Yes to the trust question.")
+
     def summary(self, prefs, parsed):
         p = prefs
         self.out(f"  Main track:     {', '.join(p['tracks']['dream']['titles'][:5])}")
         self.out(f"  Stop-gap track: {', '.join(p['tracks']['stopgap']['titles'][:5])}")
         self.out(f"  Pay floor:      £{p['salary']['floor']:,}   Remote OK: {p['location'].get('remote_ok')}")
         self.out(f"  Searches:       {len(p['harvest']['searches'])}")
+        self.out(f"  JobSpy:         {'on' if p.get('harvest', {}).get('jobspy_enabled') else 'off (`jobhunt sources jobspy on`)'}")
         if parsed:
             body = json.dumps({k: v for k, v in parsed["content"].items() if k != "_note"})
             todos, unv = body.count("TODO"), body.count("UNVERIFIED")

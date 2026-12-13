@@ -1,0 +1,10 @@
+:root{ --fs: 8.6pt; --lh: 1.32; --gap: 7pt; --pad-x: 12mm; --pad-y: 10mm; }
+.tpl-compact .name{ font-size: 17pt; }
+.tpl-compact .headline{ font-size: 9.6pt; }
+.tpl-compact .cv-head{ margin-bottom: 4pt; padding-bottom: 5pt; border-bottom: 1pt solid var(--accent); }
+.tpl-compact .sec-title{ font-size: 9pt; margin-bottom: 3pt; }
+.tpl-compact .role{ margin-top: 4pt; }
+.tpl-compact .bullets li{ margin-bottom: 1pt; }
+.tpl-compact .sec-skills .sec-body{ display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+.tpl-compact .sec-certifications, .tpl-compact .sec-education{ display:inline-block; width: 49%; vertical-align: top; }
+.tpl-compact .sec-education{ margin-left: 1%; }

@@ -251,6 +251,10 @@ def compute_likelihood(job, track, prefs):
     return like, have_hits[:6], gaps[:5], rationale
 
 
+UNREAD_CAP = 65          # max likelihood for a role whose advert hasn't been read
+UNREAD_MIN_CHARS = 600   # below this the "description" is a search-card snippet, not the advert
+
+
 def score_job(job, prefs=None):
     prefs = prefs or load_prefs()
     excluded, exreason = check_exclude(job, prefs)
@@ -263,6 +267,12 @@ def score_job(job, prefs=None):
         have = job.get("likelihood_haves") or have
         gaps = job.get("likelihood_gaps") or gaps
         like_r = "read full advert: " + (job.get("likelihood_reason") or "")
+    else:
+        # No read of the advert by the person or their AI: keyword matching (title or full text) is a guess,
+        # so it can't look like a sure thing. Only a real read can go above UNREAD_CAP.
+        if like > UNREAD_CAP:
+            like_r += f" (keyword estimate - capped at {UNREAD_CAP}% until the advert is read)"
+        like = min(like, UNREAD_CAP)
     if job.get("expired"):
         excluded, exreason = True, "advert expired / taken down"
     if job.get("skip_reason"):  # the candidate's own knowledge, e.g. employer already said no

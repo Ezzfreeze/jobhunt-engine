@@ -4,8 +4,9 @@
 Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `runs`.
 Two kinds of runner:
   local  - the app can run it itself (`jobhunt run`) -> Run button executes now
-  claude - needs a Claude session (Chrome / Gmail connector) -> Run button queues an
-           agent_task 'sweep:<key>' that Claude drains next time it opens JobHunt
+  claude - needs an AI assistant (browser / email access) -> Run button queues an
+           agent_task 'sweep:<key>' and hands it straight to the user's AI (jobhunt.dispatch)
+  action - on-demand work logged here too: apply_prep (AI hand-off) and cv_draft (instant)
 
   python -m jobhunt.automation backfill            # rebuild history from run.log / jobs / app_events
   jobhunt sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
@@ -25,8 +26,46 @@ AUTOMATIONS = [
     ("indeed", "Indeed harvest", "source", "browser", "uk.indeed.com", 24, "claude"),
     ("linkedin", "LinkedIn harvest", "source", "browser", "linkedin.com/jobs", 48, "claude"),
     ("alerts", "Job-alert emails", "source", "gmail", "Indeed · LinkedIn · Reed alerts", 24, "claude"),
+    ("browser_read", "Browser advert reads", "source", "browser", "Claude in Chrome reads adverts that block plain fetches", 24, "claude"),
+    ("apply_prep", "Apply prep (AI hand-off)", "action", "ai", "your AI assistant (background)", 24, "claude"),
+    ("cv_draft", "CV drafts", "action", "builder", "CV builder (instant)", 24, "local"),
+    ("advert_read", "Advert reading", "action", "ai", "your AI reads full adverts after each run", 24, "local"),
+    ("fit_feedback", "Not-for-me feedback", "action", "builder", "your skips teach the advert reader", 24, "local"),
+    ("cover_letter", "Cover letters", "action", "ai", "your AI drafts, a second pass reviews", 24, "local"),
+    ("cv_design", "CV Studio designs", "action", "ai", "your AI designs CV layouts in CV Studio", 24, "local"),
+    ("interview_prep", "Interview prep", "action", "ai", "your AI builds a prep pack when an interview is booked", 24, "local"),
 ]
 BY_KEY = {a[0]: a for a in AUTOMATIONS}
+
+
+def all_automations():
+    """Built-in automations + one row per installed job-board portal (community-portals)."""
+    try:
+        from . import portals
+        return AUTOMATIONS + portals.automation_rows()
+    except Exception:
+        return list(AUTOMATIONS)
+
+
+def lookup(key):
+    """The automation tuple for a key (built-in or portal:<board>), or None."""
+    if key in BY_KEY:
+        return BY_KEY[key]
+    if isinstance(key, str) and key.startswith("portal:"):
+        return next((a for a in all_automations() if a[0] == key), None)
+    return None
+
+
+def jobspy_disabled() -> bool:
+    """True when JobSpy harvesting is switched off (see jobspy_harvest.enabled).
+
+    A preferences.json from before the opt-in has no key and counts as ON. Anything unreadable
+    counts as ON too: never hide a working automation because of a parse error."""
+    try:
+        from . import jobspy_harvest, score
+        return not jobspy_harvest.enabled(score.load_prefs())
+    except Exception:
+        return False
 
 
 def conn():
@@ -45,7 +84,7 @@ def conn():
 
 
 def set_cadence(key, hours):
-    if key not in BY_KEY or key == "daily_scan" or int(hours) not in (12, 24, 48, 72, 168):
+    if not lookup(key) or key == "daily_scan" or int(hours) not in (12, 24, 48, 72, 168):
         return {"ok": False, "error": "bad cadence"}
     c = conn()
     c.execute("INSERT INTO automation_settings (key, enabled, updated_at, cadence_h) VALUES (?,1,?,?) "
@@ -66,7 +105,7 @@ def set_time(hhmm):
 
 def set_enabled(key, on):
     """Pause/resume. The daily scan also flips the Windows Task itself."""
-    if key not in BY_KEY:
+    if not lookup(key):
         return {"ok": False, "error": "unknown automation"}
     if key == "daily_scan":
         r = subprocess.run(["schtasks", "/change", "/tn", TASK_NAME, "/enable" if on else "/disable"],
@@ -75,7 +114,10 @@ def set_enabled(key, on):
             return {"ok": False, "error": (r.stderr or r.stdout).strip()[:160]}
         _sched["at"] = None
     c = conn()
-    c.execute("INSERT OR REPLACE INTO automation_settings VALUES (?,?,?)", (key, 1 if on else 0, now()))
+    # named columns: the table gained cadence_h later, and a positional 3-value insert broke Pause/Resume
+    c.execute("INSERT INTO automation_settings (key, enabled, updated_at) VALUES (?,?,?) "
+              "ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at",
+              (key, 1 if on else 0, now()))
     c.commit()
     return {"ok": True, "state": "resumed" if on else "paused"}
 
@@ -89,6 +131,14 @@ def log_run(c, key, found=None, new=None, note="", status="ok", trigger="manual"
     c.execute("INSERT OR REPLACE INTO runs (automation, started_at, finished_at, status, found, new, note, trigger) "
               "VALUES (?,?,?,?,?,?,?,?)", (key, started, finished or started, status, found, new, note, trigger))
     c.commit()
+    if status in ("failed", "error"):   # also into the structured error log (data/logs/errors.jsonl)
+        try:
+            from . import errlog
+            comp = "dispatch" if (trigger or "") in ("dashboard -> ai", "ai") or key == "apply_prep" else "automation"
+            errlog.record(comp, "failed_run", note or "run failed", where=f"{comp}:{key}",
+                          ctx={"automation": key, "trigger": trigger})
+        except Exception:
+            pass
 
 
 # ---------- history backfill (sources we can re-read) ----------
@@ -186,10 +236,24 @@ _running = set()
 
 def trigger(key):
     """Run Now. Local -> run in a thread and log; claude -> queue an agent task."""
-    a = BY_KEY.get(key)
+    a = lookup(key)
     if not a:
         return {"ok": False, "error": "unknown automation"}
+    if key == "jobspy" and jobspy_disabled():
+        from . import jobspy_harvest
+        return {"ok": False, "error": jobspy_harvest.OFF_HINT, "state": "off"}
     c = conn()
+    if key in ("cv_draft", "fit_feedback", "cover_letter", "interview_prep", "cv_design"):
+        return {"ok": True, "state": "idle"}
+    if key == "apply_prep":
+        from . import dispatch
+        return dispatch.kick(force=True)
+    if key == "advert_read":
+        if key in _running:
+            return {"ok": True, "state": "running"}
+        _running.add(key)
+        threading.Thread(target=_run_reads, daemon=True).start()
+        return {"ok": True, "state": "running"}
     if a[6] == "local":
         if key in _running:
             return {"ok": True, "state": "running"}
@@ -202,6 +266,11 @@ def trigger(key):
         c.execute("INSERT INTO agent_tasks (job_id, action, status, created_at, updated_at) VALUES (NULL,?, 'queued',?,?)",
                   (action, now(), now()))
         c.commit()
+    try:
+        from . import dispatch
+        dispatch.kick_async()   # hand it straight to the user's AI (one task at a time)
+    except Exception:
+        pass
     return {"ok": True, "state": "queued"}
 
 
@@ -216,11 +285,19 @@ def _run_local(key):
     started = now()
     try:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
-        cmd = [sys.executable, "-m", "jobhunt", "run"] + ([] if key == "jobspy" else ["--no-harvest"])
+        # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
+        cmd = [sys.executable, "-m", "jobhunt", "run"]
+        if key.startswith("portal:"):   # Run on one job board: harvest just that portal, then score
+            cmd = [sys.executable, "-m", "jobhunt", "sources", "run", key.split(":", 1)[1]]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore",
                            timeout=1800, cwd=str(paths.home()), env=env,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out = p.stdout + p.stderr
+        if key.startswith("portal:"):
+            if p.returncode:   # `jobhunt sources run` logs its own per-portal row; only log a crash here
+                log_run(conn(), key, None, None, (out.strip().splitlines() or ["failed"])[-1][:160], "failed",
+                        "manual", started, now())
+            return
         sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", out)
         stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", out)
         status = "failed" if p.returncode or not sc else ("warn" if stale else "ok")
@@ -232,6 +309,17 @@ def _run_local(key):
         log_run(conn(), key, None, None, f"error: {e}"[:160], "failed", "manual", started, now())
     finally:
         _running.discard(key)
+
+
+def _run_reads():
+    """Dashboard 'Read new adverts now' - in-process, logs its own run row."""
+    try:
+        from . import advert_read
+        advert_read.run(trigger="dashboard", log=lambda *_: None)
+    except Exception as e:
+        log_run(conn(), "advert_read", None, None, f"error: {e}"[:160], "failed", "dashboard")
+    finally:
+        _running.discard("advert_read")
 
 
 # ---------- read model for the page ----------
@@ -248,7 +336,7 @@ def snapshot(c):
     if sch.get("next"):
         nxt_check = sch["next"]
     items = []
-    for key, name, kind, method, target, cad, runner in AUTOMATIONS:
+    for key, name, kind, method, target, cad, runner in all_automations():
         cad = cad_over.get(key, cad)
         mine = [r for r in runs if r["automation"] == key]
         last = mine[0] if mine else None
@@ -259,6 +347,8 @@ def snapshot(c):
             due = (dt.datetime.fromisoformat(last["started_at"]) + dt.timedelta(hours=cad)).isoformat() if last else None
         if key in off:
             health = "paused"
+        elif key == "jobspy" and jobspy_disabled():
+            health = "off"   # not failing: JobSpy is opt-in and this person has not opted in
         elif key in _running:
             health = "running"
         elif key in queued:
@@ -267,7 +357,7 @@ def snapshot(c):
             health = "never"
         elif last["status"] == "failed":
             health = "failed"
-        elif age_h > cad * 1.5:
+        elif kind != "action" and age_h > cad * 1.5:  # on-demand actions are never 'stale'
             health = "stale"
         elif last["status"] == "warn":
             health = "warn"
@@ -285,7 +375,10 @@ def snapshot(c):
             why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Queue a run")
         elif health == "failed":
             why = (reason or "Last run failed.", "Run again; check the run log")
-        if health == "stale":
+        if health == "off":
+            from . import jobspy_harvest
+            reason = jobspy_harvest.OFF_HINT
+        elif health == "stale":
             reason = f"No run for {int(age_h // 24)}d (expected every {cad}h)"
         elif health == "never":
             reason = "Has never run"
@@ -306,7 +399,7 @@ def snapshot(c):
     harvest = {d: 0 for d in t30}
     by_src = {}
     for r in runs:
-        if BY_KEY.get(r["automation"], ("",) * 3)[2] == "source" and r["started_at"][:10] in harvest:
+        if (lookup(r["automation"]) or ("",) * 3)[2] == "source" and r["started_at"][:10] in harvest:
             harvest[r["started_at"][:10]] += r["found"] or 0
             if r["started_at"][:10] >= days[-7]:
                 by_src[r["automation"]] = by_src.get(r["automation"], 0) + (r["found"] or 0)
@@ -315,7 +408,7 @@ def snapshot(c):
     scans = [r for r in runs if r["automation"] == "daily_scan" and r["trigger"].startswith("schedule")][:7]
     late = [r for r in scans if r["started_at"][11:16] > (dt.datetime.strptime(st_time, "%H:%M") + dt.timedelta(minutes=20)).strftime("%H:%M")]
     last_run = runs[0] if runs else None
-    last_harvest = next((r for r in runs if BY_KEY.get(r["automation"], ("",) * 3)[2] in ("source", "inbox")), None)
+    last_harvest = next((r for r in runs if (lookup(r["automation"]) or ("",) * 3)[2] in ("source", "inbox")), None)
     last_scan = next((r for r in runs if r["automation"] == "daily_scan"), None)
     return {"items": items, "runs": runs[:40], "days": days, "sched": scheduler(), "harvest": [(d, harvest[d]) for d in t30],
             "by_src": by_src, "late": late, "scans": scans, "last_run": last_run, "last_harvest": last_harvest, "last_scan": last_scan,

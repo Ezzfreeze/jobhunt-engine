@@ -1,0 +1,23 @@
+{
+  "order": 12,
+  "title": "Long form",
+  "description": "Generous serif reading layout for detailed, multi-page CVs: academic, public sector, or extensive histories.",
+  "structure": "single",
+  "columns": 1,
+  "ats_safe": true,
+  "photo": true,
+  "photo_position": "header",
+  "photo_shape": "round",
+  "docx_style": "executive",
+  "palettes": [
+    "burgundy",
+    "navy",
+    "forest",
+    "slate",
+    "ochre"
+  ],
+  "recommended_for": [
+    "detailed or academic CVs",
+    "public sector applications"
+  ]
+}

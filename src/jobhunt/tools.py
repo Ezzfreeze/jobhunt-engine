@@ -56,7 +56,14 @@ def get_profile() -> dict:
         "have_skills": p.get("likelihood", {}).get("have_skills", []),
         "employer_exclude": p.get("scoring", {}).get("employer_exclude", []),
         "board_bar": p.get("report", {}).get("min_score_to_list", 45),
+        "notes": _notes(),
     }
+
+
+def _notes() -> str:
+    """The person's private rules/context (profile/notes.md) - read it before acting for them."""
+    n = paths.profile_dir() / "notes.md"
+    return n.read_text(encoding="utf-8") if n.exists() else ""
 
 
 # ------------------------------------------------------------------ board
@@ -90,7 +97,17 @@ def get_job(job_id: str) -> dict:
     if not r:
         return {"error": f"no job {job_id!r} - use list_board to find ids"}
     out = _row_summary(r)
-    out.update({"description": r["description"] or "", "reasons": _loads(r["reasons_json"], []),
+    desc = r["description"] or ""
+    if not desc.strip() and str(r["source"] or "").startswith("portal:"):
+        try:   # read the full advert with the job board's own `detail` command, once, and keep it
+            from . import portals
+            desc = portals.fill_description(dict(r)) or ""
+            if desc:
+                c.execute("UPDATE jobs SET description=? WHERE job_id=?", (desc, job_id))
+                c.commit()
+        except Exception:
+            desc = ""
+    out.update({"description": desc, "reasons": _loads(r["reasons_json"], []),
                 "flags": _loads(r["flags_json"], []), "breakdown": _loads(r["breakdown_json"], {}),
                 "excluded": bool(r["excluded"])})
     from . import rescore_db
@@ -124,33 +141,88 @@ def record_review(job_id: str, likelihood: int, reason: str, haves: list[str] | 
 
 # ------------------------------------------------------------------ harvest / pipeline
 def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: str = "indeed,linkedin",
-                 seed: str | None = None) -> dict:
+                 seed: str | None = None, auto_read: bool | None = None) -> dict:
     """Harvest fresh roles (optional), then score, store and report. Returns counts + log."""
     from . import run_daily
     log = []
+    path = None
     if harvest:
         from . import jobspy_harvest, automation
-        try:
-            (path, jobs, hlog), _ = _quiet(jobspy_harvest.run, hours, per, sites.split(","))
-        except Exception as e:  # network / board blocking: keep going with what we have
-            log.append(f"harvest failed: {e}")
-            path, jobs = None, []
+        # JobSpy is opt-in (Indeed/LinkedIn terms): disabled -> one clear line, then carry on.
+        if jobspy_harvest.enabled(scoremod.load_prefs()):
+            try:
+                (path, jobs, hlog), _ = _quiet(jobspy_harvest.run, hours, per, sites.split(","))
+            except Exception as e:  # network / board blocking: keep going with what we have
+                log.append(f"harvest failed: {e}")
+                path, jobs = None, []
+            else:
+                log += hlog
+                ac = automation.conn()
+                automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
+                ac.commit()
         else:
-            log += hlog
-            ac = automation.conn()
-            automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
-            ac.commit()
+            log.append(jobspy_harvest.OFF_HINT)
+        pjobs, plog = _portal_harvest(hours, log)
+        if pjobs:   # merge community-portals boards into the same seed file
+            path = _merge_seed(path, pjobs)
         seed = seed or path
-    res, out = _quiet(run_daily.run, seed=seed)
+    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read)
     res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
     return res
 
 
+def _portal_harvest(hours, log):
+    """Enabled community-portals job boards (see portals.py). Never breaks the main run."""
+    try:
+        from . import portals, score
+        if not portals.enabled():
+            return [], []
+        pjobs, plog, stats = portals.harvest(score.load_prefs(), hours=hours)
+        portals.log_runs(stats)
+        log += plog
+        return pjobs, plog
+    except Exception as e:
+        log.append(f"job-board portals failed: {e}")
+        return [], []
+
+
+def _merge_seed(path, extra):
+    import datetime as _dt
+    import json as _json
+    rows = []
+    if path:
+        try:
+            rows = _json.loads(open(path, encoding="utf-8").read())
+        except (OSError, ValueError):
+            rows = []
+    out = path or str(paths.data_dir() / f"seed_portals_{_dt.date.today()}.json")
+    with open(out, "w", encoding="utf-8") as f:
+        _json.dump(rows + list(extra), f, ensure_ascii=False, indent=1)
+    return out
+
+
 def search_jobs(hours: int = 48, per: int = 15, sites: str = "indeed,linkedin") -> dict:
-    """Harvest fresh roles with JobSpy using the searches in preferences, score them, return the new board top."""
-    res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites)
+    """Harvest fresh roles (JobSpy when it is opted in, plus job boards and the seed), score them and
+    return the new board top. (Advert reading is left to read_adverts so this call returns quickly.)"""
+    res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites, auto_read=False)
     res["board"] = list_board(15)
     return res
+
+
+def read_adverts(limit: int = 10, job_id: str | None = None, provider: str | None = None) -> dict:
+    """Read the FULL advert of board candidates (or one job) with the person's AI, record the reads and rescore.
+    Filters run first; reads are budgeted per day. provider: claude|codex|gemini|antigravity|ollama|rules."""
+    from . import advert_read
+    res, _ = _quiet(advert_read.run, limit=limit, job_id=job_id, provider=provider, trigger="mcp", log=lambda *_: None)
+    return res
+
+
+def skip_job(job_id: str, reason: str = "", chips: list[str] | None = None) -> dict:
+    """Mark a role 'not for me' ONLY when the person says so: takes it off the board and records why, so
+    the advert reader calibrates similar roles. chips: wrong level | people-manager role | wrong sector |
+    too far | pay too low | not my skills."""
+    from . import fit_feedback
+    return fit_feedback.skip_job(job_id, reason, chips, trigger="mcp")
 
 
 # ------------------------------------------------------------------ CVs
@@ -167,11 +239,53 @@ def draft_cv(job_id: str | None = None, variant: str | None = None) -> dict:
     return {"docx": out["docx"], "pdf": out["pdf"], "using_fictional_example": not paths.cv_content_path().exists()}
 
 
+def draft_cover_letter(job_id: str, tone: str = "warm", length: str = "standard", angle: str = "",
+                       force: bool = False) -> dict:
+    """Write a cover letter for a job with the person's own AI: a drafter, then a reviewer that checks
+    every claim against their CV facts and the advert. Sentences that can't be traced are returned in
+    'flags' for the person to check - never present them as fact. tone: warm|direct|formal;
+    length: short|standard|long. Returns the letter text, flags and file paths. Never sends anything.
+    If the person has edited the letter, pass force=True only after they confirm replacing it."""
+    from . import cover_letter
+    r = cover_letter.generate(job_id, tone=tone, length=length, angle=angle, force=force, trigger="mcp",
+                              log=lambda *_: None)
+    if not r.get("ok"):
+        return r
+    return {"ok": True, "text": cover_letter.letter_text(r["letter"]), "short_version": r["letter"].get("short_version"),
+            "flags": r["flags"], "issues": r["issues"], "method": r["method"], "provider": r["provider"],
+            "files": r["files"], "note": r.get("note", "")}
+
+
+def design_cv_template(request: str, start_from: str = "classic", draft_id: str = "") -> dict:
+    """Design a CV LOOK with the person's AI from their description (e.g. 'two columns, teal sidebar, serif
+    headings'). Only layout, colours, fonts and CSS are generated - CV content always comes from their facts.
+    The CSS is safety-checked. Returns a draft id, the path of an HTML preview and ATS/contrast checks.
+    Pass draft_id to refine an earlier draft. Saving a design needs the person's click in CV Studio
+    (http://127.0.0.1:8765/cv-studio) - this tool never saves or changes their templates."""
+    from . import cv_designs, paths
+    try:
+        d = cv_designs.design(request, start_from or "classic", draft_id=draft_id or None)
+    except cv_designs.DesignError as e:
+        return {"ok": False, "error": "; ".join(e.problems)}
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    prev = paths.tmp_dir() / f"cv-design-{d['id']}.html"
+    prev.write_text(cv_designs.preview_draft(d["id"]), encoding="utf-8")
+    now = d["now"]
+    return {"ok": True, "draft_id": d["id"], "version": d["current"] + 1, "name": now["name"],
+            "summary": now["summary"], "ats_safe": now["ats_safe"], "contrast": now["contrast"],
+            "removed_for_safety": now["notes"], "preview_html": str(prev),
+            "next": "Ask the person to open CV Studio to compare versions and press Save design if they like it."}
+
+
 # ------------------------------------------------------------------ applications / outcomes
 def log_application(job_id: str | None = None, title: str | None = None, company: str | None = None,
                     url: str | None = None, method: str = "", cv_variant: str = "", notes: str = "",
-                    applied_on: str | None = None) -> dict:
-    """Record an application the PERSON has submitted (this tool never submits anything)."""
+                    applied_on: str | None = None, stage: str = "applied") -> dict:
+    """Record an application the PERSON has submitted (this tool never submits anything).
+    stage='prepared' records one that is filled in and waiting at the review page for the person."""
+    if stage not in ("applied", "prepared"):
+        return {"error": "stage must be applied or prepared"}
     c = _conn()
     job = {}
     if job_id:
@@ -188,6 +302,10 @@ def log_application(job_id: str | None = None, title: str | None = None, company
     if applied_on:
         c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
         c.commit()
+    if stage == "prepared":   # not sent yet - no 'applied' event until the person submits
+        c.execute("UPDATE applications SET stage='prepared' WHERE app_id=?", (app_id,))
+        c.commit()
+        return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "prepared"}
     from . import outcomes
     oc = outcomes.conn()
     outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])
@@ -197,6 +315,10 @@ def log_application(job_id: str | None = None, title: str | None = None, company
 def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = "", ref: str = "",
                 note: str = "") -> dict:
     """Log a reply with its evidence (e.g. source='gmail', ref=<message id>). Moves the stage forward."""
+    return _log_outcome(app_id, stage, date, source, ref, note, auto_prep=True)
+
+
+def _log_outcome(app_id, stage, date=None, source="", ref="", note="", auto_prep=True) -> dict:
     stage = stage.lower()
     if stage not in STAGES:
         return {"error": f"stage must be one of {', '.join(STAGES)}"}
@@ -210,7 +332,14 @@ def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = 
     else:
         outcomes.log(oc, app_id, stage, date or dt.date.today().isoformat(), source, ref, note)
     r = oc.execute("SELECT app_id, title, company, stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
-    return dict(r)
+    out = dict(r)
+    if auto_prep and stage in ("screening", "assessment", "interview"):
+        try:   # an interview is coming: build its prep pack in the background (once; daily cap; can be turned off)
+            from . import interview_prep
+            out["prep"] = interview_prep.auto_trigger(int(app_id), stage)["state"]
+        except Exception as e:
+            out["prep"] = f"not started ({e})"[:120]
+    return out
 
 
 def list_applications(limit: int = 50) -> list[dict]:
@@ -230,3 +359,90 @@ def get_insights() -> dict:
             for k, d in s["dims"].items()}
     return {"total": s["total"], "counts": s["counts"], "response_rate": s["response_rate"],
             "progress_rate": s["progress_rate"], "insights": outcomes.insights(s), "by": dims}
+
+
+# ------------------------------------------------------------------ preferences writes
+import threading as _threading
+
+_prefs_tlock = _threading.RLock()
+
+
+@contextlib.contextmanager
+def prefs_lock(timeout: float = 10.0):
+    """Serialise preferences writes across threads (RLock) and processes (an O_EXCL lock file)."""
+    import os
+    import time
+    lock = paths.profile_dir() / ".preferences.lock"
+    with _prefs_tlock:
+        deadline = time.time() + timeout
+        while True:
+            try:
+                fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.close(fd)
+                break
+            except FileExistsError:
+                try:   # a lock left by a crashed writer is stale after 60 s
+                    if time.time() - lock.stat().st_mtime > 60:
+                        lock.unlink()
+                        continue
+                except OSError:
+                    pass
+                if time.time() > deadline:
+                    raise TimeoutError("preferences are locked by another JobHunt process")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+
+
+def write_prefs_atomic(data: dict, backup: bool = True, keep: int = 20):
+    """Back up profile/preferences.json to profile/backups/, then temp-file + os.replace. Call inside prefs_lock()."""
+    import os
+    p = paths.prefs_path()
+    if backup and p.exists():
+        bdir = paths.backups_dir()
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        (bdir / f"preferences.{stamp}.json").write_bytes(p.read_bytes())
+        olds = sorted(bdir.glob("preferences.*.json"))
+        for f in olds[:-keep]:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def get_interview_prep(app_id: int | None = None, job_id: str | None = None) -> dict:
+    """The interview prep pack for an application (or a job): logistics, brief, likely questions with
+    story-linked answers, gaps, questions to ask. Read-only - build it on the dashboard (/prep/<app_id>)
+    or with `jobhunt prep <id>`."""
+    from . import interview_prep
+    try:
+        key = interview_prep.key_for(app_id, job_id)
+    except ValueError as e:
+        return {"error": str(e)}
+    p = interview_prep.load_pack(key)
+    if not p:
+        return {"error": f"no prep pack yet for {key} - open /prep/{app_id or 'job/' + str(job_id)} or run `jobhunt prep`"}
+    return {"key": key, "title": p.get("title"), "company": p.get("company"), "status": p.get("status"),
+            "method": p.get("method"), "flags": p.get("flags", []),
+            "sections": {k: (v or {}).get("text", "") for k, v in (p.get("sections") or {}).items()},
+            "questions": p.get("questions", [])}
+
+
+def build_story_bank() -> dict:
+    """Draft STAR stories from the CV facts (grounded: invented facts are flagged UNVERIFIED). Drafts wait for
+    the person's approval on the dashboard (/stories) - the approved story bank is never changed by this."""
+    from . import stories, interview_prep
+    _, prov = interview_prep.pick_provider()
+    res = stories.build(provider=prov, log=lambda *a, **k: None)
+    if res.get("stories"):
+        stories.save_drafts(res["stories"])
+    return {"drafted": len(res.get("stories", [])), "flagged": res.get("flagged", 0), "method": res.get("method"),
+            "error": res.get("error"), "next": "Review and approve them on /stories (Profile > Story bank)."}

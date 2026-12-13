@@ -3,6 +3,11 @@
     jobhunt harvest                  # last 48h -> ~/.jobhunt/data/seed_jobspy_<date>.json
     jobhunt harvest --hours 72 --per 25
 
+JobSpy is OPT-IN. Indeed and LinkedIn forbid automated scraping in their terms, so nothing is
+scraped until the person switches it on (`jobhunt sources jobspy on`, or the setup wizard).
+Homes created before the opt-in existed - a preferences.json with no `harvest.jobspy_enabled`
+key - keep harvesting as they always did (see enabled()).
+
 Output rows match the seed format run_daily.py expects (source, track, title, company,
 location, remote, salary_min, salary_text, url, description, posted). Scoring/likelihood
 is left to score.py; reading adverts properly is still Claude's job (enrich/rescore_db).
@@ -12,9 +17,35 @@ import argparse, datetime as dt, json, os, re, sys, time
 
 from . import paths, score
 
+# Opt-in plumbing: one place decides whether JobSpy runs, one hint tells people how to change it.
+PREF_KEY = "jobspy_enabled"
+OFF_HINT = "JobSpy harvest is off - enable with `jobhunt sources jobspy on` (read the terms warning)"
+TERMS_WARNING = (
+    "JobSpy scrapes Indeed and LinkedIn with python-jobspy, without API keys.",
+    "Those sites' terms of service prohibit automated scraping, and using it can get",
+    "your account or IP address rate-limited or blocked. Whether to use it is your",
+    "choice and your responsibility - JobHunt only scrapes if you switch it on.",
+)
+
 EXCLUDE_TITLE = re.compile(
     r"\b(apprentice|apprenticeship|intern|internship|graduate scheme|trainee|nurse|"
     r"care assistant|carer|teacher|solicitor|paralegal|accountant|driver)\b", re.I)
+
+
+def enabled(prefs=None) -> bool:
+    """Is JobSpy harvesting opted in? The single rule, used everywhere JobSpy would run.
+
+    * a `harvest.jobspy_enabled` key in preferences.json wins (True or False);
+    * a preferences.json WITHOUT the key is a home from before the opt-in: that person already
+      chose to harvest, so it counts as True and their file is never rewritten to add the key;
+    * no preferences.json at all (a new home, running on the shipped example) is False.
+    """
+    if prefs is None:
+        prefs = score.load_prefs()
+    cfg = (prefs or {}).get("harvest") or {}
+    if PREF_KEY in cfg:
+        return bool(cfg[PREF_KEY])
+    return paths.prefs_path().exists()
 
 
 def _plan(prefs):
@@ -41,8 +72,10 @@ def _clean(v):
 
 
 def harvest(hours, per, sites, prefs=None, pause=3):
-    from jobspy import scrape_jobs  # imported lazily: heavy, and only needed when harvesting
     prefs = prefs or score.load_prefs()
+    if not enabled(prefs):
+        return [], [OFF_HINT]
+    from jobspy import scrape_jobs  # imported lazily: heavy, and only needed when harvesting
     country = prefs["location"].get("country_indeed", "UK")
     remote_location = prefs["location"].get("remote_search_location", "United Kingdom")
     searches, LOCAL, RADIUS, excl = _plan(prefs)
@@ -96,7 +129,10 @@ def harvest(hours, per, sites, prefs=None, pause=3):
 
 
 def run(hours=48, per=20, sites=("indeed", "linkedin"), out=None, prefs=None):
-    """Harvest and write a seed file. Returns (path, jobs, log lines)."""
+    """Harvest and write a seed file. Returns (path, jobs, log lines). Off unless opted in."""
+    prefs = prefs or score.load_prefs()
+    if not enabled(prefs):
+        return None, [], [OFF_HINT]
     jobs, log = harvest(hours, per, list(sites), prefs=prefs)
     out = out or str(paths.data_dir() / f"seed_jobspy_{dt.date.today()}.json")
     with open(out, "w", encoding="utf-8") as f:
@@ -113,5 +149,5 @@ def main(argv=None):
     a = ap.parse_args(argv)
     out, jobs, log = run(a.hours, a.per, a.sites.split(","), a.out)
     print("\n".join(log))
-    print(f"{len(jobs)} jobs -> {out}")
+    print(f"{len(jobs)} jobs -> {out}" if out else "nothing harvested")
     return 0
