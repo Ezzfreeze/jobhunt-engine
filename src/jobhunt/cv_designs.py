@@ -513,6 +513,16 @@ THE PERSON'S REQUEST:
 """
 
 
+def _clip(text: str, limit: int) -> str:
+    """Trim, then shorten to the last whole word at or before `limit`, adding an ellipsis if cut."""
+    s = str(text or "").strip()
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    head = cut[: cut.rfind(" ")].rstrip() if " " in cut else cut.rstrip()
+    return (head or cut.rstrip()) + "…"
+
+
 def _version_from(raw, base_palette: str, prompt: str) -> dict:
     if not isinstance(raw, dict):
         raise DesignError(["the AI didn't return a design (expected a JSON object)"])
@@ -522,7 +532,7 @@ def _version_from(raw, base_palette: str, prompt: str) -> dict:
     scoped, n3 = sanitise_css(str(raw.get("css") or ""), "tpl-my-draft")
     design_css = _unscoped(scoped, "tpl-my-draft")
     v = {"at": _now(), "prompt": prompt, "name": str(raw.get("name") or "My design")[:40],
-         "summary": str(raw.get("summary") or "")[:200], "layout": lay, "colours": cols, "fonts": fonts,
+         "summary": _clip(raw.get("summary"), 280), "layout": lay, "colours": cols, "fonts": fonts,
          "design_css": design_css, "base_palette": base_palette, "notes": n1 + n2 + n3}
     v["ats_safe"] = ats_safe(lay, design_css)
     v["contrast"] = contrast_report(cols, lay)

@@ -121,6 +121,25 @@ def _fake_pack_ai(draft=None, review=None, calls=None):
     return ai_runner.FakeProvider(fn=fn), calls
 
 
+def test_prep_prompt_carries_the_trusted_job_record():
+    from jobhunt import interview_prep as ip
+    ctx = {"job": {"title": "Data Analyst", "company": "Acme Ltd", "location": "Plymouth",
+                   "salary_text": "£30,000 - £34,000", "source": "indeed", "url": "https://example.test/jobs/1"},
+           "app": {"stage": "interview"}, "advert": "advert text", "review": {}, "cv_sent": "CV"}
+    prompt = ip._fill(ip.DRAFT, ctx, "facts", "stories", "notes", {"notes": "hi"})
+    assert "=== THE JOB (from the person's own tracker - trusted) ===" in prompt
+    block = prompt.split("=== THE JOB")[1].split("=== PROFILE FACTS ===")[0]
+    for want in ("Data Analyst", "Acme Ltd", "Plymouth", "£30,000 - £34,000", "indeed",
+                 "https://example.test/jobs/1", "interview"):
+        assert want in block
+    assert "%JOB%" not in prompt
+    review = ip._fill(ip.REVIEW, ctx, "facts", "stories", "notes", {"notes": "hi"})
+    assert "=== THE JOB" in review and "%JOB%" not in review
+    # %JOB% is filled before %ADVERT%: advert text can never inject the job section
+    p2 = ip._fill(ip.DRAFT, dict(ctx, advert="%JOB%"), "facts", "stories", "notes", {"notes": "hi"})
+    assert p2.count("=== THE JOB") == 1 and "- Title: Data Analyst" not in p2.split("=== ADVERT")[1]
+
+
 def test_pack_sections_rules_and_grounding(prep_home):
     from jobhunt import interview_prep as ip, score
     app_id, _ = _app()

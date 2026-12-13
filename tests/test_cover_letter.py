@@ -182,6 +182,34 @@ def test_template_fallback_when_no_ai(demo):
     assert "Northbrook Distribution" in body                  # built from real CV bullets
 
 
+def test_template_letter_evidence_openers_dont_repeat():
+    role = ["role", "Process Analyst", "Acme Ltd", "2022 - Present"]
+    c = {"variants": {"dream": {"experience": [
+        role,
+        ["bullet", "Process maps and SOPs for the inbound team."],
+        ["bullet", "Built a Power BI dashboard for exceptions."],
+        ["bullet", "Ran workshops with shift teams."],
+    ]}}}
+    letter = cl.template_letter({"title": "Data Analyst", "company": "Acme Ltd"}, c, {"haves": ["process mapping"]},
+                                "process mapping Power BI workshops", "warm")
+    paras = letter["paragraphs"]
+    body = " ".join(paras)
+    assert "I process maps" not in body                          # noun/verb ambiguity handled
+    assert "my work included process maps and SOPs for the inbound team" in body   # the real fact is kept
+    assert "As " not in body                                     # the old repeated "As X at Y, I ..." form is gone
+    evidence = paras[1:4]
+    assert len(evidence) == 3
+    leads = []
+    for p in evidence:
+        for prefix in ("At ", "In my role as ", "I have also ", "My work has also included "):
+            if p.startswith(prefix):
+                leads.append(prefix)
+                break
+        else:
+            pytest.fail(f"unexpected evidence opener: {p}")
+    assert len(leads) == len(set(leads)) == 3
+
+
 def test_ai_failure_falls_back_to_template(demo, monkeypatch, tmp_path):
     def fn(prompt):
         raise ai_runner.AIError("boom")

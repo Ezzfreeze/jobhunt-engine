@@ -312,10 +312,10 @@ def pay_notice(prefs: dict, notes: str) -> str:
 # ------------------------------------------------------------------ AI draft + review
 DRAFT = """TASK: INTERVIEW_PREP_DRAFT
 You are preparing a job seeker for a %STAGE% with %COMPANY% for the role "%TITLE%".
-Use ONLY: the profile facts, the story bank, the advert text and the person's notes below.
+Use ONLY: THE JOB section, the profile facts, the story bank, the advert text and the person's notes below.
 HARD RULES
 - Never invent experience, numbers, employers, results, dates or qualifications. If unsure, leave it out.
-- Facts about the organisation come ONLY from the advert (and the person's pasted notes). Say so if the advert is thin.
+- Facts about the organisation come ONLY from THE JOB section, the advert and the person's pasted notes. The title and company in THE JOB section are confirmed - never say the advert doesn't state them. Say so if the advert is thin.
 - Every answer to a likely question must point at one story id from the story bank ("story_id"), or null.
 - Write the person's answers in the first person, plain British English, warm and direct. No cliches.
 - Gaps: honest and forward-looking (what they'd do in the first months, based on what they really did before).
@@ -332,6 +332,9 @@ Return ONLY JSON:
  "calm": "3-5 short lines reminding them of real strengths, from the facts"}
 8-12 questions, 1-3 gaps, 4-6 questions to ask.
 %REVISE%
+=== THE JOB (from the person's own tracker - trusted) ===
+%JOB%
+
 === PROFILE FACTS ===
 %PROFILE%
 
@@ -359,11 +362,13 @@ Return ONLY JSON:
 REVIEW = """TASK: INTERVIEW_PREP_REVIEW
 Check this interview prep draft against the facts. Report problems only.
 Look for: claims about the person not supported by the profile/story bank; claims about the organisation not in
-the advert; cliches; answers inconsistent with the CV they sent; invented numbers; answers that dodge a gap or spin it;
-phrases the person's notes ban; questions not tied to the advert. Return ONLY JSON:
+THE JOB section or the advert; cliches; answers inconsistent with the CV they sent; invented numbers; answers that
+dodge a gap or spin it; phrases the person's notes ban; questions not tied to the advert. Return ONLY JSON:
 {"issues": [{"section": "brief|tell_me|why|questions|gaps|ask_them|calm", "problem": "...", "fix": "..."}]}
 Return {"issues": []} if it is good.
 
+=== THE JOB (from the person's own tracker - trusted) ===
+%JOB%
 === PROFILE FACTS ===
 %PROFILE%
 === STORY BANK ===
@@ -379,14 +384,30 @@ Return {"issues": []} if it is good.
 """
 
 
+def _job_section(job, app) -> str:
+    """The job as the person's own tracker holds it - trusted, unlike the advert text."""
+    app = app or {}
+    fields = [("Title", job.get("title") or app.get("title")),
+              ("Company", job.get("company") or app.get("company")),
+              ("Location", job.get("location")),
+              ("Salary", job.get("salary_text")),
+              ("Source/board", job.get("source") or app.get("source")),
+              ("Advert link", job.get("url") or app.get("url")),
+              ("Stage", app.get("stage"))]
+    lines = [f"- {label}: {str(val).strip()}" for label, val in fields if str(val or "").strip()]
+    return "\n".join(lines) or "(not recorded)"
+
+
 def _fill(tpl, ctx, profile_txt, stories_txt, notes, inputs, extra=None):
     job, app = ctx["job"], ctx["app"] or {}
     rv = ctx.get("review") or {}
     review = (f"likelihood {rv.get('likelihood')}%: {rv.get('reason', '')}\nhaves: {', '.join(rv.get('haves') or [])}\n"
               f"gaps: {', '.join(rv.get('gaps') or [])}\nessential missing: {', '.join(rv.get('essential_missing') or [])}"
               if rv else "(not read yet)")
+    # %JOB% is filled before %ADVERT% so advert text can never inject the job section
     out = (tpl.replace("%STAGE%", (app.get("stage") or "interview")).replace("%COMPANY%", str(job.get("company") or ""))
-           .replace("%TITLE%", str(job.get("title") or "")).replace("%PROFILE%", profile_txt or "(none)")
+           .replace("%TITLE%", str(job.get("title") or "")).replace("%JOB%", _job_section(job, app))
+           .replace("%PROFILE%", profile_txt or "(none)")
            .replace("%STORIES%", stories_txt).replace("%NOTES%", notes or "(none)").replace("%REVIEW%", review)
            .replace("%CV%", ctx["cv_sent"]).replace("%USERNOTES%", (inputs.get("notes") or "(none)")[:3000])
            .replace("%COVER%", ("=== COVER LETTER THEY SENT ===\n" + ctx["cover_letter"]) if ctx.get("cover_letter") else "")

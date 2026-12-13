@@ -510,6 +510,37 @@ def check(letter: dict, job: dict, facts_raw: str, advert_raw: str, length: str,
 
 
 # ------------------------------------------------------------------ fallback template
+# A fact joins onto "I " only when its first word is a past-tense verb. "Process maps ..." could be a noun
+# phrase, so it reads wrongly as "I process maps" - those use "my work included ..." instead.
+_IRREGULAR_PAST = {"built", "led", "ran", "made", "wrote", "drove", "grew", "won", "sent", "held", "set", "cut",
+                   "put", "taught", "brought", "thought", "caught", "found", "gave", "took", "kept", "met", "paid",
+                   "read", "sold", "spent", "stood", "told", "began", "chose", "drew", "felt", "fought", "flew",
+                   "got", "knew", "left", "lost", "meant", "said", "saw", "shut", "sat", "slept", "spoke", "spread",
+                   "stole", "stuck", "struck", "swept", "swam", "threw", "wore", "dealt", "fed", "hung"}
+
+
+def _looks_like_past_verb(word: str) -> bool:
+    w = re.sub(r"[^a-z]", "", (word or "").lower())
+    return bool(w) and (w.endswith("ed") or w in _IRREGULAR_PAST)
+
+
+def _lower_first(fact: str) -> str:
+    return fact[0].lower() + fact[1:] if fact[:1].isupper() and not fact[:2].isupper() else fact
+
+
+# simple past -> past participle where they differ, so "I have also ran" becomes "I have also run"
+_PARTICIPLE = {"ran": "run", "wrote": "written", "drove": "driven", "grew": "grown", "gave": "given", "took": "taken",
+               "knew": "known", "saw": "seen", "spoke": "spoken", "stole": "stolen", "threw": "thrown", "wore": "worn",
+               "swam": "swum", "began": "begun", "chose": "chosen", "drew": "drawn", "flew": "flown",
+               "forgot": "forgotten", "hid": "hidden", "rang": "rung", "rose": "risen", "sang": "sung",
+               "shook": "shaken", "swore": "sworn", "woke": "woken"}
+
+
+def _past_participle(fact: str) -> str:
+    head, sep, rest = fact.partition(" ")
+    return _PARTICIPLE.get(re.sub(r"[^a-z]", "", head.lower()), head) + sep + rest
+
+
 def template_letter(job: dict, c: dict, read: dict, advert: str, tone: str) -> dict:
     """No AI: assemble from real CV bullets that match the advert + the read's haves. Marked as a template."""
     title, company = job.get("title") or "this role", job.get("company") or "your organisation"
@@ -532,9 +563,17 @@ def template_letter(job: dict, c: dict, read: dict, advert: str, tone: str) -> d
         if len(picked) == 3:
             break
     paras = [f"I would like to be considered for the {title} role at {company}."]
-    for role, b in picked:
-        verb = b[0].lower() + b[1:] if b[:1].isupper() and not b[:2].isupper() else b
-        paras.append(f"As {role[1]} at {role[2]}, I {verb.rstrip('.')}.")
+    for n, (role, b) in enumerate(picked):
+        fact = _lower_first(b).rstrip(".")
+        verb = _looks_like_past_verb(b.split()[0] if b.split() else "")
+        if n == 0:
+            paras.append(f"At {role[2]}, " + ("I " if verb else "my work included ") + fact + ".")
+        elif n == 1:
+            paras.append(f"In my role as {role[1]}, " + ("I " if verb else "my work included ") + fact + ".")
+        elif verb:
+            paras.append("I have also " + _past_participle(fact) + ".")
+        else:
+            paras.append("My work has also included " + fact + ".")
     haves = [h for h in (read.get("haves") or []) if h][:4]
     if haves:
         paras.append("From the advert, I can evidence " + ", ".join(haves[:-1]) + (" and " if len(haves) > 1 else "")
