@@ -354,6 +354,14 @@
       $('job-reader').querySelector('button[aria-pressed]')?.click()
     }
   });
+  document.addEventListener('click', ev => {   // the morning digest card opens the role in Discover
+    const a = ev.target instanceof Element && ev.target.closest('[data-digest-job]');
+    const i = a ? roles.findIndex(j => j.id === a.dataset.digestJob) : -1;
+    if (i >= 0 && rows[i] && rows[i].isConnected) {
+      ev.preventDefault();
+      pick(i)
+    }
+  });
   addEventListener('hashchange', route);
   if (selected >= 0 && !location.hash) {
     history.replaceState(null, '', '#discover');

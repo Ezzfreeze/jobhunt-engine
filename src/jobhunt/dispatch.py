@@ -72,7 +72,7 @@ SWEEP_PROMPTS = {
     "linkedin": "Do ONLY a LinkedIn jobs harvest in the browser for the saved searches, save a seed JSON in data/ and "
                 "score it with `jobhunt run --no-harvest --seed <file>`.",
     "browser_read": "Do ONLY a browser advert-reading pass. Run `jobhunt read --needs-browser --json` to list the roles "
-                    "whose adverts block plain fetches (Reed / LinkedIn / Indeed), highest score first. For up to 12 of "
+                    "whose adverts block plain fetches (Reed / LinkedIn / Indeed), highest score first. For up to {batch} of "
                     "them: open the advert in Chrome, read the WHOLE advert, compare it honestly with the person's "
                     "profile (`jobhunt job <id>`, profile/cv_content.json, profile/notes.md - follow its fit "
                     "calibration), then record `jobhunt review <id> <likelihood 0-100> '<one-line reason>' "
@@ -161,6 +161,14 @@ def _job(c, job_id):
     return c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone() if job_id else None
 
 
+def _browser_batch() -> int:
+    try:
+        from . import advert_read
+        return max(1, int(advert_read.cfg()["browser_batch"]))
+    except Exception:
+        return 25
+
+
 def name_for(c, task) -> str:
     if task["action"] == "apply":
         j = _job(c, task["job_id"])
@@ -198,7 +206,10 @@ def prompt_for(c, task, key: str) -> str:
             cover = ""
         return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
     sweep = action.split(":", 1)[1]
-    return (f"JobHunt task #{tid}: {SWEEP_PROMPTS.get(sweep, 'Do the ' + sweep + ' sweep.')} {where} {rules()} {finish}"
+    body = SWEEP_PROMPTS.get(sweep, "Do the " + sweep + " sweep.")
+    if sweep == "browser_read":
+        body = body.replace("{batch}", str(_browser_batch()))
+    return (f"JobHunt task #{tid}: {body} {where} {rules()} {finish}"
             " (finishing also writes the run log).")
 
 

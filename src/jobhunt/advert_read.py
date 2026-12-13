@@ -51,6 +51,9 @@ DEFAULTS = {
     "min_chars": 600,        # a harvested description shorter than this is "thin" -> fetch the page
     "fetch_pause": 1.5,      # seconds between page fetches to the same host
     "essential_cap": 35,     # likelihood cap when an essential requirement is missing (2+ -> -10 more)
+    "browser_batch": 25,     # adverts one Claude-in-Chrome sweep is asked to read
+    "browser_sweeps_per_day": 3,   # max browser sweeps handed over per day (a new one only after the last finished)
+    "failed_retry_days": 2,  # a failed fetch/read is tried again after this many days (not reread_days)
 }
 BROWSER_ONLY = re.compile(r"(^|\.)(linkedin\.com|indeed\.(com|co\.uk)|glassdoor\.(com|co\.uk))$", re.I)
 CHALLENGE = re.compile(r"just a moment\.\.\.|cf-chl|challenge-platform|verify you are human|"
@@ -159,8 +162,11 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
     reviewed = _reviewed_ids(c)
     cutoff = (dt.datetime.now() - dt.timedelta(days=int(rc["reread_days"]))).isoformat()
     recent = {r[0] for r in c.execute("SELECT job_id FROM advert_reads WHERE read_at>=?", (cutoff,))}
-    recent |= {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked','failed') "
+    recent |= {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked') "
                                        "AND fetched_at>=?", (cutoff,))}
+    # a failed fetch is usually a blip: retry it soon, not after a month (that left good roles unread)
+    retry_cut = (dt.datetime.now() - dt.timedelta(days=int(rc["failed_retry_days"]))).isoformat()
+    recent |= {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status='failed' AND fetched_at>=?", (retry_cut,))}
     out = []
     for r in rows:
         j = dict(r)
@@ -175,33 +181,82 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
     return out
 
 
-def needs_browser_list(limit: int = 12, prefs=None) -> list[dict]:
-    """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep."""
+def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
+    """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep.
+    Best pre-score first, newest first among equals. limit None = review.browser_batch; 0 = all."""
     from . import score
     prefs = prefs or score.load_prefs()
     c = conn()
     reviewed = _reviewed_ids(c)
     blocked = {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked')")}
     rc = cfg(prefs)
+    if limit is None:
+        limit = int(rc["browser_batch"])
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
     rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND score>=? "
-                     "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC" % ",".join("?" * len(HIDDEN_STATUS)),
-                     (pre_bar, *HIDDEN_STATUS)).fetchall()
+                     "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
+                     % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
     return out[:limit] if limit else out
 
 
-def queue_browser_reads(n: int) -> bool:
-    """Hand blocked adverts to the person's AI in their own browser (Claude in Chrome), once per day."""
+def coverage(prefs=None) -> dict:
+    """How well adverts are being read: {unread, needs_browser, read_today, failed}.
+    unread = open candidate roles with no real read yet (including the browser and failed ones);
+    needs_browser = of those, the ones waiting for the browser sweep; failed = fetch failed, will retry."""
+    from . import score
+    prefs = prefs or score.load_prefs()
+    rc = cfg(prefs)
+    c = conn()
+    reviewed = _reviewed_ids(c)
+    adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
+    pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
+    rows = c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+                     % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
+    unread = nb = failed = 0
+    for r in rows:
+        jid = r[0]
+        if jid in reviewed:
+            continue
+        unread += 1
+        if adv.get(jid) in ("needs_browser", "blocked"):
+            nb += 1
+        elif adv.get(jid) == "failed":
+            failed += 1
+    today = dt.date.today().isoformat()
+    read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
+    read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
+                            "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
+                            (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
+    return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+
+
+def coverage_line(cov=None, prefs=None) -> str:
+    cov = cov or coverage(prefs)
+    return (f"{cov['unread']} unread ({cov['needs_browser']} need the browser, {cov['failed']} fetch failed), "
+            f"{cov['read_today']} read today")
+
+
+def browser_sweeps_today(ac) -> int:
+    return ac.execute("SELECT count(*) FROM agent_tasks WHERE action='sweep:browser_read' AND status!='cancelled' "
+                      "AND created_at>=?", (dt.date.today().isoformat(),)).fetchone()[0]
+
+
+def queue_browser_reads(n: int, prefs=None) -> bool:
+    """Hand blocked adverts to the person's AI in their own browser (Claude in Chrome).
+    Up to review.browser_sweeps_per_day times a day, and only once the previous sweep has finished
+    (nothing queued or running) - so a backlog bigger than one sweep drains instead of waiting a day each time."""
     if n <= 0:
         return False
     try:
         from . import automation, dispatch
         if dispatch.worker_key() != "claude":
             return False          # only Claude Code drives the browser; other AIs can't read these pages
-        c = automation.conn()
-        today = dt.date.today().isoformat()
-        if c.execute("SELECT 1 FROM runs WHERE automation='browser_read' AND started_at>=?", (today,)).fetchone() or            c.execute("SELECT 1 FROM agent_tasks WHERE action='sweep:browser_read' AND status IN ('queued','doing')").fetchone():
+        rc = cfg(prefs)
+        ac = automation.conn()
+        if ac.execute("SELECT 1 FROM agent_tasks WHERE action='sweep:browser_read' AND status IN ('queued','doing')").fetchone():
+            return False
+        if browser_sweeps_today(ac) >= max(1, int(rc["browser_sweeps_per_day"])):
             return False
         automation.trigger("browser_read")
         return True
@@ -681,8 +736,12 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
     if limit and len(cands) > limit:
         bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
-    if needs_browser and trigger in ("after run", "auto", "daily", "dashboard") and queue_browser_reads(len(needs_browser)):
-        bits.append("browser reads handed to Claude in Chrome")
+    if trigger in ("after run", "auto", "daily", "dashboard"):
+        # size the hand-off by the whole backlog, not only what THIS run newly found blocked (that left a
+        # backlog untouched on quiet days)
+        backlog = len(needs_browser_list(limit=0, prefs=prefs))
+        if backlog and queue_browser_reads(backlog, prefs):
+            bits.append(f"browser reads handed to Claude in Chrome ({backlog} waiting, {rc['browser_batch']} per sweep)")
     bits.append(f"via {key if ai else 'rules (no AI)'}")
     note = ", ".join(bits)
     status = "warn" if (ai_errors or failed) else "ok"
