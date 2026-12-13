@@ -46,6 +46,15 @@ def _digest_card():
             f'<div class="jh-box">{body}</div></section>')
 
 
+def _ready_to_apply_section():
+    """Today's "Ready to apply" block (apply queue): CV, letter and drafted answers to check, then the person submits."""
+    try:
+        from . import apply_queue_page
+        return apply_queue_page.section()
+    except Exception:
+        return ''
+
+
 def dashboard(listed, apps, saved, compact_pay, candidate=''):
     def load(name):
         return resource(name).read_text(encoding='utf-8')
@@ -70,6 +79,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
         <div class="jh-box" id="top-roles"></div></div>
         <div><div class="jh-line"><h2>Today’s list</h2><a href="/stories">Story bank →</a></div>
         <div class="jh-box" id="next-actions"></div><div class="jh-box mini"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div></div></div>
+      {_ready_to_apply_section()}
       </div>
       <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact">Table view</button></div>
       <div id="filter-host"></div><div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>

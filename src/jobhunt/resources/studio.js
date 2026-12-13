@@ -174,6 +174,7 @@
     for (const [selector, label] of [
         ['.cvslot', 'CV'],
         ['.coverslot', 'Cover letter'],
+        ['.qslot', 'Queue'],
         ['.applyslot', 'Application'],
         ['.askrow', 'Ask AI'],
         ['.acts > a', 'Open advert'],
@@ -187,6 +188,7 @@
       action.className = 'btn';
       action.textContent = control.classList.contains('busy') ? control.title : control.classList.contains('done') ? 'Open ' + label : label === 'Application' ? 'Prepare application' : label;
       action.removeAttribute('data-askjob');
+      if (label === 'Queue') action.textContent = control.dataset.queued === '1' ? 'Queued (remove)' : 'Queue to apply';
       if (selector === '.nfm') action.classList.add('nfm');
       else if (!action.matches('a')) action.onclick = () => {
         control.click();

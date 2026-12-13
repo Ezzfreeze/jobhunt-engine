@@ -62,6 +62,11 @@ def render_coverslot(jid, st):
     return f'<button class="btn xs icon ghost coverbtn" data-job="{e(jid)}" title="{tip}">{LETTER}</button>'
 
 
+def render_queueslot(jid, state=None):
+    from .apply_queue_page import render_queueslot as _r
+    return _r(jid, state)
+
+
 def render_apply(jid, st):
     ap = (st or {}).get("apply", "none")
     label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
@@ -130,6 +135,11 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
 
     # ---- open roles: two-line rows (title + company / top reason)
     rows = []
+    try:
+        from . import apply_queue
+        qstates = apply_queue.states()
+    except Exception:
+        qstates = {}
     for j in listed:
         jid = str(j.get("job_id") or "")
         st = state.get(jid, {})
@@ -165,6 +175,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
  <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
  <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
   <span class="coverslot" data-job="{e(jid)}">{render_coverslot(jid, st)}</span>
+  <span class="qslot" data-job="{e(jid)}">{render_queueslot(jid, qstates.get(jid))}</span>
   <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
   <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
   <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
@@ -181,7 +192,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         ronly = (f'<label class="ronly" title="{tip}">'
                  f'<input type="checkbox" id="ronly"{" checked" if any_read else ""}> Read only' + extra + '</label>')
     fhtml = "".join(f'<button class="fbtn{" on" if k == "all" else ""}" data-f="{k}">{l}</button>' for k, l in filters)
-    acts_w = 204 if ask_ai else 164   # CV + cover + apply + "Not for me" (+ "Ask AI about this job")
+    acts_w = 240 if ask_ai else 200   # CV + cover + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
   <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
@@ -280,6 +291,12 @@ function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',h
  .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
  .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
+document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if(!b)return;b.disabled=true;const on=b.dataset.queued!=='1';
+ fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'apply_queue',on})})
+ .then(r=>r.json()).then(d=>{b.disabled=false;if(!d.ok){toast(d.error||'Could not queue');return}
+ toast(on?'Queued - your CV, letter and answers are prepared in the background; you press Submit':'Removed from the queue');
+ window.dispatchEvent(new Event('aq-changed'));setTimeout(refresh,300)})
+ .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
  fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'cover_letter'})})
  .then(r=>r.json()).then(d=>{if(!d.ok){toast(d.error||'Could not start');b.disabled=false;return}
@@ -289,7 +306,7 @@ function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>
  if(on.some(j=>!(j in m))){location.reload();return}
  // Compare server strings; the browser expands self-closing SVG tags during serialization.
  for(const row of rows){const state=m[row.dataset.job];if(!row.isConnected||!state)continue;
-  for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover']]){
+  for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover'],['qslot','queue']]){
    const node=row.querySelector('.'+slot),html=state[key];if(!node||!html||node._rendered===html)continue;
    node._rendered=html;const next=document.createElement('template');next.innerHTML=html;
    if(node.innerHTML!==next.innerHTML)node.replaceChildren(next.content)

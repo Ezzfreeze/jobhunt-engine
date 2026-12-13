@@ -7,6 +7,8 @@ import pytest
 os.environ.setdefault("JOBHUNT_AUTO_READ", "0")
 # Same for interview prep packs, built when an application reaches screening/interview.
 os.environ.setdefault("JOBHUNT_AUTO_PREP", "0")
+# Apply-queue preparation runs in a background thread after a queue click; tests call it explicitly.
+os.environ.setdefault("JOBHUNT_AUTO_APPLYQ", "0")
 
 
 @pytest.fixture()
