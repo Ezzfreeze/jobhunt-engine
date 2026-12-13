@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
   status TEXT DEFAULT 'queued',          -- queued | doing | done | failed
   result TEXT, created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS api_calls (
+  source TEXT, day TEXT, calls INTEGER DEFAULT 0,   -- one row per source per calendar day (month = day prefix)
+  PRIMARY KEY (source, day)
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_score ON jobs(score DESC);
 CREATE INDEX IF NOT EXISTS idx_app_stage ON applications(stage);
 CREATE INDEX IF NOT EXISTS idx_task_status ON agent_tasks(status);

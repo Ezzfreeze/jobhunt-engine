@@ -227,12 +227,16 @@
    "app_id": "",
    "app_key": "",
    "country": "gb",
-   "note": "FREE key: https://developer.adzuna.com/ . Aggregates UK boards; has salary, location, category, remote. Best single automated source."
+   "monthly_call_limit": 4500,
+   "daily_call_limit": 145,
+   "note": "FREE key: https://developer.adzuna.com/ . Aggregates UK boards; has salary, location, category, remote. Best single automated source. Leave app_id/app_key empty to use env vars ADZUNA_APP_ID / ADZUNA_APP_KEY. The call limits stop requests before the plan's 5000/month and 500/day caps."
   },
   "reed": {
    "enabled": false,
    "api_key": "",
-   "note": "FREE key: https://www.reed.co.uk/developers . Large UK board; keyword + location + salary filters."
+   "monthly_call_limit": null,
+   "daily_call_limit": 100,
+   "note": "FREE key: https://www.reed.co.uk/developers . Large UK board; keyword + location + salary filters. Leave api_key empty to use env var REED_API_KEY. Reed has no known monthly cap (null); daily_call_limit 100 is a politeness cap. Both are config."
   },
   "govuk_findajob": {
    "enabled": false,

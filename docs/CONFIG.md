@@ -109,6 +109,10 @@ Installed job boards themselves live in `~/.jobhunt/portals/` with their own reg
 
 Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
 
+**Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `jobhunt doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
+
+**Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) Adzuna's top-priority searches may page to pages 2-3. `jobhunt doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
+
 ---
 
 # Your CV facts: `cv_content.json`

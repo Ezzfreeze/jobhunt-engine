@@ -13,8 +13,12 @@ from .ui import e
 from . import report as rp
 
 SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin": "LinkedIn", "linkedin-alert": "LinkedIn alert",
-       "email-alert": "Email alert", "adzuna": "Adzuna", "websearch": "Web search"}
-FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna"}
+       "email-alert": "Email alert", "adzuna": "Adzuna", "websearch": "Web search",
+       "civilservice-alert": "Civil Service Jobs alert", "totaljobs-alert": "Totaljobs alert",
+       "cvlibrary-alert": "CV-Library alert", "charityjob-alert": "CharityJob alert",
+       "jobsacuk-alert": "jobs.ac.uk alert", "indeed-alert": "Indeed alert", "reed-alert": "Reed alert"}
+FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna",
+         "civilservice-alert", "totaljobs-alert", "cvlibrary-alert", "charityjob-alert", "jobsacuk-alert", "indeed-alert", "reed-alert"}
 DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
 SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
 ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
