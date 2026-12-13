@@ -11,7 +11,7 @@ So JobHunt reads the **full advert** of every role that could reach your board, 
 Automatically, at the end of every `jobhunt run` (including the scheduled daily run and the dashboard's Run buttons). Also on demand:
 
 - `jobhunt read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|openai-compat|rules]`
-- **Read new adverts now** on the Jobs page, or Run on the "Advert reading" row of the Automations page
+- **Read new adverts now** on Discover, or Run on the "Advert reading" row of the Automations page
 - the `read_adverts` MCP tool, for your AI assistant
 
 Turn the automatic pass off with `"review": {"auto": false}` in preferences.json.
@@ -32,6 +32,16 @@ Turn the automatic pass off with `"review": {"auto": false}` in preferences.json
 5. **Rescore.** The read is stored as a review, so the board ranks on it, with the reason shown on hover.
 
 With no AI available (or `provider: "rules"`), a rules-based read of the full text is used instead. It's labelled as such, and is still far better than title-only.
+
+## Morning coverage
+
+The aim is to get through every advert that needs reading, in one morning.
+
+- A plain fetch reads everything it can. Sites that block it (LinkedIn, Indeed, bot-check pages) are marked **needs browser read** and are never worked around.
+- With **Claude Code** as your AI, those blocked adverts are handed to **Claude in Chrome** in batches of `review.browser_batch` (`25`). When a sweep finishes, the next one starts if adverts are still waiting, and so on - up to `review.browser_sweeps_per_day` (`3`) sweeps a day. A sweep starts only after the previous one has ended, so a backlog bigger than one batch drains over several sweeps instead of waiting a day for each one.
+- **Read all unread** on **Today** goes further: it reads what a plain fetch can get now, then keeps handing over browser sweeps until the blocked backlog is empty, lifting the daily sweep limit for the rest of the day. It still respects `review.daily_cap` for the plain reads, and it only works with Claude Code.
+- `jobhunt read --status` prints the current picture: unread, need the browser, read today, and failed.
+- A failed fetch or read is tried again after `review.failed_retry_days` (`2`).
 
 ## On the board
 

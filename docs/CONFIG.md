@@ -161,8 +161,27 @@ After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the f
 | `min_chars` | `600` | A harvested description at least this long counts as the full advert; shorter ones are fetched from the job page |
 | `fetch_pause` | `1.5` | Seconds between page fetches to the same site |
 | `essential_cap` | `35` | Likelihood ceiling when an essential requirement is missing (10 lower with two or more) |
+| `browser_batch` | `25` | How many blocked adverts one Claude-in-Chrome sweep reads |
+| `browser_sweeps_per_day` | `3` | Most browser sweeps handed over per day by the normal schedule. A new one starts only after the last finishes. **Read all unread** ignores this limit |
+| `failed_retry_days` | `2` | A failed fetch or read is tried again after this many days (separate from `reread_days`) |
 
 The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
+
+## `digest` (optional): the morning card
+
+The **New strong matches today** card on the **Today** page. See [GUIDE.md](GUIDE.md#the-today-page).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `min_likelihood` | `65` | Lowest likelihood (%) a role read today must reach to appear on the card |
+
+## `apply_queue` (optional): prepare queued roles
+
+When you star a role (**Queue to apply**), JobHunt prepares its CV, cover letter and grounded draft answers. See [GUIDE.md](GUIDE.md#day-2-choose-what-to-apply-for).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `auto_prepare` | `true` | Prepare a queued role straight away. If `false`, it waits until you press **Prepare now** |
 
 ## `cover` (optional): cover letters
 
@@ -188,7 +207,7 @@ Packs are built when an application reaches screening, assessment or interview. 
 | `provider` | (your advert-reading AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (template, no AI) |
 | `daily_cap` | `6` | Automatic packs per day. Building one yourself isn't capped |
 | `max_rounds` | `2` | Draft + review/revision rounds (2 = draft, review, one revision) |
-| `follow_up_days` | `7` | Days after the interview for the follow-up reminder on the Jobs page |
+| `follow_up_days` | `7` | Days after the interview for the follow-up reminder in the applications list |
 | `banned_phrases` | `[]` | Extra phrases never to use, on top of any your `profile/notes.md` bans (e.g. "never say 'made redundant'") |
 
 `candidate.notice` (if set) is used for the notice/availability line. `JOBHUNT_AUTO_PREP=0` turns automatic packs off for one shell.
