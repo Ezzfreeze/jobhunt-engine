@@ -8,7 +8,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 
 ![Demo: a tour of the dashboard - Today, Discover with a role scored for fit and interview likelihood, a CV in CV Studio, a cover letter, interview prep, the Pipeline board, Automations and the Ask AI panel (fictional data)](docs/demo.gif)
 
-![Jobs board](docs/screenshots/jobs.png)
+![Discover: the jobs board with a role open](docs/screenshots/jobs.png)
 
 ## What it does
 
