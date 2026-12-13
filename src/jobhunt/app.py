@@ -713,6 +713,23 @@ class Handler(BaseHTTPRequestHandler):
             dispatch.kick_async()
             self._send(200, json.dumps({"ok": True}), "application/json")
             return
+        if action == "read_all":   # 'Read all unread': plain reads now, then Claude in Chrome sweeps until none left
+            from . import automation
+            if "advert_read" in automation._running:
+                return self._json(200, {"ok": True, "state": "running"})
+            automation._running.add("advert_read")
+
+            def _go():
+                try:
+                    from . import advert_read
+                    advert_read.read_all_now()
+                except Exception as e:
+                    automation.log_run(automation.conn(), "advert_read", None, None, f"error: {e}"[:160], "failed",
+                                       "dashboard")
+                finally:
+                    automation._running.discard("advert_read")
+            threading.Thread(target=_go, daemon=True).start()
+            return self._json(200, {"ok": True, "state": "running"})
         if action == "run":
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")

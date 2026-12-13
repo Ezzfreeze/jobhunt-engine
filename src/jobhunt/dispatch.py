@@ -347,6 +347,8 @@ def finish(task_id, status: str, result: str = "", found=None, new=None, chain: 
             backlog = len(advert_read.needs_browser_list(limit=0))
             if backlog:
                 advert_read.queue_browser_reads(backlog)
+            else:
+                advert_read.stop_drain()   # 'Read all unread' is done
         except Exception:
             pass
     if chain:

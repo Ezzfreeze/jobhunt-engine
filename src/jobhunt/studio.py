@@ -5,6 +5,9 @@ from .paths import resource
 
 _DIGEST_CSS = """
 #studio .dg{margin-bottom:26px}
+#studio .dg .dg-readall{margin-left:auto;margin-right:12px;font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--gray-300);background:transparent;color:inherit;cursor:pointer}
+#studio .dg .dg-readall:hover{border-color:currentColor}
+#studio .dg .dg-readall:disabled{opacity:.6;cursor:default}
 #studio .dg .dg-row{display:flex;align-items:center;gap:14px;padding:13px 18px;color:inherit;text-decoration:none;font-weight:400}
 #studio .dg .dg-row+.dg-row{border-top:1px solid var(--gray-300)}
 #studio .dg .dg-row:hover{background:var(--gray-200)}
@@ -42,8 +45,17 @@ def _digest_card():
         body = ('<div class="dg-empty">No new strong matches yet'
                 + (f' - {left} advert{"s" if left != 1 else ""} still being read' if left else '') + '.</div>')
     return (f'<style>{_DIGEST_CSS}</style><section class="dg" aria-label="New strong matches today">'
-            f'<div class="jh-line"><h2>{head}</h2><a href="#discover">Discover →</a></div>'
+            f'<div class="jh-line"><h2>{head}</h2>{_read_all_btn(d)}<a href="#discover">Discover →</a></div>'
             f'<div class="jh-box">{body}</div></section>')
+
+
+def _read_all_btn(d):
+    """'Read all unread' - plain reads now, then Claude in Chrome sweeps back to back until none are left."""
+    left = int(d.get('unread') or 0)
+    if not left:
+        return ''
+    return (f'<button type="button" class="dg-readall" data-read-all title="Reads every unread advert now. Ones that '
+            f'block a plain fetch go to Claude in Chrome in batches until none are left.">Read all unread ({left})</button>')
 
 
 def _ready_to_apply_section():

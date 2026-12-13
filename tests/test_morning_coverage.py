@@ -233,3 +233,29 @@ def test_doctor_reports_advert_reads(demo):
     from jobhunt import ops
     rows = ops.doctor_checks(network=False, cli_connections=False)
     assert any(r["check"] == "advert reads" and "unread" in r["msg"] for r in rows)
+
+def test_read_all_now_ignores_the_daily_sweep_limit_until_the_backlog_is_empty(demo, monkeypatch):
+    calls = _fake_trigger(monkeypatch)
+    monkeypatch.setattr(dispatch, "kick_async", lambda: None)
+    monkeypatch.setattr(advert_read, "run", lambda **k: {"ok": True})
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * 80)
+    p = _prefs(browser_sweeps_per_day=1)
+    assert advert_read.queue_browser_reads(80, p) is True       # the day's one automatic sweep
+    _finish_sweep()
+    assert advert_read.queue_browser_reads(80, p) is False      # limit reached
+    out = advert_read.read_all_now()
+    assert out["browser_queued"] is True and advert_read.draining()   # the person asked: limit lifted
+    for _ in range(3):                                          # sweeps chain back to back
+        tid = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
+        dispatch.finish(tid, "ok", "read 25")
+    assert len(calls) == 5
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [])
+    tid = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
+    dispatch.finish(tid, "ok", "read 5")
+    assert not advert_read.draining() and len(calls) == 5      # backlog empty -> drain mode ends
+
+
+def test_today_card_offers_read_all_only_when_something_is_unread(monkeypatch):
+    from jobhunt import studio
+    assert "data-read-all" in studio._read_all_btn({"unread": 12}) and "(12)" in studio._read_all_btn({"unread": 12})
+    assert studio._read_all_btn({"unread": 0}) == ""

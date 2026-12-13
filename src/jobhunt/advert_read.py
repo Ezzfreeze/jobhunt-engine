@@ -242,6 +242,42 @@ def browser_sweeps_today(ac) -> int:
                       "AND created_at>=?", (dt.date.today().isoformat(),)).fetchone()[0]
 
 
+def _drain_file():
+    from . import paths
+    return paths.data_dir() / "browser_drain.json"
+
+
+def draining() -> bool:
+    """True while the person's 'Read all unread' (pressed today) is still working through the backlog."""
+    try:
+        d = json.loads(_drain_file().read_text(encoding="utf-8"))
+        return d.get("day") == dt.date.today().isoformat()
+    except Exception:
+        return False
+
+
+def stop_drain():
+    try:
+        _drain_file().unlink()
+    except Exception:
+        pass
+
+
+def read_all_now(log=lambda *a, **k: None) -> dict:
+    """Dashboard 'Read all unread': read everything a plain fetch can get now (within review.daily_cap), then
+    hand the blocked ones to Claude in Chrome sweep after sweep - no daily sweep limit, because the person
+    asked - until none are left. Runs the plain reads in the calling thread."""
+    p = _drain_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"day": dt.date.today().isoformat(), "at": now()}), encoding="utf-8")
+    res = run(trigger="dashboard", log=log)
+    backlog = len(needs_browser_list(limit=0))
+    queued = bool(backlog) and queue_browser_reads(backlog)
+    if not backlog:
+        stop_drain()
+    return {"ok": True, "browser_backlog": backlog, "browser_queued": queued, "read": res}
+
+
 def queue_browser_reads(n: int, prefs=None) -> bool:
     """Hand blocked adverts to the person's AI in their own browser (Claude in Chrome).
     Up to review.browser_sweeps_per_day times a day, and only once the previous sweep has finished
@@ -256,7 +292,7 @@ def queue_browser_reads(n: int, prefs=None) -> bool:
         ac = automation.conn()
         if ac.execute("SELECT 1 FROM agent_tasks WHERE action='sweep:browser_read' AND status IN ('queued','doing')").fetchone():
             return False
-        if browser_sweeps_today(ac) >= max(1, int(rc["browser_sweeps_per_day"])):
+        if not draining() and browser_sweeps_today(ac) >= max(1, int(rc["browser_sweeps_per_day"])):
             return False
         automation.trigger("browser_read")
         return True
