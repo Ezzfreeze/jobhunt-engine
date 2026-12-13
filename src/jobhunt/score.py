@@ -163,6 +163,11 @@ def check_exclude(job, prefs):
     for e in prefs["scoring"]["employer_exclude"]:
         if e.lower() in str(job.get("company") or "").lower():
             return True, f"excluded employer: {e}"
+    # title-only: a word that would be too broad in the advert text ("accountant") is safe in the title
+    title = str(job.get("title") or "").lower()
+    for x in prefs["scoring"].get("title_exclude") or []:
+        if x and x.lower() in title:
+            return True, f"excluded title: {x}"
     return False, None
 
 

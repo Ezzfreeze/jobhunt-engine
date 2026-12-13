@@ -62,3 +62,13 @@ def test_employer_exclude():
 
 def test_job_id_stable():
     assert score.job_id(job()) == score.job_id(job())
+
+def test_title_exclude_matches_title_only():
+    from jobhunt import score
+    prefs = {"scoring": {"hard_exclude": [], "employer_exclude": [], "title_exclude": ["accountant", "fp&a"]}}
+    assert score.check_exclude({"title": "Management Accountant", "description": ""}, prefs)[0] is True
+    assert score.check_exclude({"title": "FP&A Analyst", "description": ""}, prefs)[0] is True
+    # the same word in the advert text must not exclude a genuine role
+    ok = score.check_exclude({"title": "Business Analyst", "description": "work closely with accountants"}, prefs)
+    assert ok == (False, None)
+    assert score.check_exclude({"title": "Business Analyst"}, {"scoring": {"hard_exclude": [], "employer_exclude": []}}) == (False, None)
