@@ -834,6 +834,8 @@ def build_parser():
     add("where", cmd_where, "Show where your files live")
     from . import portals_cli
     portals_cli.add_parser(add)
+    from . import alerts_cli
+    alerts_cli.add_parser(add)
     from . import prep_cli
     prep_cli.add_parser(add)
     return ap

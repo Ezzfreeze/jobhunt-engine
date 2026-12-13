@@ -147,7 +147,26 @@ By default `jobhunt run` skips JobSpy. To see roles you need a source:
 
 - **Community job boards** such as NHS Jobs: `jobhunt sources add-portal <url>`, then `jobhunt sources enable <board> --accept-terms`. See [JOB_BOARDS.md](JOB_BOARDS.md). These need [Bun](https://bun.sh).
 - **JobSpy** (Indeed and LinkedIn). Those sites' terms prohibit scraping, and accounts or IP addresses can be blocked. If you accept that risk: `jobhunt sources jobspy on` (it prints the warning and asks for `yes`). `jobhunt sources jobspy status` shows where you are, and `jobhunt sources jobspy off` turns it off. Keep to a few searches a day.
-- **Job-alert emails and your own browser**, driven by your AI from the Automations page.
+- **Job-alert emails over IMAP** (no AI, any provider). See below.
+- **Your own browser**, driven by your AI from the Automations page.
+
+### Job-alert emails over IMAP
+
+Your job-board alert emails already land in your mailbox. JobHunt can read them directly — no AI, no API key, any email provider — from **one folder you nominate, read-only**.
+
+1. Make a folder/label for your alerts (e.g. Gmail label `JobHunt/Alerts`) and point your job-board alert emails at it.
+2. **Gmail:** turn on 2-step verification (`myaccount.google.com/security`), then create an **app password** (`myaccount.google.com/apppasswords`). Your normal password will not work. **Outlook/Microsoft 365:** create an app password too, or use an app-specific password for your provider.
+3. Put the app password in the environment — never in `preferences.json`:
+   - Windows (PowerShell): `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a **new** terminal.
+   - macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"` (add it to `~/.zshrc` or `~/.bashrc` to keep it).
+4. In `~/.jobhunt/profile/preferences.json` set:
+   ```json
+   "alerts": { "enabled": true, "imap_host": "imap.gmail.com",
+               "imap_user": "you@example.com", "folder": "JobHunt/Alerts", "since_days": 3 }
+   ```
+5. Try it: `jobhunt alerts imap --dry-run` shows what it found and imports nothing; `jobhunt alerts imap` imports and scores. `jobhunt doctor` shows `IMAP alerts  on (folder …)`, `off`, `enabled but no password`, or `login failed`.
+
+It opens only that one folder, read-only, fetches with `BODY.PEEK` so nothing is marked read, and never deletes, flags, moves or sends anything. `jobhunt run` runs it after the harvest once it is on.
 
 ## 6. Troubleshooting and FAQ
 

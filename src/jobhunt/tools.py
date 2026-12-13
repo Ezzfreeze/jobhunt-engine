@@ -166,7 +166,7 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
         if pjobs:   # merge community-portals boards into the same seed file
             path = _merge_seed(path, pjobs)
         seed = seed or path
-    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read)
+    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read, trigger="jobhunt run")
     res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
     return res
 

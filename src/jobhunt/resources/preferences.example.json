@@ -221,6 +221,14 @@
   "top_n": 10,
   "min_score_to_list": 45
  },
+ "alerts": {
+  "_note": "Job-alert emails read straight from your mailbox over IMAP (no AI). Put the app password in the environment as JOBHUNT_IMAP_PASSWORD - never in this file. Only this one folder is read, read-only. See docs/CONFIG.md.",
+  "enabled": false,
+  "imap_host": "imap.gmail.com",
+  "imap_user": "",
+  "folder": "JobHunt/Alerts",
+  "since_days": 3
+ },
  "sources": {
   "adzuna": {
    "enabled": false,

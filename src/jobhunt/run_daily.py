@@ -58,6 +58,32 @@ def dedupe(jobs):
     return out
 
 
+def imap_alerts_inbox(prefs, trigger="schedule"):
+    """Run the IMAP alert sweep when it is on and the password is set. Never raises.
+
+    Returns its run summary (with the seed path) when roles were imported, else None. ``score`` is
+    False here: the caller already has the run open, so the alert roles are scored by THIS run."""
+    try:
+        from . import imap_alerts
+        cfg = imap_alerts.config(prefs)
+        if not (cfg.get("enabled") and imap_alerts.password_from_env()):
+            return None
+        res = imap_alerts.run(prefs, trigger=trigger, score=False)
+        print(f"  imap alerts: {res['jobs']} role(s) from {res['emails']} email(s)"
+              + (f" - {res['note']}" if res.get("note") else ""))
+        return res if res.get("seed") else None
+    except Exception as e:
+        print(f"  imap alerts: skipped ({e})")
+        try:
+            from . import automation
+            c = automation.conn()
+            automation.log_run(c, "imap_alerts", None, None, f"failed: {e}", status="warn", trigger=trigger)
+            c.commit()
+        except Exception:
+            pass
+        return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="jobhunt run")
     ap.add_argument("--seed", help="extra jobs JSON to merge with source pulls")
@@ -67,7 +93,7 @@ def main(argv=None):
     return run(seed=args.seed, seed_only=args.seed_only, date=args.date)
 
 
-def run(seed=None, seed_only=None, date=None, auto_read=None):
+def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"):
     """Score + store + report. Returns a summary dict (also printed)."""
     date = date or datetime.date.today().isoformat()
 
@@ -96,6 +122,14 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         if seeds:
             print(f"no live sources -> falling back to newest seed {os.path.basename(seeds[-1])}")
             raw = dedupe(load_seed(seeds[-1]))
+    if not args.seed_only:
+        # Job-alert emails over IMAP (one folder, read-only, no AI). Runs after harvest and never
+        # raises: a mailbox problem is a warn note, not a broken daily run. Its seed is folded into
+        # this run so the alert roles are scored together with everything else.
+        alert_seed = imap_alerts_inbox(prefs, trigger=trigger)
+        if alert_seed:
+            raw += load_seed(alert_seed.get("seed"))
+            raw = dedupe(raw)
     if not raw and not conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
         print("No jobs gathered yet. Turn JobSpy on (`jobhunt sources jobspy on`), add a job board "
               "(`jobhunt sources add-portal`), or pass --seed <file.json>.")

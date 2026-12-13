@@ -115,6 +115,36 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 
 ---
 
+## `alerts`: job-alert emails over IMAP
+
+Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email you alerts you can read straight from your mailbox — **no AI and no API key**, and it works with any provider that speaks IMAP. JobHunt logs in, reads **one folder, read-only**, and treats the job links it finds there as a source.
+
+```json
+"alerts": {
+  "enabled": false,
+  "imap_host": "imap.gmail.com",
+  "imap_user": "you@example.com",
+  "folder": "JobHunt/Alerts",
+  "since_days": 3
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `enabled` | off until you switch it on |
+| `imap_host` | e.g. `imap.gmail.com`, `outlook.office365.com`, `imap.fastmail.com` |
+| `imap_user` | the mailbox address you log in with |
+| `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`JobHunt/Alerts`) |
+| `since_days` | only emails newer than this many days are read (default 3) |
+
+**The password never lives in this file.** Create an app password with your provider and put it in the environment variable `JOBHUNT_IMAP_PASSWORD` (Windows: `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `jobhunt doctor` never prints it.
+
+**What it does, and does not, touch.** It logs in, opens `folder` read-only, searches `SINCE` your `since_days` date, fetches each message with `BODY.PEEK` so nothing is marked as read, and logs out. No other folder is opened and nothing is deleted, flagged, moved or sent. It parses the job links out of the HTML/text with a generic parser (title from the link text, tracking parameters stripped from the URL) and skips anything it cannot read confidently.
+
+Read it now with `jobhunt alerts imap` (`--dry-run` shows what would be imported and writes nothing). `jobhunt run` runs it automatically after the harvest when it is on and the password is set. Each run writes `data/seed_imap_<date>.json` and logs an `imap_alerts` row on the Automations page.
+
+---
+
 # Your CV facts: `cv_content.json`
 
 `~/.jobhunt/profile/cv_content.json` holds **every word** that can appear on your CV. The builder only chooses which facts to show and in what order for a job. It never writes new ones. Create it with `jobhunt init --from-cv your_cv.pdf` or by copying the example (`src/jobhunt/resources/cv_content.example.json`).

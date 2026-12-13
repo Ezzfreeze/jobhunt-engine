@@ -70,6 +70,13 @@ def configured_key_values(prefs=None):
             v = (os.environ.get(env) or "").strip()
             if len(v) >= 6:
                 out.add(v)
+    try:   # the IMAP app password lives only in the environment; hide it the same way as the API keys
+        from . import imap_alerts
+        pwd = imap_alerts.password_from_env()
+        if len(pwd) >= 6:
+            out.add(pwd)
+    except Exception:
+        pass
     return out
 
 
