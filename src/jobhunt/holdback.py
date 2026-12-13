@@ -8,7 +8,9 @@ into themes and suggests one concrete next step per theme.
 
 Facts only: the counts, the likelihoods and the example roles all come from stored reads. No AI
 chooses a theme or a count. The only optional AI use is re-wording the suggestions, and only when
-``insights.ai_wording`` is true (default false).
+``insights.ai_wording`` is true (default false). ``ai_prompt`` builds the ready-made research prompt
+the page's "Ask AI" button sends to the person's own AI - it is a template filled from the theme's
+own facts, so the engine itself still calls no AI.
 
   jobhunt insights [--days N] [--json]     # the CLI
   insights(days=30)                        # the dashboard data
@@ -329,6 +331,92 @@ def next_steps(theme, prefs=None, lines=None) -> dict:
     return {"type": "Short course",
             "text": ("Short course: " + course + ". It is not on your CV yet - finish it, then add the "
                      "certificate; do not claim it before then.")}
+
+
+# ------------------------------------------------------------------ the ready-made Ask AI prompt
+# One deterministic template per suggestion type. The person's own AI does the research (courses,
+# prices, funding) in the chat panel; the engine itself still calls no AI.
+_CV_QUOTE = re.compile(r'"([^"\n]{2,200})"')
+
+# Gaps that the card answers with "Accept" (a degree is not a quick fix) but that are still worth
+# researching - part-time study, degree apprenticeships, funding - so they keep the course prompt
+# instead of the hard-bar one. Clearance, languages and years stay hard bars.
+RESEARCH_GAPS = ("degree",)
+
+
+def _prompt_roles(n) -> str:
+    return str(n) + " role" + ("" if n == 1 else "s")
+
+
+def _prompt_examples(theme, limit=2) -> str:
+    """' (e.g. A @ B, C @ D)' from the same example roles the card shows, or ''."""
+    items = []
+    for x in (theme or {}).get("examples") or []:
+        s = re.sub(r"\s+", " ", str(x or "")).strip()
+        if s and s not in items:
+            items.append(s)
+        if len(items) >= limit:
+            break
+    return " (e.g. " + ", ".join(items) + ")" if items else ""
+
+
+def _prompt_town(prefs) -> str:
+    """search_town from preferences, or '' when it is not set."""
+    p = prefs if isinstance(prefs, dict) else {}
+    loc = p.get("location")
+    loc = loc if isinstance(loc, dict) else {}
+    return str(loc.get("search_town") or "").strip()
+
+
+def _cv_quote(theme, step=None) -> str:
+    """The CV line the CV-wording step quotes, verbatim. Re-derived from the CV if the step has been
+    re-worded and lost the quote; '' when there is no line to quote."""
+    m = _CV_QUOTE.search(str((step or {}).get("text") or ""))
+    if m:
+        return m.group(1).strip()
+    try:
+        return str(cv_evidence(theme) or "").strip()
+    except Exception:
+        return ""
+
+
+def ai_prompt(theme, prefs=None) -> str:
+    """A ready-made prompt for the person's own AI, one template per suggestion type.
+
+    Course gaps, CV wording, search changes and hard bars each get their own wording. Everything
+    comes from the theme (label, count, example roles, the same next step the card shows) and the
+    person's saved preferences - deterministic, and no AI is called here. It never claims the person
+    holds a qualification: the course prompt asks the AI to leave out what is already on the CV, and
+    the CV-wording prompt forbids new facts.
+    """
+    theme = theme if isinstance(theme, dict) else {}
+    prefs = _prefs(prefs)
+    label = str(theme.get("label") or "this gap").strip() or "this gap"
+    n = _int(theme.get("count")) or 0
+    step = theme.get("next_step") or next_steps(theme, prefs=prefs)
+    kind = str((step or {}).get("type") or "").strip()
+    if kind == "CV wording":
+        line = _cv_quote(theme, step)
+        if line:
+            return ("Several adverts mark me down for " + label + ". My CV already shows: \""
+                    + line + "\". Suggest 2-3 honest rewordings of that line that surface it for these "
+                    "roles (no new facts or numbers).")
+    elif kind == "Search change":
+        return (_prompt_roles(n) + (" is" if n == 1 else " are") + " marked down for " + label
+                + ". Suggest specific changes to my saved searches and filters to stop these "
+                  "appearing, and show me exactly which preference to change.")
+    elif kind == "Accept" and str(theme.get("key") or "") not in RESEARCH_GAPS:
+        return ("Roles needing " + label + " keep appearing. Is there any realistic route for someone "
+                "like me (e.g. roles that sponsor it)? If not, help me filter them out.")
+    town = _prompt_town(prefs)
+    where = "I'm near " + town if town else "I'm in the UK"
+    return ("Adverts mark me down for missing: " + label + " - " + _prompt_roles(n) + " I'm targeting"
+            + _prompt_examples(theme)
+            + ". Find me UK courses or certifications that would close this gap: for each give provider, "
+              "exact course name, cost (GBP), length, online or in-person (" + where + "), whether "
+              "employers in these adverts actually ask for it, and any funding (free Skills Bootcamps, "
+              "Advanced Learner Loan, employer-funded routes). Put the best value option first and link "
+              "the official course pages. Don't recommend anything I already have on my CV.")
 
 
 # ------------------------------------------------------------------ optional AI wording polish
