@@ -5,6 +5,7 @@ JOBHUNT_HOME. No network, no AI - the only provider used is a fake that counts i
 """
 import datetime as dt
 import json
+import re
 
 from jobhunt import advert_read, db, holdback
 
@@ -191,7 +192,8 @@ def test_page_escapes_everything(home):
     assert "<script>alert" not in body
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in body
     assert "Acme &amp; Sons" in body
-    assert script == ""
+    assert "data-insight-ask" in script              # the only script is the Ask AI click handler
+    assert "<script>alert" not in script
 
 
 def test_page_empty_state(home):
@@ -263,3 +265,115 @@ def test_classify_is_deterministic_and_readable(home):
     assert label == "Sector experience (healthcare)"
     assert holdback.classify("") is None
     assert holdback.classify("Power BI modelling")[1] == "Power BI development"
+
+
+# ------------------------------------------------------------------ Ask AI per theme
+_PREFS = {"location": {"search_town": "Bristol"}}
+_ASK_COURSE = {"key": "powerbi", "label": "Power BI development", "kind": "gap", "type": None,
+               "count": 6, "examples": ["BI Analyst @ Acme", "Data Analyst @ Beta", "BI Analyst @ Acme"],
+               "course": "Microsoft PL-300 (Power BI Data Analyst)", "cv": r"(power bi|powerbi)",
+               "next_step": {"type": "Short course",
+                             "text": "Short course: Microsoft PL-300. It is not on your CV yet."}}
+
+
+def test_course_ai_prompt_carries_theme_count_examples_and_town(home):
+    p = holdback.ai_prompt(_ASK_COURSE, _PREFS)
+    assert "Power BI development" in p and "6 roles" in p
+    assert "BI Analyst @ Acme" in p and "Data Analyst @ Beta" in p
+    assert p.count("BI Analyst @ Acme") == 1                     # the same example is not repeated
+    assert "I'm near Bristol" in p
+    assert "cost (GBP)" in p and "free Skills Bootcamps" in p and "Advanced Learner Loan" in p
+    assert "best value option first" in p and "official course pages" in p
+    assert "for 1 role I'm targeting" in holdback.ai_prompt({**_ASK_COURSE, "count": 1}, _PREFS)
+
+
+def test_course_ai_prompt_never_claims_the_person_holds_the_qualification(home):
+    p = holdback.ai_prompt(_ASK_COURSE, _PREFS)
+    low = p.lower()
+    assert "i'm missing power bi development" in low
+    assert re.search(r"i (already )?(have|hold|completed|finished|got|earned)[^.]{0,40}power bi", low) is None
+    for bad in ("i hold", "i am certified", "i've completed", "already qualified", "my pl-300"):
+        assert bad not in low
+    assert "don't recommend anything i already have on my cv" in low      # ask, never assume
+
+
+def test_cv_wording_ai_prompt_quotes_the_line_and_bans_new_facts(home):
+    line = "Built a Power BI pick-rate dashboard fed from WMS exports"
+    t = {"key": "powerbi", "label": "Power BI development", "kind": "gap", "count": 4,
+         "cv": r"(power bi|powerbi)",
+         "next_step": {"type": "CV wording",
+                       "text": 'CV wording: your CV already shows this - surface it near the top for these '
+                               'roles and quote it as is: "' + line + '".'}}
+    p = holdback.ai_prompt(t, _PREFS)
+    assert 'My CV already shows: "' + line + '"' in p
+    assert "2-3" in p and "no new facts or numbers" in p
+    assert "you have" not in p.lower()
+
+
+def test_cv_wording_ai_prompt_falls_back_to_the_cv_when_the_step_was_reworded(home):
+    d = home / "profile"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "cv_content.json").write_text(json.dumps(
+        {"name": "Alex Morgan", "skill_groups": {"core": ["Tools", "SQL, Power BI, Excel"]}}), encoding="utf-8")
+    t = {"key": "powerbi", "label": "Power BI development", "kind": "gap", "count": 3,
+         "cv": r"(power bi|powerbi)", "next_step": {"type": "CV wording", "text": "Surface it near the top."}}
+    assert 'My CV already shows: "Skill: Power BI"' in holdback.ai_prompt(t, _PREFS)
+
+
+def test_search_and_hard_bar_ai_prompts_use_their_own_template(home):
+    loc = {"key": "location", "label": "Office location / commute", "kind": "gap", "count": 5,
+           "next_step": {"type": "Search change", "text": "Search change: tighten your location filters."}}
+    p = holdback.ai_prompt(loc, _PREFS)
+    assert "5 roles are marked down for Office location / commute" in p
+    assert "saved searches and filters" in p and "which preference to change" in p
+    cl = {"key": "clearance", "label": "Security clearance", "kind": "gap", "count": 3,
+          "next_step": {"type": "Accept", "text": "Accept: security clearance is a hard requirement."}}
+    a = holdback.ai_prompt(cl, _PREFS)
+    assert "Roles needing Security clearance keep appearing" in a
+    assert "roles that sponsor it" in a and "filter me out" not in a and "help me filter them out" in a
+    deg = {"key": "degree", "label": "Degree", "kind": "gap", "count": 7,
+           "next_step": {"type": "Accept", "text": "Accept: a degree is a fixed requirement."}}
+    d = holdback.ai_prompt(deg, _PREFS)                       # still worth researching, not a hard bar
+    assert "I'm missing Degree for 7 roles I'm targeting" in d
+    assert "courses or certifications" in d and "keep appearing" not in d
+
+
+def test_page_renders_one_ask_ai_button_per_theme_with_its_prompt(home):
+    from jobhunt import insights_page
+    c = advert_read.conn()
+    for i in range(6):
+        _add(c, "p%d" % i, gaps=["Power BI development"], title="BI Analyst", company="Acme")
+    for i in range(4):
+        _add(c, "d%d" % i, gaps=["security clearance"], title="Analyst", company="Beta")
+    body, script = insights_page.build()
+    assert body.count("data-insight-ask") == 2
+    assert '<button class="btn sm" data-insight-ask data-prompt="' in body
+    assert 'data-insight-label="Power BI development"' in body
+    assert "I&#x27;m missing Power BI development for 6 roles I&#x27;m targeting" in body
+    assert "Roles needing Security clearance keep appearing" in body
+    assert "Ask AI</button>" in body and "data-insight-ask" in script
+
+
+def test_page_ask_ai_prompt_is_escaped_and_no_ai_is_called_server_side(home, monkeypatch):
+    from jobhunt import insights_page
+    _seed(10, title='Role " onmouseover="alert(1)', company="Acme & Sons")
+    fake = _Fake(steps=["Try this instead"] * 5)
+    monkeypatch.setattr(holdback, "pick_provider", lambda name=None, prefs=None: ("fake", fake))
+    body, script = insights_page.build()
+    assert fake.calls == 0                                        # the prompt is a template, not a call
+    assert body.count("data-insight-ask") == 1
+    assert 'onmouseover="alert(1)' not in body                     # nothing breaks out of the attribute
+    assert "&quot; onmouseover=&quot;alert(1)" in body
+    assert "<script>alert" not in body
+
+
+def test_dashboard_serves_the_ask_ai_buttons(chat_server):
+    cl = chat_server(chat_on=False)              # no chat panel: the click falls back to a copyable box
+    c = advert_read.conn()
+    for i in range(10):
+        _add(c, "s%02d" % i, gaps=["security clearance"], title="BI Analyst", company="Acme")
+    code, html = cl.get("/insights")
+    assert code == 200
+    assert b"data-insight-ask" in html and b"data-prompt=" in html and b"Ask AI</button>" in html
+    assert b"Roles needing Security clearance keep appearing" in html
+    assert b'id="jhchat"' not in html and b"data-askai" not in html

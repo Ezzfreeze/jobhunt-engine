@@ -2,7 +2,9 @@
 """Insights tab (/insights): 'What's holding you back'.
 
 Server-rendered from holdback.py: the top recurring gaps across the real advert reads, each with a
-concrete next step. Everything is escaped; nothing here is invented.
+concrete next step. Everything is escaped; nothing here is invented. Each card also carries an
+"Ask AI" button whose prompt (holdback.ai_prompt) is the person's own AI doing the research in the
+chat panel - no AI runs on the server.
 """
 import html
 
@@ -23,9 +25,47 @@ CSS = r"""
 .hb .card .ex li::before{content:"·";position:absolute;left:2px;color:var(--gray-700)}
 .hb .card .next{border-top:1px solid var(--gray-300);padding-top:10px}
 .hb .card .next .txt{font-size:13px;line-height:1.5;margin-top:8px;overflow-wrap:anywhere}
+.hb .card .ask{margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hb .askbox{margin-top:10px}
+.hb .askbox textarea{width:100%;box-sizing:border-box;min-height:104px;background:var(--bg-200);border:1px solid var(--gray-300);border-radius:6px;color:var(--gray-1000);font:400 12px/1.45 var(--mono);padding:8px;resize:vertical}
+.hb .askbox .row2{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.hb .askbox .hint{color:var(--gray-900);font-size:12px}
 .hb .empty{border:1px solid var(--gray-300);border-radius:8px;background:var(--bg-100);padding:22px;max-width:640px}
 .hb .empty h2{font-size:15px;margin:0 0 6px}
 .hb .empty p{color:var(--gray-900);font-size:13px;margin:0}
+"""
+
+# The Ask AI button: window.jhChat sends the ready-made prompt; with the chat panel off (--no-chat,
+# the read-only dashboard, a remote page) the click shows the same prompt in a copyable box instead.
+ASK_JS = r"""
+(function(){
+function copyText(text,ta,btn){
+ function done(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy prompt'},1600)}
+ function selectIt(){if(ta){ta.focus();ta.select()}}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,selectIt);
+ else selectIt()}
+function showPrompt(b,prompt){
+ var box=document.createElement('div');box.className='askbox';
+ var ta=document.createElement('textarea');ta.readOnly=true;ta.rows=6;ta.value=prompt;ta.spellcheck=false;
+ ta.setAttribute('aria-label','Prompt to copy into your own AI');
+ var row=document.createElement('div');row.className='row2';
+ var btn=document.createElement('button');btn.type='button';btn.className='btn sm';btn.textContent='Copy prompt';
+ btn.addEventListener('click',function(){copyText(prompt,ta,btn)});
+ var hint=document.createElement('span');hint.className='hint';
+ hint.textContent='Ask AI is off here. Copy this prompt into your own AI.';
+ row.appendChild(btn);row.appendChild(hint);box.appendChild(ta);box.appendChild(row);
+ if(b.parentNode)b.parentNode.replaceChild(box,b)}
+document.addEventListener('click',function(ev){
+ var b=ev.target&&ev.target.closest?ev.target.closest('[data-insight-ask]'):null;
+ if(!b)return;
+ ev.preventDefault();
+ var prompt=b.getAttribute('data-prompt')||'';
+ var jc=window.jhChat;
+ if(jc&&typeof jc.open==='function'&&typeof jc.send==='function'){
+  if(typeof jc.setCtx==='function')jc.setCtx({label:'Insights \u00b7 '+(b.getAttribute('data-insight-label')||'theme')});
+  jc.open();jc.send(prompt);return}
+ showPrompt(b,prompt)});
+})();
 """
 
 CHIP = {"CV wording": "c-blue", "Short course": "c-amber", "Search change": "c-green", "Accept": "c-gray"}
@@ -39,6 +79,19 @@ def _chip(kind: str) -> str:
     return '<span class="chip ' + CHIP.get(kind, "c-gray") + '">' + _e(kind) + "</span>"
 
 
+def _ask(t: dict) -> str:
+    """The per-card Ask AI button; the prompt travels in an escaped data attribute."""
+    try:
+        prompt = holdback.ai_prompt(t)
+    except Exception:
+        prompt = ""
+    if not prompt:
+        return ""
+    return ('<div class="ask"><button class="btn sm" data-insight-ask data-prompt="' + _e(prompt)
+            + '" data-insight-label="' + _e(t.get("label") or "theme")
+            + '" title="Open the chat panel with a ready-made research prompt">Ask AI</button></div>')
+
+
 def _card(i: int, t: dict) -> str:
     track = t.get("track") or "main"
     meta = ("<b>" + str(t.get("count", 0)) + "</b> role" + ("" if t.get("count") == 1 else "s")
@@ -50,11 +103,11 @@ def _card(i: int, t: dict) -> str:
             '<h2>' + _e(t.get("label")) + '</h2></div>'
             '<p class="meta">' + meta + '</p>'
             + ('<ul class="ex">' + ex + "</ul>" if ex else "")
-            + '<div class="next">' + next_html + "</div></section>")
+            + '<div class="next">' + next_html + _ask(t) + "</div></section>")
 
 
 def build(days=None) -> tuple:
-    """(body, script) for ui.shell. Server-rendered; the script is empty."""
+    """(body, script) for ui.shell. Server-rendered; the script is only the Ask AI click handler."""
     res = holdback.insights(days=days or holdback.DEFAULT_DAYS)
     n, d = res.get("reads", 0), res.get("days", holdback.DEFAULT_DAYS)
     basis = "Based on " + str(n) + " advert read" + ("" if n == 1 else "s") + " in the last " + str(d) + " days."
@@ -80,4 +133,4 @@ def build(days=None) -> tuple:
     rank = "Ranked by how many roles hit the gap and how low they scored."
     return ('<style>' + CSS + '</style><div class="hb">' + head
             + '<p class="basis">' + _e(basis + " " + rank) + "</p>"
-            + '<div class="cards">' + cards + "</div></div>"), ""
+            + '<div class="cards">' + cards + "</div></div>"), ASK_JS
