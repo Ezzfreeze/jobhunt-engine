@@ -6,6 +6,8 @@ A local-first job-search engine that harvests UK roles, judges which ones you ca
 
 Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
+**Case study:** how it was framed, specified and delivered, and the decisions the evidence changed - [read it](docs/case-study/index.html) or [download the PDF](docs/case-study/case-study.pdf).
+
 ![Demo: a tour of the dashboard - Today, Discover with a role scored for fit and interview likelihood, a CV in CV Studio, a cover letter, interview prep, the Pipeline board, Automations and the Ask AI panel (fictional data)](docs/demo.gif)
 
 ![Discover: the jobs board with a role open](docs/screenshots/jobs.png)
