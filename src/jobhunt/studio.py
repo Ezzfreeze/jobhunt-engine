@@ -67,6 +67,16 @@ def _ready_to_apply_section():
         return ''
 
 
+def _holdback_teaser():
+    """One line pointing at the Insights tab: the top gap across the real advert reads.
+    '' when there is nothing to say; never raises, so a data problem cannot break Today."""
+    try:
+        from . import holdback
+        return holdback.teaser()
+    except Exception:
+        return ''
+
+
 def dashboard(listed, apps, saved, compact_pay, candidate=''):
     def load(name):
         return resource(name).read_text(encoding='utf-8')
@@ -84,6 +94,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
       <div id="studio" hidden>
       <div id="jh-today">
         {_digest_card()}
+        {_holdback_teaser()}
         <div class="coastal">{load('coast.svg')}<div><small id="jh-date"></small>
         <h1 id="greeting">Today</h1><p id="jh-summary"></p>
         <a class="jh-primary" href="#discover">Review matches →</a></div></div>
