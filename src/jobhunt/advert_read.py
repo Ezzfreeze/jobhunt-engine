@@ -145,9 +145,13 @@ def read_states(c=None, job_ids=None) -> dict:
 
 
 # ------------------------------------------------------------------ candidates
-def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
+def candidates(c, prefs, limit=None, job_id=None, skipped=None) -> list[dict]:
     """Jobs worth reading: past the hard filters, quick score >= pre-bar, not yet reviewed,
-    not read/attempted recently. Highest quick score first, then newest."""
+    not read/attempted recently. Highest quick score first, then newest.
+
+    The commute check (commute.py) drops roles whose advert names regular office days in a place
+    the person can't reach - no AI read is ever spent on them. `skipped`, when given, is filled
+    with {"too_far": n, "examples": [str, ...]} so the run note can report them."""
     rc = cfg(prefs)
     bar = prefs["report"]["min_score_to_list"]
     pre_bar = bar - int(rc["pre_bar_offset"])
@@ -175,10 +179,33 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
                 continue
             if floor and j.get("salary_max") and int(j["salary_max"]) < floor:
                 continue   # the whole range is below the floor: a hard filter, not worth a read
+        if not job_id and _too_far_to_commute(j, prefs, skipped):
+            continue       # office days in a place they can't reach: no read, no board clutter
         out.append(j)
         if limit and len(out) >= limit:
             break
     return out
+
+
+def _too_far_to_commute(job, prefs, skipped=None) -> bool:
+    """True when the commute check says the advert's office days are out of reach."""
+    try:
+        from . import commute
+        if not commute.enabled(prefs):
+            return False
+        office_text = " ".join(str(job.get(k) or "") for k in ("title", "description"))
+        res = commute.classify(job, prefs, office_text=office_text)
+    except Exception:   # a parsing problem must never stop a read
+        return False
+    if res.get("verdict") != "too_far":
+        return False
+    if skipped is not None:
+        skipped["too_far"] = int(skipped.get("too_far") or 0) + 1
+        note = commute.flag_text(res)
+        examples = skipped.setdefault("examples", [])
+        if note not in examples and len(examples) < 3:
+            examples.append(note)
+    return True
 
 
 def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
@@ -197,27 +224,30 @@ def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
                      "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
+    out = [j for j in out if not _too_far_to_commute(j, prefs)]   # unreachable office days: never read
     return out[:limit] if limit else out
 
 
-def coverage(prefs=None) -> dict:
+def coverage(prefs=None, c=None) -> dict:
     """How well adverts are being read: {unread, needs_browser, read_today, failed}.
     unread = open candidate roles with no real read yet (including the browser and failed ones);
     needs_browser = of those, the ones waiting for the browser sweep; failed = fetch failed, will retry."""
     from . import score
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
-    c = conn()
+    c = c or conn()
     reviewed = _reviewed_ids(c)
     adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+    rows = c.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     unread = nb = failed = 0
     for r in rows:
-        jid = r[0]
+        jid = r["job_id"]
         if jid in reviewed:
             continue
+        if _too_far_to_commute(dict(r), prefs):
+            continue      # counted as skipped by the reader, not as an unread role waiting for a read
         unread += 1
         if adv.get(jid) in ("needs_browser", "blocked"):
             nb += 1
@@ -690,7 +720,8 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     started = now()
     c = conn()
     bar = prefs["report"]["min_score_to_list"]
-    cands = candidates(c, prefs, limit=None, job_id=job_id)
+    skipped = {}
+    cands = candidates(c, prefs, limit=None, job_id=job_id, skipped=skipped)
     key, prov = pick_provider(provider, rc)
     ai = prov is not None
     left = max(0, int(rc["daily_cap"]) - ai_reads_today(c)) if ai else None
@@ -764,6 +795,10 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
 
     n = len(results)
     bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
+    n_skip = int(skipped.get("too_far") or 0)
+    if n_skip:
+        why = f" ({'; '.join(skipped.get('examples') or [])})" if skipped.get("examples") else ""
+        bits.append(f"{n_skip} skipped: office days too far{why}")
     if failed:
         bits.append(f"{len(failed)} fetch failed")
     if over_cap:
@@ -789,6 +824,7 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     return {"read": n, "promoted": promoted, "dropped": dropped, "needs_browser": len(needs_browser),
             "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
             "provider": key if ai else "rules", "note": note, "candidates": len(cands),
+            "skipped_too_far": n_skip,
             "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
                       "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
 

@@ -40,9 +40,29 @@ Hourly and day rates are converted to annual figures (37.5 h × 52 weeks; about 
 | `search_radius_miles` | Radius for local searches |
 | `remote_ok`, `hybrid_ok` | Whether you'll consider these work styles |
 | `relocate` | Informational. JobHunt assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
+| `commute_check` | Default `true`. Reads the office days an advert names ("2 days a week in Birmingham") and skips roles whose office days are out of reach **before any AI read is spent**; on the board they are capped at 25 with the flag `office days too far`. Set `false` to switch the whole check off. See [Commute check](#commute-check) |
 | `country_indeed` | Indeed country for JobSpy (default `"UK"`) |
 | `remote_search_location` | Location used for remote searches (default `"United Kingdom"`) |
 | `commute_minutes_max` | Informational |
+
+### Commute check
+
+Hybrid adverts often name their office days in the text: "2 days a week in Birmingham", "hybrid (3 days office)", "office-based in Leeds". Those roles pass a title/keyword pre-filter, so they used to be fetched and sent to your AI even though nobody in Plymouth can attend them. The commute check reads those office days and classifies each open role:
+
+| Verdict | Meaning |
+|---|---|
+| `remote` | The advert is remote-only (or the location says remote): no office days to attend |
+| `local` | The office place (or the location) matches `commutable` / `search_town` |
+| `reachable` | Office days in a named place that is **not** on your list - maybe reachable by train, so it is not skipped |
+| `occasional` | Remote/hybrid with rare travel (about one day a month at most), or "occasional travel" wording |
+| `too_far` | At least one office day a week somewhere you cannot reach |
+| `unknown` | The advert does not say clearly enough - the check never guesses |
+
+- **Before the AI read:** `too_far` roles are dropped from the candidate list, so no fetch and no AI read is spent on them. The run note says `N skipped: office days too far`.
+- **On the board:** they stay visible but the pre-score is capped at 25 and the flag `office days too far (2 days/week in Birmingham)` is added. Nothing is ever excluded - a deliberate search still finds them.
+- **Where to look:** the **Commute** page (`/commute`, under **More**) shows the counts, the too-far and occasional roles with the reason the check parsed, and how to switch it off. `jobhunt commute [--job ID]` prints the same verdicts in the terminal.
+- `remote_ok: false` makes remote-only roles `too_far`; `hybrid_ok: false` does the same for hybrid; `relocate: true` ignores distance entirely.
+- Switch it all off with `"location": {"commute_check": false}`.
 
 ## `tracks`
 

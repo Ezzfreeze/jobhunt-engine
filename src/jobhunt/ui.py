@@ -170,13 +170,15 @@ ICONS = {
     "play": '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>',
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
     "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
+    "commute": '<svg viewBox="0 0 16 16"><path d="M8 1.75 13.5 6.5H11v7H5v-7H2.5z"/><path d="M6.25 13.5v-3h3.5v3"/></svg>',
 }
 MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
         '<rect width="36" height="36" rx="10" fill="#155540"/>'
         '<path d="M7 25 17 11l4 6 4-6h4L19 26l-4-6-4 5Z" fill="#e1efac"/></svg>')
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
-       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"),
+       ("commute", "/commute", "Commute", "commute"), ("stats", "/stats", "Stats", "stats"),
        ("automations", "/automations", "Automations", "auto")]
 
 e = lambda s: html.escape(str(s if s is not None else ""))

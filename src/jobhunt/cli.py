@@ -344,6 +344,43 @@ def cmd_read(a):
     return 0
 
 
+def cmd_commute(a):
+    """Show what the commute check makes of the open roles (or one job with --job)."""
+    from . import commute, db, score
+    prefs = score.load_prefs()
+    jid = getattr(a, "job", None)
+    c = db.init_db()
+    if jid:
+        rows = commute.classify_board(c, prefs, job_id=jid)
+        if not rows:
+            return _err(f"no job {jid!r}")
+    else:
+        rows = commute.classify_board(c, prefs)
+    if a.json:
+        _print_json(rows)
+        return 0
+    if not commute.enabled(prefs):
+        print("Commute check: OFF (location.commute_check = false in preferences.json).")
+    counts = commute.counts(rows, prefs)
+    if not rows:
+        print("No open roles to classify - run `jobhunt run` first.")
+        return 0
+    for r in rows:
+        v = commute.verdict_key(r.get("verdict"))
+        days = r.get("days_text") or "-"
+        place = r.get("place") or "-"
+        print(f"[{v:>10}] {r['job_id']}  {str(r.get('title'))[:40]:40} {str(r.get('company'))[:20]:20} "
+              f"{days:>12}  {place[:22]:22}  {r.get('reason')}")
+    order = ("too_far", "occasional", "local", "remote", "reachable", "unknown")
+    summary = ", ".join(f"{counts.get(k, 0)} {k}" for k in order if counts.get(k, 0))
+    print(f"\n{len(rows)} open role(s): {summary or 'nothing classified'}")
+    skipped = counts.get("too_far", 0)
+    if skipped:
+        print(f"{skipped} role(s) are skipped before the AI read (office days too far). "
+              f"Switch off with location.commute_check = false in preferences.json.")
+    return 0
+
+
 def cmd_skip(a):
     from . import fit_feedback
     res = fit_feedback.skip_job(a.job_id, a.reason or "", a.chip or [], trigger="cli")
@@ -742,6 +779,10 @@ def build_parser():
                    help="list roles whose adverts block plain fetches (for a browser read by your AI)")
     p.add_argument("--status", action="store_true",
                    help="show read coverage: unread / need the browser / read today / failed")
+    p.add_argument("--json", action="store_true")
+
+    p = add("commute", cmd_commute, "Check office days against your commute (what the board skips and why)")
+    p.add_argument("--job", metavar="JOB_ID", help="classify just this job")
     p.add_argument("--json", action="store_true")
 
     p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")
