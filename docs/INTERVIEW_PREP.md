@@ -27,6 +27,10 @@ went and get a thank-you email drafted.
 
 ![Prep workspace](screenshots/prep_page.png)
 
+In the dark theme:
+
+![Prep workspace, dark theme](screenshots/prep_page_dark.png)
+
 ## 1. The story bank
 
 Stories use STAR: **S**ituation, **T**ask, **A**ction, **R**esult. Your AI drafts them from your CV facts, and every story
@@ -101,6 +105,8 @@ scoring 2 or less go on a **Revisit these** list. Practice never changes your se
 tools, and the person's banned phrases are stripped from the feedback too.
 
 ![Practice](screenshots/prep_practice.png)
+
+![Practice, dark theme](screenshots/prep_practice_dark.png)
 
 ## Day-of page
 
