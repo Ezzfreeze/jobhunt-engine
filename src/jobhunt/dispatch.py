@@ -97,24 +97,43 @@ def conn():
 _detect_cache: dict = {}
 
 
-def worker_key(prefs=None, tools=None) -> str | None:
-    """The AI that takes hand-offs: preferences ``ai.worker`` if set, else the first one found."""
+def worker_key(prefs=None, tools=None, task="handoffs") -> str | None:
+    """The selected worker for hand-offs (or the browser-read task), via shared routing."""
     try:
-        if prefs is None:
+        from . import ai_routing
+        p = prefs
+        if p is None:
             from . import score
-            prefs = score.load_prefs()
-        chosen = ((prefs or {}).get("ai") or {}).get("worker")
+            p = score.load_prefs()
+        ai = (p or {}).get("ai") or {}
+        task_name = str(task or "handoffs")
+        route_task = "browser_reads" if task_name in ("browser_read", "browser_reads") else "handoffs"
+        if "default" in ai or (ai.get("tasks") or {}).get(route_task) is not None:
+            spec, _why = ai_routing.resolve(route_task, p)
+            key = ai_routing.spec_provider(spec) if spec not in ("rules", "template") else None
+            return key if key in WORKERS else None
+        if route_task == "browser_reads":
+            if "default" in ai or (ai.get("tasks") or {}).get("browser_reads") is not None:
+                spec, _why = ai_routing.resolve("browser_reads", p)
+                key = ai_routing.spec_provider(spec) if spec not in ("rules", "template") else None
+                return key if key == "claude" else None
+            # Legacy homes without a dedicated browser route kept the old Claude-only behavior.
+            legacy_worker = ai.get("worker")
+            if legacy_worker:
+                return "claude" if legacy_worker == "claude" else None
+            return "claude"
+        chosen = ai.get("worker")
         if chosen in ("none", "off", ""):
             return None
         if chosen:
-            return chosen
+            return ai_routing.spec_provider(chosen)
     except Exception:
         pass
     from . import ai_detect
     if tools is None:
         import time
         hit = _detect_cache.get("tools")
-        if hit and time.monotonic() - hit[0] < 300:   # detection on every upload/remap was slow
+        if hit and time.monotonic() - hit[0] < 300:
             tools = hit[1]
         else:
             tools = ai_detect.detect(check_versions=False)
@@ -259,11 +278,11 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 and dt.datetime.now() - _fail["at"] < dt.timedelta(minutes=BACKOFF_MINUTES)):
             return {"ok": False, "state": "backoff", "error": _fail["msg"]}
         rk = run_key(task)
-        key = worker_key()
+        key = worker_key(task=rk)
         exe = worker_exe(key) if key else None
         if not key or not exe:
             return _failed(c, rk, "No AI tool found to hand tasks to (install Claude Code, Codex, Gemini CLI or "
-                                  "Antigravity, or set ai.worker in preferences) - task left queued")
+                                  "Antigravity, or set ai.default / ai.tasks.handoffs in preferences) - task left queued")
         cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key))
         if dry_run:
             return {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}

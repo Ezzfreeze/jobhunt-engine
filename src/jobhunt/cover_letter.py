@@ -33,7 +33,7 @@ from pathlib import Path
 from . import paths
 
 DEFAULTS = {
-    "provider": None,      # None = review.provider, else the hand-off AI; "template" / "rules" = no AI
+    "provider": None,      # Legacy compatibility; task routing now lives in preferences.ai
     "model": None,
     "tone": "warm",
     "length": "standard",
@@ -277,9 +277,9 @@ def advert_and_read(job: dict, ensure_read=True, provider_key=None, log=print) -
         except Exception as e:   # no network etc. - write from what we have
             log(f"  could not fetch the advert ({e}); using the saved description")
     rv = c.execute("SELECT * FROM reviews WHERE job_id=?", (jid,)).fetchone()
-    if not rv and ensure_read and provider_key not in (None, "template", "rules"):
-        try:   # read it properly first, so the letter uses the same haves/gaps the board shows
-            advert_read.run(job_id=jid, provider=provider_key, trigger="cover", log=lambda *_: None)
+    if not rv and ensure_read:
+        try:   # advert reads always use their own task route, never the cover-letter model
+            advert_read.run(job_id=jid, trigger="cover", log=lambda *_: None)
             rv = c.execute("SELECT * FROM reviews WHERE job_id=?", (jid,)).fetchone()
         except Exception:
             rv = None
@@ -586,28 +586,20 @@ def template_letter(job: dict, c: dict, read: dict, advert: str, tone: str) -> d
 
 # ------------------------------------------------------------------ provider
 def pick_provider(name=None, rc=None):
-    """(key, provider|None). 'template' / 'rules' / nothing found -> (template, None)."""
-    rc = rc or cfg()
-    key = name or rc.get("provider")
-    if not key:
-        try:
-            from . import advert_read
-            key = advert_read.cfg().get("provider")
-        except Exception:
-            key = None
-    if key in ("template", "rules", "none", "off"):
-        return "template", None
-    from . import ai_runner
-    if not key:
-        try:
-            from . import dispatch
-            key = dispatch.worker_key()
-        except Exception:
-            key = None
-    if not key:
-        return "template", None
+    """(key, provider|None). Uses cover_letters routing; explicit names stay supported."""
+    from . import ai_routing, score
+    if rc and rc.get("_prefs"):
+        prefs = rc["_prefs"]
+    else:
+        prefs = score.load_prefs()
+    if name == "fake" or (name is None and (rc or {}).get("provider") == "fake"):
+        # Explicit test/development provider; never a persisted routing choice.
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    spec = ai_routing.validate_spec(name) if name else ai_routing.resolve("cover_letters", prefs)[0]
     try:
-        return key, ai_runner.get(key, model=rc.get("model"))
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "template"), prov
     except Exception:
         return "template", None
 

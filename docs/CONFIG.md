@@ -178,6 +178,14 @@ Default look for generated CVs. Leave it out to keep the original classic PDF.
 
 Designs you save in CV Studio are templates named `my-...`; use them like any other, with palette `"custom"` for the design's own colours. See [CV_STUDIO.md](CV_STUDIO.md).
 
+## `ai` (optional): task-based AI routing
+
+The AI selected during `jobhunt setup` is saved as `ai.default` and used for every AI task unless an individual task override is set in `ai.tasks`. Inspect or edit routing with `jobhunt ai` and `jobhunt ai set <task|default> <spec>`; dashboard changes are on Profile → AI & models and are previewed and snapshotted.
+
+Provider specs are `claude`, `codex`, `gemini`, `antigravity`, `ollama[:model]`, `rules` / `template` (no AI), or an OpenAI-compatible object with `provider`, `model`, `base_url` and optional `api_key_env`. Task keys: `reads`, `browser_reads`, `cover_letters`, `interview_prep`, `cv_design`, `insights_wording`, `chat` and `handoffs`.
+
+Existing `ai.worker`, `review.provider` and `cover_letter.provider` settings remain read-only legacy fallbacks and are not automatically rewritten.
+
 ## `review` (optional): automatic advert reading
 
 After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
@@ -223,7 +231,7 @@ See [COVER_LETTERS.md](COVER_LETTERS.md).
 
 | Field | Default | Meaning |
 |---|---|---|
-| `provider` | (`review.provider`, else your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
+| `provider` | legacy, replaced by `ai.tasks.cover_letters` / `ai.default` | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
 | `model` | | Model name for the provider |
 | `tone` | `warm` | `warm`, `direct` or `formal` |
 | `length` | `standard` | `short` (150-250 words), `standard` (250-400) or `long` (380-550) |

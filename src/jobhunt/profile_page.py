@@ -100,6 +100,10 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 11px var(--mono)}
 .pf-prev{width:100%;height:420px;border:1px solid var(--gray-300);border-radius:6px;background:#fff;margin-top:8px}
 .pf-empty{padding:16px;color:var(--gray-700);font-size:12px}
+.ai-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,280px);gap:6px 16px;padding:12px 16px;border-top:1px solid var(--gray-300);align-items:center}
+.ai-route .meta{min-width:0}.ai-route .model{font-weight:500}.ai-route .why,.ai-route .rec{font-size:12px;color:var(--gray-700);line-height:1.5;overflow-wrap:anywhere}.ai-route .rec{grid-column:1/-1;color:var(--blue-800)}
+.ai-route select{width:100%}
+@media(max-width:640px){.ai-route{grid-template-columns:minmax(0,1fr)}}
 .pf-more{background:none;border:0;color:var(--gray-700);font:400 12px var(--sans);cursor:pointer;padding:0 4px}
 .pf-more:hover{color:var(--gray-1000)}
 .pf-chips [hidden]{display:none}
@@ -244,6 +248,58 @@ def _settings_card(sv: dict) -> str:
             f'<div class="pf-diff" id="setdiff" hidden></div></section>')
 
 
+def _ai_card(prefs: dict) -> str:
+    from . import ai_routing
+    rows = ai_routing.routing_table(prefs)
+    opts = ai_routing.options(prefs)
+    default, default_why = ai_routing.resolve("default", prefs)
+    option_html = ['<option value="default">Use default</option>']
+    for spec, label in opts:
+        value = json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
+        option_html.append(f'<option value="{e(value)}">{e(label)}</option>')
+    no_ai_value = json.dumps("rules")
+    option_html.append(f'<option value="{e(no_ai_value)}">No AI</option>')
+    select_options = "".join(option_html)
+    task_rows = []
+    for row in rows:
+        task_cfg = (prefs.get("ai") or {}).get("tasks") or {}
+        current = task_cfg.get(row["task"], "default")
+        current_value = "default" if current in (None, "") else json.dumps(current, ensure_ascii=False, separators=(",", ":"))
+        rendered_options = select_options.replace('value="default"',
+                                                   'value="default"' + (' selected' if current_value == "default" else ''), 1)
+        rendered_options = rendered_options.replace('value="' + e(no_ai_value) + '"',
+                                                     'value="' + e(no_ai_value) + '"' + (' selected' if current_value == no_ai_value else ''), 1)
+        # Mark a concrete spec's detected/configured option as selected without interpolating raw data.
+        if current_value not in ("default", no_ai_value) and all(e(current_value) not in x for x in option_html):
+            rendered_options = rendered_options.replace('value="' + e(current_value) + '"',
+                                                         'value="' + e(current_value) + '" selected', 1)
+        recommendation = ('<div class="rec">' + e(row["recommended"]) + '</div>') if row["recommended"] else ""
+        task_rows.append(
+            f'<div class="ai-route" data-ai-task="{e(row["task"])}"><div class="meta">'
+            f'<div class="model">{e(row["label"])}: {e(row["model"])}</div>'
+            f'<div class="why">{e(row["why"])}</div></div>'
+            f'<select class="pf-in ai-choice" aria-label="AI for {e(row["label"])}">{rendered_options}</select>'
+            f'{recommendation}</div>')
+    default_options = [f'<option value="{e(no_ai_value)}">No AI</option>']
+    default_options.extend(f'<option value="{e(json.dumps(spec, ensure_ascii=False, separators=(",", ":")))}">{e(label)}</option>'
+                           for spec, label in opts)
+    default_value = json.dumps(default, ensure_ascii=False, separators=(",", ":"))
+    if default_value == no_ai_value:
+        default_options[0] = default_options[0].replace('value="' + e(no_ai_value) + '"',
+                                                        'value="' + e(no_ai_value) + '" selected', 1)
+    else:
+        default_options = [x.replace('value="' + e(default_value) + '"',
+                                     'value="' + e(default_value) + '" selected', 1) for x in default_options]
+    return (f'<section class="panel" id="ai-models"><div class="ph"><h2>AI &amp; models</h2>'
+            f'<span class="sub">your setup choice is the default for every task</span></div>'
+            f'<div class="ai-route"><div class="meta"><div class="model">Default: {e(ai_routing.provider_name(default))}</div>'
+            f'<div class="why">{e(default_why)}</div></div>'
+            f'<select class="pf-in" id="ai-default" aria-label="Default AI">{"".join(default_options)}</select></div>'
+            f'{"".join(task_rows)}<div class="pf-acts"><span class="note" id="aierr"></span>'
+            f'<button class="btn sm" data-aiprev>Review AI changes</button></div>'
+            f'<div class="pf-diff" id="aidiff" hidden></div></section>')
+
+
 def _history_card(hist: list) -> str:
     if not hist:
         rows = '<tr><td colspan="3" class="dimmer" style="height:40px">No saves yet - the first change you confirm will appear here.</td></tr>'
@@ -276,7 +332,7 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
             f'<a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
             f'{_strip(s, len(hist))}{_nudges(ns)}'
             f'<div class="pf-g"><div>{_cv_card(s, content)}</div><div>{_interview_card(qa)}</div></div>'
-            f'{_settings_card(sv)}{_history_card(hist)}')
+            f'{_settings_card(sv)}{_ai_card(prefs)}{_history_card(hist)}')
     return body, COMMON_JS + PROFILE_JS + SETTINGS_JS + HISTORY_JS
 
 
@@ -399,6 +455,20 @@ document.querySelectorAll('[data-chips]').forEach(box=>{const inp=box.querySelec
 """
 
 SETTINGS_JS = r"""
+const aiDefault=document.getElementById('ai-default');
+if(aiDefault){document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiprev]');if(!b)return;
+ const spec=v=>{try{return JSON.parse(v)}catch(err){return v}};
+ const changes={default:spec(aiDefault.value),tasks:{}};
+ document.querySelectorAll('[data-ai-task]').forEach(r=>{changes.tasks[r.dataset.aiTask]=r.querySelector('select').value==='default'?'default':spec(r.querySelector('select').value)});
+ const r=await pact('ai_preview',{routing:changes});document.getElementById('aierr').textContent=(r.errors||[]).join(' · ');
+ if(!r.ok){show('aidiff','');return}show('aidiff','<div class="pf-dh">Proposed AI routing changes</div>'+difflist(r.diff)+
+ (r.diff.length?confirmBar('aidiff','Save AI routing','data-aisave'):''))});
+ document.addEventListener('click',async e=>{const b=e.target.closest('[data-aisave]');if(!b)return;b.disabled=true;
+ const spec=v=>{try{return JSON.parse(v)}catch(err){return v}};const routing={default:spec(aiDefault.value),tasks:{}};
+ document.querySelectorAll('[data-ai-task]').forEach(r=>{routing.tasks[r.dataset.aiTask]=r.querySelector('select').value==='default'?'default':spec(r.querySelector('select').value)});
+ const r=await pact('ai_save',{routing});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
+ toast('AI routing saved');setTimeout(()=>location.reload(),500)});
+}
 document.getElementById('setform').addEventListener('submit',e=>e.preventDefault());
 function form(){const f=document.getElementById('setform');const o={};
  f.querySelectorAll('input.pf-in,select.pf-in,input[type=hidden]').forEach(i=>{if(i.name)o[i.name]=i.value});
@@ -561,6 +631,19 @@ def handle_action(data: dict) -> tuple[int, dict]:
             if a == "settings_save":
                 if diff:
                     profile.save_prefs(new, "quick settings: " + "; ".join(diff)[:150])
+                return 200, {"ok": True, "saved": bool(diff)}
+            return 200, {"ok": True, "diff": diff, "errors": []}
+        if a in ("ai_preview", "ai_save"):
+            routing = data.get("routing") if isinstance(data.get("routing"), dict) else {}
+            old = profile.load_prefs()
+            task_updates = routing.get("tasks") if "tasks" in routing else None
+            new, errs = profile.apply_ai_routing(old, routing.get("default"), task_updates)
+            if errs:
+                return 200 if a == "ai_preview" else 400, {"ok": False, "errors": errs}
+            diff = profile.settings_diff(old, new)
+            if a == "ai_save":
+                if diff:
+                    profile.save_prefs(new, "AI routing: " + "; ".join(diff)[:150])
                 return 200, {"ok": True, "saved": bool(diff)}
             return 200, {"ok": True, "diff": diff, "errors": []}
         if a in ("nudge_preview", "nudge_save"):

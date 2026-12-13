@@ -32,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 from . import ai_detect, chat_tools, paths
@@ -694,19 +695,21 @@ _ORDER = ["claude", "codex", "gemini", "antigravity", "ollama"]
 _FAKE: dict = {}
 
 
-def build(key, tools_found=None) -> ChatProvider | None:
+def build(key, tools_found=None, model=None) -> ChatProvider | None:
     if key == "fake":
         return FakeChat()
     from . import dispatch
     if key == "ollama":
         models = ai_detect.ollama_models()
+        if model:
+            return OllamaChat(model)
         if not models:
             return OllamaChat(None)
         from . import ai_runner
         return OllamaChat(ai_runner.pick_ollama_model(models))
     exe = dispatch.worker_exe(key)
     cls = {"claude": ClaudeChat, "codex": CodexChat, "gemini": GeminiChat, "antigravity": AgyChat}.get(key)
-    return cls(exe) if cls and exe else None
+    return cls(exe, model=model) if cls and exe else None
 
 
 def availability(key) -> dict:
@@ -734,36 +737,57 @@ def describe(p: ChatProvider | None, reason: str = "") -> dict:
 
 
 def choose(viewer_choice=None, found=None) -> tuple[ChatProvider | None, str, list]:
-    """(provider, reason-if-none, [{key,name,ok,reason}]). Order: viewer choice, the hand-off AI, then ORDER."""
+    """(provider, reason-if-none, listing). An explicit viewer choice wins; otherwise use chat routing."""
     if os.environ.get("JOBHUNT_FAKE_CHAT"):
         if _FAKE.get("path") != os.environ["JOBHUNT_FAKE_CHAT"]:   # one scripted instance per script file
             _FAKE.update(path=os.environ["JOBHUNT_FAKE_CHAT"], p=FakeChat())
         p = _FAKE["p"]
         return p, "", [{"key": "fake", "name": NAMES.get(p.display_key or "fake"), "ok": True, "reason": ""}]
-    from . import dispatch
+    from . import ai_routing
     if found is None:
-        found = {t.key for t in ai_detect.detect(check_versions=False) if t.found}
+        try:
+            found = {t.key for t in ai_detect.detect(check_versions=False) if t.found}
+        except TypeError:
+            found = {t.key for t in ai_detect.detect() if t.found}
     listing, chosen, first_reason = [], None, ""
+    chosen_model = None
     try:
-        wk = dispatch.worker_key()
-    except Exception:
-        wk = None
-    order = [k for k in [viewer_choice, wk] + _ORDER if k]
+        if viewer_choice is None or viewer_choice == "":
+            spec, _why = ai_routing.resolve("chat")
+            if spec in ("rules", "template"):
+                chosen_key = None
+                first_reason = "No AI selected for the chat panel"
+            else:
+                chosen_key = ai_routing.spec_provider(spec)
+            chosen_model = spec.get("model") if isinstance(spec, dict) else (spec.split(":", 1)[1] if isinstance(spec, str) and spec.startswith("ollama:") else None)
+        else:
+            chosen_key = viewer_choice
+            spec = None
+    except (ValueError, TypeError):
+        chosen_key = None
+    if viewer_choice is not None and viewer_choice != "":
+        spec = None
+    order = [] if chosen_key in (None, "rules", "template") else [chosen_key]
+    order += [key for key in _ORDER if key != chosen_key]
     seen = set()
     for k in order:
         if k in seen or k not in _ORDER:
             continue
         seen.add(k)
         if k not in found:
+            if k == chosen_key and not first_reason:
+                first_reason = f"{NAMES.get(k, k)} selected for chat is not detected"
+            elif not first_reason:
+                first_reason = "No AI that can chat was found"
             continue
-        p = build(k)
+        p = build(k, model=chosen_model if k == chosen_key else None)
         ok, why = (p.available() if p else (False, "not installed"))
         row = {"key": k, "name": NAMES.get(k, k), "ok": ok, "reason": why}
         if k in OPTIN and p and not ok and not opted_in(k):
             row["optin"] = OPTIN[k][1]
         listing.append(row)
-        if ok and chosen is None:
+        if ok and chosen is None and k == chosen_key:
             chosen = p
-        elif not ok and not first_reason and k == (viewer_choice or wk):
+        elif not ok and not first_reason and k == chosen_key:
             first_reason = why
     return chosen, ("" if chosen else (first_reason or "No AI that can chat was found")), listing
