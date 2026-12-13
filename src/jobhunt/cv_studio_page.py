@@ -74,10 +74,10 @@ def build(prefs=None) -> tuple[str, str]:
 CSS = r"""
 .cs-design .cs-body{padding:16px;display:grid;gap:10px}.cs-lab{font-weight:600}
 .cs-design textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:72px}
-.cs-chips{display:flex;flex-wrap:wrap;gap:6px}.cs-chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}
+.cs-chips{display:flex;flex-wrap:wrap;gap:6px}.cs-chip{font-size:12px;padding:4px 10px;min-height:24px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}
 .cs-chip:hover,.cs-chip:focus-visible{border-color:var(--blue-700,#2563eb)}
 .cs-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cs-row label{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.cs-versions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs-versions button.on{background:var(--blue-700,#2563eb);color:#fff;border-color:transparent}
+.cs-versions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs-versions button.on{background:var(--blue-700,#2563eb);color:var(--bg-200,#fff);border-color:transparent}
 .cs-badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
 .cs-badge.ok{color:var(--green-700,#15803d)}.cs-badge.warn{color:var(--amber-700,#b45309)}
 .cs-checks{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.cs-notes{font-size:12px;color:var(--gray-700,#888);margin:0;padding-left:18px}
