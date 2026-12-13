@@ -74,6 +74,8 @@ jobhunt serve       # open the dashboard at http://127.0.0.1:8765
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
 
+New here? **[docs/GUIDE.md](docs/GUIDE.md)** is the user guide: a day-by-day walkthrough of your first week, every page, the settings that matter, troubleshooting and privacy.
+
 ### Everyday commands
 
 | Command | What it does |
