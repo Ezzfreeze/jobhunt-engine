@@ -12,7 +12,7 @@ went and get a thank-you email drafted.
 | Where | What |
 |---|---|
 | `/prep` (More → Interview prep, or Today's list) | **The hub:** every screening, assessment and interview, how soon it is ("in 3 days"), a readiness meter, and **Start prep** for any without a pack |
-| Jobs page → Applications | A **Prep** link on every application that's in progress (**Prep ✓** once a pack is ready) |
+| Pipeline | A **Prep** link on every application that's in progress (**Prep ✓** once a pack is ready) |
 | `/prep/<application id>` | **The workspace:** a section rail with ticks, the pack in the middle, and side cards for readiness, the role, the CV and cover letter you actually sent, the questions you'll ask and your matching stories. Every section can be marked reviewed, edited, regenerated on its own, printed, or downloaded as PDF, DOCX or Markdown |
 | `/prep/<application id>/practice` | **Practice:** one question at a time, an optional timer, a big dictation-friendly box, and a 1-5 score with feedback |
 | `/prep/<application id>/day` | **Day-of page:** a printable, phone-friendly one-pager |
@@ -131,7 +131,7 @@ said what *you* did, whether you finished with a result).
 **How did it go?** saves your notes, logs the interview (or the next step: assessment, offer, rejected) as a
 **self-reported** outcome on the application, and drafts a short thank-you email. JobHunt **never sends email**: you
 copy it, or press **Open in my mail app**, which opens a pre-filled draft in your own mail client. A follow-up date
-(default 7 days) appears next to the application on the Jobs page.
+(default 7 days) appears next to the application in Pipeline.
 
 ## When packs get built
 
