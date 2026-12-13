@@ -159,6 +159,7 @@
   }
  },
  "scoring": {
+  "track_record": true,
   "weights": {
    "fit": 40,
    "money": 25,

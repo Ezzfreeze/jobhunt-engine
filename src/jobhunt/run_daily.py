@@ -153,6 +153,11 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
     print("\nTop picks:")
     for i, j in enumerate(listed[: prefs['report']['top_n']], 1):
         print(f"  {i:2}. [{j['score']}] {j['track'][:5]:5} {str(j.get('title'))[:44]:44} {j.get('salary_text') or ''}")
+    try:
+        from . import track_record
+        track_record.load_model(conn, prefs=prefs)
+    except Exception as e:
+        print(f"Track-record refresh skipped: {e}")
     return {"scored": len(scored), "new": new_count, "listed": len(listed), "report": os.path.abspath(html_path),
             "advert_read": read}
 

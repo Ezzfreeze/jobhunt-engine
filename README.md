@@ -59,6 +59,7 @@ JobHunt Engine complements [ai-job-search](https://github.com/ai-job-search-dev/
 
 - One day's harvest of **168 roles came down to 4 worth applying for** after the adverts were read; keyword scoring alone had put 89 above the bar. That gap is why advert reading overrides keywords.
 - Within a few weeks the outcome stats showed which role types and work styles were actually converting, and that roles rated "60%+ likely" were being over-scored. The scoring weights were rebalanced the same day.
+- The **Track record** page (`/track-record`, `jobhunt track-record`) now calibrates read likelihoods against each user's own interview outcomes and learns strongly-shrunk factor offsets. With little history it stays close to the original read and labels the prediction as learning; unread adverts remain capped at 65%.
 - Reconciliation checks caught dead and duplicate adverts, applications missing from the board, and a date error in a CV template. Each one became an automated rule.
 
 ## Quick start

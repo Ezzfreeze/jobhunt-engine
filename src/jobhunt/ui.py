@@ -156,6 +156,9 @@ table.jobs tbody tr:hover .btn.ghost{color:var(--gray-1000);border-color:var(--g
 .tg{font:400 11px var(--mono);color:var(--gray-700);margin-right:10px}
 table.jobs tbody tr td{opacity:var(--fade,1)}table.jobs tbody tr:hover td{opacity:1}
 .whyt{color:var(--gray-700)}
+.tr-adj{margin-top:3px;font-size:12px;color:var(--green-700)}
+.tr-adj.tr-low{color:var(--gray-600);opacity:.72}
+.tr-learn,.tr-why{color:var(--gray-700)}
 .pfoot{margin-top:-1px}
 .empty{padding:32px 16px;color:var(--gray-700);text-align:center}
 #toast{position:fixed;right:24px;bottom:24px;background:var(--gray-1000);color:#000;font-size:13px;font-weight:500;padding:10px 14px;border-radius:8px;opacity:0;transform:translateY(6px);transition:opacity .15s,transform .15s;pointer-events:none;z-index:20}
@@ -177,6 +180,7 @@ MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
        ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("track-record", "/track-record", "Track record", "stats"),
        ("automations", "/automations", "Automations", "auto")]
 
 e = lambda s: html.escape(str(s if s is not None else ""))

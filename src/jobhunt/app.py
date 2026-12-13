@@ -311,6 +311,12 @@ class Handler(BaseHTTPRequestHandler):
             body, script = profile_page.build(prefs)
             self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn), script=script))
             return
+        if self.path.split("?")[0].rstrip("/") == "/track-record":
+            from . import track_record, track_record_page, ui
+            model = track_record.load_model(conn, prefs=prefs)
+            body, script = track_record_page.build(model, prefs=prefs)
+            self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()
@@ -366,9 +372,20 @@ class Handler(BaseHTTPRequestHandler):
             reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
         except Exception:
             reads = None
+        track_predictions = None
+        try:
+            from . import track_record
+            if track_record.enabled(prefs):
+                model = track_record.load_model(conn, prefs=prefs)
+                track_predictions = {
+                    str(j.get("job_id") or ""): track_record.predict(j, model, prefs=prefs)
+                    for j in scored
+                }
+        except Exception:
+            track_predictions = None
         from . import pipeline
         body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
-                                       saved=pipeline.saved_ids(conn))
+                                       saved=pipeline.saved_ids(conn), track_predictions=track_predictions)
         top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
         ctx = shell_ctx(conn, banner=True, page_ctx={"top": top})
         ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'

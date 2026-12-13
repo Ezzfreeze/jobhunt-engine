@@ -295,9 +295,15 @@ def log_application(job_id: str | None = None, title: str | None = None, company
         job = dict(r)
     elif not (title and company):
         return {"error": "give a job_id from the board, or title + company"}
-    job = {"job_id": job.get("job_id"), "title": title or job.get("title"), "company": company or job.get("company"),
-           "url": url or job.get("url")}
+    job.update({"job_id": job.get("job_id"), "title": title or job.get("title"), "company": company or job.get("company"),
+                "url": url or job.get("url")})
     app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes)
+    try:
+        from . import track_record
+        track_record.record_application_snapshot(c, app_id, job, method=method, prefs=scoremod.load_prefs())
+        c.commit()
+    except Exception:
+        pass
     when = applied_on or dt.date.today().isoformat()
     if applied_on:
         c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
