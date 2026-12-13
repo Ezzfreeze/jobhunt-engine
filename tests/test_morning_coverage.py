@@ -90,6 +90,20 @@ def test_browser_sweep_reruns_after_finishing_up_to_the_daily_max(demo, monkeypa
     assert len(calls) == 3
 
 
+def test_finishing_a_browser_sweep_queues_the_next_while_a_backlog_remains(demo, monkeypatch):
+    calls = _fake_trigger(monkeypatch)
+    monkeypatch.setattr(dispatch, "kick_async", lambda: None)
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * 30)
+    assert advert_read.queue_browser_reads(30) is True
+    tid = automation.conn().execute("SELECT task_id FROM agent_tasks WHERE action='sweep:browser_read'").fetchone()[0]
+    dispatch.finish(tid, "ok", "read 25")
+    assert len(calls) == 2                                     # finishing handed the rest over straight away
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [])
+    tid2 = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
+    dispatch.finish(tid2, "ok", "read 5")
+    assert len(calls) == 2                                     # backlog empty -> nothing more
+
+
 def test_sweeps_per_day_is_configurable_and_no_backlog_means_no_sweep(demo, monkeypatch):
     calls = _fake_trigger(monkeypatch)
     assert advert_read.queue_browser_reads(0, _prefs()) is False
