@@ -56,6 +56,18 @@ def lookup(key):
     return None
 
 
+def jobspy_disabled() -> bool:
+    """True when JobSpy harvesting is switched off (see jobspy_harvest.enabled).
+
+    A preferences.json from before the opt-in has no key and counts as ON. Anything unreadable
+    counts as ON too: never hide a working automation because of a parse error."""
+    try:
+        from . import jobspy_harvest, score
+        return not jobspy_harvest.enabled(score.load_prefs())
+    except Exception:
+        return False
+
+
 def conn():
     c = sqlite3.connect(str(paths.db_path()), timeout=10)
     c.row_factory = sqlite3.Row
@@ -227,6 +239,9 @@ def trigger(key):
     a = lookup(key)
     if not a:
         return {"ok": False, "error": "unknown automation"}
+    if key == "jobspy" and jobspy_disabled():
+        from . import jobspy_harvest
+        return {"ok": False, "error": jobspy_harvest.OFF_HINT, "state": "off"}
     c = conn()
     if key in ("cv_draft", "fit_feedback", "cover_letter", "interview_prep", "cv_design"):
         return {"ok": True, "state": "idle"}
@@ -332,6 +347,8 @@ def snapshot(c):
             due = (dt.datetime.fromisoformat(last["started_at"]) + dt.timedelta(hours=cad)).isoformat() if last else None
         if key in off:
             health = "paused"
+        elif key == "jobspy" and jobspy_disabled():
+            health = "off"   # not failing: JobSpy is opt-in and this person has not opted in
         elif key in _running:
             health = "running"
         elif key in queued:
@@ -358,7 +375,10 @@ def snapshot(c):
             why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Queue a run")
         elif health == "failed":
             why = (reason or "Last run failed.", "Run again; check the run log")
-        if health == "stale":
+        if health == "off":
+            from . import jobspy_harvest
+            reason = jobspy_harvest.OFF_HINT
+        elif health == "stale":
             reason = f"No run for {int(age_h // 24)}d (expected every {cad}h)"
         elif health == "never":
             reason = "Has never run"

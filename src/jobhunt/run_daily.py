@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JobHunt daily orchestrator.
 
-  jobhunt run                         # harvest (JobSpy) + score + report
+  jobhunt run                         # harvest (JobSpy when opted in) + score + report
   jobhunt run --no-harvest            # re-score what is already there
   jobhunt run --seed my_jobs.json     # also ingest a hand/web-built seed
   jobhunt run --seed-only my_jobs.json  # score ONLY the seed file
@@ -97,7 +97,8 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
             print(f"no live sources -> falling back to newest seed {os.path.basename(seeds[-1])}")
             raw = dedupe(load_seed(seeds[-1]))
     if not raw and not conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
-        print("No jobs gathered yet. Run `jobhunt harvest` (or `jobhunt run`), or pass --seed <file.json>.")
+        print("No jobs gathered yet. Turn JobSpy on (`jobhunt sources jobspy on`), add a job board "
+              "(`jobhunt sources add-portal`), or pass --seed <file.json>.")
         return {"scored": 0, "new": 0, "listed": 0, "report": None}
 
     scored = scoremod.score_all(raw, prefs)

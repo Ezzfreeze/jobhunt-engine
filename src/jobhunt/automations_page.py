@@ -8,7 +8,7 @@ from .automation import TASK_NAME
 HEALTH = {  # label, chip class
     "healthy": ("Healthy", "c-green"), "warn": ("Degraded", "c-amber"), "stale": ("Overdue", "c-amber"),
     "failed": ("Failed", "c-red"), "never": ("Never run", "c-gray"), "queued": ("Queued", "c-blue"),
-    "running": ("Running", "c-blue"), "paused": ("Paused", "c-gray"),
+    "running": ("Running", "c-blue"), "paused": ("Paused", "c-gray"), "off": ("Off", "c-gray"),
 }
 RUN_STATUS = {"ok": ("Success", "c-green"), "warn": ("Degraded", "c-amber"), "failed": ("Failed", "c-red")}
 RUN_FILL = {"ok": "var(--green-700)", "warn": "var(--amber-700)", "failed": "var(--red-700)"}
@@ -138,6 +138,8 @@ def next_check(after, hhmm):
 
 def due_text(i, now, hhmm):
     """Real next run: scheduled scan = the task's next run; Claude sweeps = first 07:30 check on/after due."""
+    if i["health"] == "off":
+        return '<span class="dimmer" title="JobSpy is opt-in">off</span>'
     if i["health"] == "paused":
         return "paused"
     if not i["due"]:
@@ -198,7 +200,7 @@ def build(snap):
             act = (f'<button class="btn sm" data-run="{i["key"]}">{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}'
                    f'{"Run now" if i["runner"] == "local" else "Queue run"}</button>' if i["key"] != "daily_scan" else
                    '<a class="btn sm" href="#connections">Get API keys</a>')
-            short = {"daily_scan": "The scheduled `jobhunt run` harvests with JobSpy and re-scores; browser and inbox sweeps come from your AI assistant",
+            short = {"daily_scan": "The scheduled `jobhunt run` harvests (JobSpy only when opted in) and re-scores; browser and inbox sweeps come from your AI assistant",
                      "alerts": f"Not read for {int((i['age_h'] or 0) // 24)} days - it wasn't in the 07:30 check until today. Next: Sat 07:30, or queue now"}.get(i["key"], why)
             alerts.append((HEALTH[i["health"]], i["name"], short, why + " " + fix, act))
     if snap["late"] and not sched.get("wake"):
@@ -230,13 +232,15 @@ def build(snap):
         last = i["last"]
         busy = i["health"] in ("running", "queued")
         paused = i["health"] == "paused"
+        off = i["health"] == "off"   # JobSpy opt-in: never a failure, just off with the hint
         if i["health"] == "queued":
             run_btn = f'<button class="btn xs icon ghost" data-cancel="{i["key"]}" title="Cancel queued run">{XICON}</button>'
         else:
-            tip = "Run now on this PC" if i["runner"] == "local" else "Queue for your AI assistant's next session"
-            run_btn = (f'<button class="btn xs icon ghost" data-run="{i["key"]}" title="{tip}" {"disabled" if busy or paused else ""}>'
+            tip = e(i["reason"]) if off else ("Run now on this PC" if i["runner"] == "local" else "Queue for your AI assistant's next session")
+            run_btn = (f'<button class="btn xs icon ghost" data-run="{i["key"]}" title="{tip}" {"disabled" if busy or paused or off else ""}>'
                        f'{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}</button>')
-        btns = run_btn + (f'<button class="btn xs icon ghost" data-toggle="{i["key"]}" data-on="{0 if paused else 1}" '
+        btns = run_btn + ("" if off else
+                          f'<button class="btn xs icon ghost" data-toggle="{i["key"]}" data-on="{0 if paused else 1}" '
                           f'title="{"Resume" if paused else "Pause"} {e(i["name"])}">{ui.ICONS["play"] if paused else PAUSE}</button>')
         new = last["new"] if last and last["new"] is not None else "—"
         if i["health"] == "stale" and last:
@@ -257,11 +261,13 @@ def build(snap):
     key = (f'<span class="seg-group key"><span><span class="sw" style="background:var(--gray-900)"></span>run</span>'
            f'<span><span class="sw" style="background:var(--amber-700)"></span>degraded</span>'
            f'<span>{ui.ICONS["play"]}this PC</span><span>{CLOCK}Claude · {check}</span><span>{PAUSE}pause</span></span>')
+    off_hint = "".join(f'<div class="keyrow"><span class="dim">{e(i["reason"]).replace("`", "")}</span></div>'
+                       for i in items if i["health"] == "off")
     table = f"""<section class="panel">
  <div class="ph"><h2>Automations</h2><span class="sub">{len(items)} sweeps</span><div class="tools">{key}</div></div>
  <table class="t fixed auto"><colgroup><col><col style="width:76px"><col style="width:88px"><col style="width:168px"><col style="width:64px"><col style="width:126px"><col style="width:68px"><col style="width:108px"><col style="width:64px"></colgroup>
  <thead><tr><th>Automation · source</th><th>Every</th><th>Last run</th><th>Next run</th><th class="r" title="new roles from the last run">New</th><th>Runs · 14 days</th><th class="r" title="days with a run, of the last 14">Days</th><th>Status</th><th></th></tr></thead>
- <tbody>{''.join(rows)}</tbody></table></section>"""
+ <tbody>{''.join(rows)}</tbody></table>{off_hint}</section>"""
     panel = f"""<section class="panel">
  <div class="ph"><h2>Harvest</h2><span class="sub">new roles kept per day, all sources</span><div class="tools">{legend}</div></div>
  <div class="chart">{area(snap['harvest'], 120)}</div></section>"""

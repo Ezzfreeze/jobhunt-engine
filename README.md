@@ -20,9 +20,9 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
  alert mail  commute     content model             conversion stats   scoring
 ```
 
-- **Harvest:** Indeed and LinkedIn via [JobSpy](https://github.com/speedyapply/JobSpy) (no API keys), job boards from ai-job-search's [community-portals](docs/JOB_BOARDS.md) (NHS Jobs, Germany, Denmark and more), the user's own browser session, or job-alert emails. Rows are deduped, and expired or unverifiable adverts are kept off the board.
+- **Harvest:** job boards from ai-job-search's [community-portals](docs/JOB_BOARDS.md) (NHS Jobs, Germany, Denmark and more), your own browser session, or job-alert emails. [JobSpy](https://github.com/speedyapply/JobSpy) (Indeed and LinkedIn, no API keys) is **opt-in**: it stays off until you read the terms warning and run `jobhunt sources jobspy on` (see [Responsible use](#responsible-use)). Rows are deduped, and expired or unverifiable adverts are kept off the board.
 - **Judge:** each role gets a 0–100 score that is mostly *likelihood of landing it* (60%), plus pay (15), location and work style (15) and time to hire (5). Likelihood starts as requirements-vs-profile matching. When the full advert has been read, that reading overrides it, with the reason, the skills you have and the gaps recorded. Hard rules keep long shots and non-commutable on-site roles off the board.
-- **Read:** after every harvest your AI automatically reads the full advert of each role that could reach the board, after the filters run and within a daily budget, and rescores it. "Not for me" on any role teaches it what to rank lower next time ([advert reading](docs/ADVERT_READING.md)).
+- **Read:** after every harvest your AI automatically reads the full advert of each role that could reach the board, after the filters run and within a daily budget, and rescores it. Advert reads can use any OpenAI-compatible API ([advert reading](docs/ADVERT_READING.md)). "Not for me" on any role teaches it what to rank lower next time.
 - **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience. Pick from 12 CV designs and 58 colour combinations ([CV templates](docs/CV_TEMPLATES.md)). Or describe the look you want to your own AI in **CV Studio** and save it as your own template ([CV Studio](docs/CV_STUDIO.md)).
 - **Cover letters:** your AI drafts a UK-style letter for the role, then a second pass checks every claim against your CV and the advert. Anything it can't trace is highlighted for you to check, never silently kept. DOCX, PDF in your CV's design, a text copy for application forms and a short version for Easy Apply ([cover letters](docs/COVER_LETTERS.md)).
 - **Interview prep:** when an application reaches screening or interview, a prep pack is built: a checklist, a brief of the role from the advert, "tell me about yourself", likely questions with answers linked to your real STAR stories, the awkward points handled honestly, and questions to ask. A checker removes phrases your notes ban and flags any number it can't trace back to you. Then practise in a mock interview and log how it went ([interview prep](docs/INTERVIEW_PREP.md)).
@@ -35,6 +35,21 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 | ![Stats](docs/screenshots/stats.png) | ![Automations](docs/screenshots/automations.png) |
 | **Profile** ([docs/PROFILE.md](docs/PROFILE.md)) | |
 | ![Profile](docs/screenshots/profile.png) | |
+
+## How this compares to ai-job-search
+
+JobHunt Engine complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) (MIT, by MadsLorentzen) rather than replacing it. It uses that project's community-portals job-board definitions and credits them - see [Job boards](docs/JOB_BOARDS.md).
+
+| | ai-job-search | JobHunt Engine |
+|---|---|---|
+| Form | Claude Code slash-command framework | Installable Python package: CLI, local dashboard and MCP server |
+| AI | Claude Code | Any: Claude Code, Codex, Gemini CLI, Antigravity, local Ollama, or an OpenAI-compatible API |
+| Job sources | community portals | community portals + JobSpy opt-in + your browser session + job-alert emails |
+| Scoring | AI-assisted evaluation | Likelihood from the full advert read, pay, location and speed; learns from "Not for me" |
+| Tracking | Their tracker - see their docs | SQLite pipeline with evidence-logged outcomes and stats |
+| CV + cover letters | Grounded and tailored - see their docs | Grounded and tailored: one factual content model, checked against your CV |
+| Interview prep | See their docs | Story bank, prep packs and mock interviews |
+| Best for | People who live in Claude Code | People who want a dashboard and scheduled daily runs |
 
 ## Results from real use
 
@@ -63,7 +78,7 @@ Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_ST
 
 | Command | What it does |
 |---|---|
-| `jobhunt run` | Harvest (JobSpy), score, store and report. `--no-harvest` just re-scores |
+| `jobhunt run` | Harvest (JobSpy, opt-in), score, store and report. `--no-harvest` just re-scores |
 | `jobhunt board` | Open roles above the bar, best first |
 | `jobhunt job <id>` | One job in full: advert text, score reasons, your reviews |
 | `jobhunt review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
@@ -95,7 +110,7 @@ For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSI
 | Scoring | `score.py`: likelihood, pay, location and speed, with hard gates |
 | Storage | `db.py`: SQLite with `jobs`, `applications`, `reviews`, `app_events`, `runs`, `agent_tasks` |
 | Pipeline | `run_daily.py`: harvest → dedupe → score → reconcile → rescore → report |
-| Harvest | `jobspy_harvest.py` (JobSpy), plus `browser_indeed.py` and `email_ingest.py` for assistant-driven sweeps |
+| Harvest | `jobspy_harvest.py` (JobSpy, opt-in), plus `browser_indeed.py` and `email_ingest.py` for assistant-driven sweeps |
 | Advert reads | `rescore_db.py`: the `reviews` table that overrides keyword likelihood |
 | Outcomes | `outcomes.py`: evidence-logged events, plus stats and insights |
 | Dashboard | `app.py` (stdlib HTTP), `ui.py` shell, `jobs_page.py`, `stats_page.py`, `automations_page.py` |
@@ -115,9 +130,11 @@ Tests: `pip install -e ".[dev,mcp,import]"`, then `pytest`. CI runs on Ubuntu an
 
 Respect each job board's terms. Keep harvesting low-volume and personal, never submit applications automatically, and only put true facts in your profile.
 
+JobSpy harvests Indeed and LinkedIn by scraping, which those sites' terms of service prohibit. It is therefore off until you switch it on: `jobhunt run` skips it and prints one reminder line, and the Automations page shows it as Off. Read the warning and opt in with `jobhunt sources jobspy on` (it prints the warning first and asks for a `yes`); `jobhunt sources jobspy off` turns it back off and `jobhunt sources jobspy status` shows where you are. Accounts and IP addresses can be rate-limited or blocked, so keep it to a few searches a day - the choice, and the responsibility, are yours.
+
 ## Licence
 
-MIT. JobSpy is MIT-licensed by its authors.
+MIT. JobSpy is MIT-licensed by its authors. Job-board definitions from ai-job-search-dev/community-portals (MIT).
 
 ## Support
 

@@ -31,7 +31,8 @@ def _run_checks(network=True, cli_connections=True) -> list:
     v = sys.version_info
     _check(r, OK if v >= (3, 10) else BAD, "Python", f"{v.major}.{v.minor}.{v.micro} ({sys.executable})")
     for mod, need, hint in (("docx", True, "python-docx"), ("reportlab", True, "reportlab"),
-                            ("jobspy", True, "python-jobspy"), ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
+                            ("jobspy", False, "only needed if you switch JobSpy on: jobhunt sources jobspy on"),
+                            ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
                             ("pypdf", False, 'pip install "jobhunt-engine[import]" (PDF CV import)')):
         try:
             importlib.import_module(mod)

@@ -47,7 +47,8 @@ READS = {
     6: (18, "Degree + 5 yrs SaaS BA asked; London on-site", "requirements", "degree;5+ yrs;on-site London"),
     7: (15, "Senior analytics engineering stack (Snowflake/dbt)", "sql", "snowflake;dbt;5+ yrs"),
 }
-RUNS = [("daily_scan", "schedule"), ("jobspy", "schedule"), ("gmail", "claude session"),
+# Fictional run history. No jobspy row: the demo home has JobSpy switched off (it is opt-in).
+RUNS = [("daily_scan", "schedule"), ("gmail", "claude session"),
         ("reed", "claude session"), ("indeed", "claude session"), ("alerts", "claude session")]
 
 
@@ -59,6 +60,11 @@ def build(home=None, quiet=True):
         dst = paths.profile_dir() / f"{name}.json"
         if not dst.exists():
             shutil.copyfile(paths.resource(f"{name}.example.json"), dst)
+    # The demo is fully offline: JobSpy scraping is opt-in, so a demo home has it switched off.
+    prefs_file = paths.prefs_path()
+    p = json.loads(prefs_file.read_text(encoding="utf-8"))
+    p.setdefault("harvest", {})["jobspy_enabled"] = False
+    prefs_file.write_text(json.dumps(p, indent=1, ensure_ascii=False), encoding="utf-8")
     DATA, DB = str(paths.data_dir()), str(paths.db_path())
     SEED = paths.resource("seed_demo.json")
     if os.path.exists(DB):

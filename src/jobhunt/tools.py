@@ -145,18 +145,23 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
     """Harvest fresh roles (optional), then score, store and report. Returns counts + log."""
     from . import run_daily
     log = []
+    path = None
     if harvest:
         from . import jobspy_harvest, automation
-        try:
-            (path, jobs, hlog), _ = _quiet(jobspy_harvest.run, hours, per, sites.split(","))
-        except Exception as e:  # network / board blocking: keep going with what we have
-            log.append(f"harvest failed: {e}")
-            path, jobs = None, []
+        # JobSpy is opt-in (Indeed/LinkedIn terms): disabled -> one clear line, then carry on.
+        if jobspy_harvest.enabled(scoremod.load_prefs()):
+            try:
+                (path, jobs, hlog), _ = _quiet(jobspy_harvest.run, hours, per, sites.split(","))
+            except Exception as e:  # network / board blocking: keep going with what we have
+                log.append(f"harvest failed: {e}")
+                path, jobs = None, []
+            else:
+                log += hlog
+                ac = automation.conn()
+                automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
+                ac.commit()
         else:
-            log += hlog
-            ac = automation.conn()
-            automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
-            ac.commit()
+            log.append(jobspy_harvest.OFF_HINT)
         pjobs, plog = _portal_harvest(hours, log)
         if pjobs:   # merge community-portals boards into the same seed file
             path = _merge_seed(path, pjobs)
@@ -197,8 +202,8 @@ def _merge_seed(path, extra):
 
 
 def search_jobs(hours: int = 48, per: int = 15, sites: str = "indeed,linkedin") -> dict:
-    """Harvest fresh roles with JobSpy using the searches in preferences, score them, return the new board top.
-    (Advert reading is left to read_adverts so this call returns quickly.)"""
+    """Harvest fresh roles (JobSpy when it is opted in, plus job boards and the seed), score them and
+    return the new board top. (Advert reading is left to read_adverts so this call returns quickly.)"""
     res = run_pipeline(harvest=True, hours=hours, per=per, sites=sites, auto_read=False)
     res["board"] = list_board(15)
     return res

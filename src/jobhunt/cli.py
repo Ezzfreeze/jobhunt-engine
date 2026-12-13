@@ -34,8 +34,29 @@ def _err(msg) -> int:
 
 # ------------------------------------------------------------------ commands
 def cmd_init(a):
-    from . import wizard
-    return wizard.run(a)
+    from . import paths, wizard
+    fresh = not paths.prefs_path().exists()   # a NEW home: JobSpy is opt-in, so record the off default
+    rc = wizard.run(a)
+    if rc == 0 and fresh:
+        _jobspy_default_off()
+    return rc
+
+
+def _jobspy_default_off():
+    """`jobhunt init` has no JobSpy question, so a NEW home records the safe default: off.
+
+    Without this its fresh preferences.json would have no key and look like a home from before the
+    opt-in, which jobspy_harvest.enabled() counts as ON on purpose."""
+    from . import jobspy_harvest, paths, profile, score
+    if not paths.prefs_path().exists():
+        return
+    prefs = score.load_prefs()
+    if jobspy_harvest.PREF_KEY in (prefs.get("harvest") or {}):
+        return
+    prefs.setdefault("harvest", {})[jobspy_harvest.PREF_KEY] = False
+    profile.save_prefs(prefs, "`jobhunt init`: JobSpy off by default")
+    print("JobSpy harvesting: off by default - `jobhunt sources jobspy on` switches it on "
+          "(read the terms warning).")
 
 
 def cmd_setup(a):
@@ -75,7 +96,10 @@ def cmd_demo(a):
 
 
 def cmd_harvest(a):
-    from . import jobspy_harvest
+    from . import jobspy_harvest, score
+    if not jobspy_harvest.enabled(score.load_prefs()):
+        print(jobspy_harvest.OFF_HINT)
+        return 0
     out, jobs, log = jobspy_harvest.run(a.hours, a.per, a.sites.split(","), a.out)
     print("\n".join(log))
     print(f"{len(jobs)} jobs -> {out}")
@@ -620,7 +644,7 @@ def build_parser():
         p.add_argument("--per", type=int, default=20, help="results per site per search (default 20)")
         p.add_argument("--sites", default="indeed,linkedin", help="JobSpy sites (default indeed,linkedin)")
 
-    p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy using your saved searches")
+    p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy (opt-in) using your saved searches")
     harvest_args(p)
     p.add_argument("--out", help="seed file path (default ~/.jobhunt/data/seed_jobspy_<date>.json)")
 
