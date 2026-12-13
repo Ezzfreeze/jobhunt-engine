@@ -363,7 +363,7 @@ def board_ids(prefs) -> set:
         pass
     bar = (prefs.get("report") or {}).get("min_score_to_list", 45)
     out = set()
-    for r in jc.execute("SELECT * FROM jobs WHERE coalesce(status,'new') NOT IN (%s)" % ",".join("?" * len(HIDDEN_STATUSES)),
+    for r in jc.execute("SELECT * FROM jobs WHERE duplicate_of IS NULL AND coalesce(status,'new') NOT IN (%s)" % ",".join("?" * len(HIDDEN_STATUSES)),
                         HIDDEN_STATUSES):
         j = dict(r)
         if j["job_id"] in reviews:

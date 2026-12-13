@@ -50,6 +50,26 @@ def _worker_label():
         return "unknown"
 
 
+def _api_connection():
+    """Connections row for the keyed job-board APIs (Adzuna, Reed): real state, call budget, never the key."""
+    try:
+        from . import score, sources, apibudget
+        src = score.load_prefs().get("sources", {})
+        states = {n: sources.key_status(n, src.get(n) or {}) for n in sources.KEY_ENV}
+        on = [n for n, s in states.items() if s.startswith("on")]
+        nokey = [n for n, s in states.items() if s == "enabled but no key"]
+        usage = " · ".join(apibudget.summary(n, src.get(n) or {}) for n in on)
+        detail = usage or "Free keys: set ADZUNA_APP_ID / ADZUNA_APP_KEY / REED_API_KEY, or put them in preferences.json (sources)"
+        if nokey:
+            return ("Job-board APIs", "Adzuna · Reed", f"{', '.join(nokey)} enabled but no key" + (" · " + usage if usage else ""),
+                    ("No key", "c-amber"))
+        if on:
+            return ("Job-board APIs", "Adzuna · Reed", detail, (f"{len(on)} on", "c-green"))
+    except Exception:
+        pass
+    return ("Job-board APIs", "Adzuna · Reed", "Free keys: environment variables or preferences.json (sources)", ("Not set", "c-amber"))
+
+
 def _boards_connection():
     """Connections row for community-portals job boards (ai-job-search's community collection)."""
     try:
@@ -293,7 +313,7 @@ def build(snap):
          ("Ready", "c-green") if sched_ok else ("Disabled", "c-gray") if sched.get("state") == "Disabled" else ("Check", "c-amber")),
         ("AI hand-off", _worker_label(), "Apply + AI sweeps start in your AI as soon as you click",
          (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),
-        ("Job-board APIs", "Adzuna · Reed", "Free keys go in preferences.json (sources)", ("Not set", "c-amber")),
+        _api_connection(),
         _boards_connection(),
     ]
     def _conn_status(c):

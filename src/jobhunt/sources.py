@@ -7,7 +7,70 @@ Each fetch_<name>(prefs, cfg) returns a list of *normalized* job dicts
   Adzuna  -> free key: https://developer.adzuna.com/   (aggregates UK boards)
   Reed    -> free key: https://www.reed.co.uk/developers
 """
-import json, urllib.request, urllib.parse, base64, datetime
+import json, os, urllib.request, urllib.parse, base64, datetime
+
+# API sources that need keys: {source: {pref field: environment variable}}.
+# A key set in preferences.json wins; if that is empty the environment variable is used.
+KEY_ENV = {
+    "adzuna": {"app_id": "ADZUNA_APP_ID", "app_key": "ADZUNA_APP_KEY"},
+    "reed": {"api_key": "REED_API_KEY"},
+}
+
+
+def resolve_keys(name, cfg):
+    """({field: value}, origin) for an API source. origin is "preferences", "env", "mixed" or "" (a key missing).
+
+    Values are returned for the adapters to use; never print or log them."""
+    cfg = cfg or {}
+    vals, origins = {}, set()
+    for field, env in KEY_ENV.get(name, {}).items():
+        v = str(cfg.get(field) or "").strip()
+        if v:
+            origins.add("preferences")
+        else:
+            v = (os.environ.get(env) or "").strip()
+            if v:
+                origins.add("env")
+        vals[field] = v
+    if not vals or not all(vals.values()):
+        return vals, ""
+    return vals, origins.pop() if len(origins) == 1 else "mixed"
+
+
+def key_status(name, cfg):
+    """One of: "on (key from env)", "on (key in preferences)", "enabled but no key", "off". Never the key."""
+    cfg = cfg or {}
+    if not cfg.get("enabled"):
+        return "off"
+    _, origin = resolve_keys(name, cfg)
+    if not origin:
+        return "enabled but no key"
+    return {"env": "on (key from env)", "preferences": "on (key in preferences)"}.get(origin, "on (key from env and preferences)")
+
+
+def _scrub(msg, *secrets):
+    msg = str(msg)
+    for sec in secrets:
+        if sec:
+            msg = msg.replace(str(sec), "<key>")
+    return msg
+
+
+def configured_key_values(prefs=None):
+    """Every non-trivial key value currently configured (env + preferences), for redaction only."""
+    out = set()
+    for name, fields in KEY_ENV.items():
+        cfg = ((prefs or {}).get("sources") or {}).get(name) or {}
+        for field in fields:
+            v = str(cfg.get(field) or "").strip()
+            if len(v) >= 6:
+                out.add(v)
+    for env_map in KEY_ENV.values():
+        for env in env_map.values():
+            v = (os.environ.get(env) or "").strip()
+            if len(v) >= 6:
+                out.add(v)
+    return out
 
 
 def _get_json(url, headers=None, timeout=25):
@@ -27,29 +90,80 @@ def _stopgap_terms(prefs):
 
 
 # ---------------------------------------------------------------- Adzuna
+def adzuna_queries(prefs):
+    """Priority-ordered [(what_or, local?)]. Near-duplicate title searches merge into one OR query per
+    (track, national/local) group; dream (main) track first, stop-gap last, so a call cap drops the least
+    important searches."""
+    searches = (prefs.get("harvest") or {}).get("searches") or []
+    groups, order = {}, []
+    for item in searches:
+        try:
+            track, kw, mode = item[0], str(item[1]).strip(), item[2]
+        except (IndexError, TypeError):
+            continue
+        if not kw:
+            continue
+        key = (track, mode == "remote")
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        if kw.lower() not in [x.lower() for x in groups[key]]:
+            groups[key].append(kw)
+    if not groups:
+        return [(" ".join(_dream_terms(prefs)), False), (" ".join(_stopgap_terms(prefs)), True)]
+    rank = lambda k: (0 if k[0] == "dream" else 1 if k[0] != "stopgap" else 2, order.index(k))
+    return [(" ".join(groups[k]), not k[1]) for k in sorted(order, key=rank)]
+
+
+def _adzuna_max_days(today=None):
+    """3 days when it ran yesterday (or today); a little wider after a gap; 14 on a first run."""
+    from . import apibudget
+    last = apibudget.last_day("adzuna")
+    if not last:
+        return 14
+    gap = max(0, ((today or apibudget.today()) - last).days)
+    return 3 if gap <= 1 else min(14, gap + 2)
+
+
 def fetch_adzuna(prefs, cfg):
-    app_id, app_key = cfg.get("app_id"), cfg.get("app_key")
+    keys, _ = resolve_keys("adzuna", cfg)
+    app_id, app_key = keys.get("app_id"), keys.get("app_key")
     if not (app_id and app_key):
         return []
     country = cfg.get("country", "gb")
     floor = prefs["salary"]["floor"]
     out, seen = [], set()
+    from . import apibudget
+    budget = apibudget.Budget("adzuna", cfg)
+    max_days = _adzuna_max_days()
 
-    def query(what, where=None, remote_hint=False):
+    _, daily = apibudget.limits("adzuna", cfg)
+    big_budget = daily is not None and daily >= 100      # only then is paging worth its calls
+
+    def query(what, where=None, remote_hint=False, top=False):
+        # One counted call per page. Page 1 only, unless the daily limit is large: then the top-priority
+        # queries may take pages 2-3 while the previous page came back full.
+        for page in range(1, (3 if (big_budget and top) else 1) + 1):
+            if not budget.take():
+                return
+            if _adzuna_page(what, where, remote_hint, page) < 50:
+                return
+
+    def _adzuna_page(what, where, remote_hint, page):
         params = {
             "app_id": app_id, "app_key": app_key, "results_per_page": "50",
-            "what_or": what, "max_days_old": "14", "salary_min": str(floor),
+            "what_or": what, "max_days_old": str(max_days), "salary_min": str(floor),
             "content-type": "application/json", "sort_by": "date",
         }
         if where:
             params["where"] = where
             params["distance"] = str(prefs["location"].get("commute_minutes_max", 40))
-        url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/1?" + urllib.parse.urlencode(params)
+        url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urllib.parse.urlencode(params)
         try:
             data = _get_json(url)
         except Exception as e:
-            print(f"    adzuna query '{what[:20]}' failed: {e}")
-            return
+            print(f"    adzuna query '{what[:20]}' failed: {_scrub(e, app_id, app_key)}")
+            return 0
         for r in data.get("results", []):
             ru = r.get("redirect_url")
             if not ru or ru in seen:
@@ -68,17 +182,19 @@ def fetch_adzuna(prefs, cfg):
                 "salary_text": None, "url": ru, "description": desc,
                 "posted": (r.get("created") or "")[:10],
             })
+        return len(data.get("results", []))
 
-    # Dream track: national (catches remote) using OR of analyst terms
-    query(" ".join(_dream_terms(prefs)), remote_hint=False)
-    # Stop-gap track: local to the candidate's search town
-    query(" ".join(_stopgap_terms(prefs)), where=prefs["location"].get("search_town"))
+    for n, (what, local) in enumerate(adzuna_queries(prefs)):
+        if local:
+            query(what, where=prefs["location"].get("search_town"), top=n < 2)
+        else:
+            query(what, top=n < 2)
     return out
 
 
 # ---------------------------------------------------------------- Reed
 def fetch_reed(prefs, cfg):
-    api_key = cfg.get("api_key")
+    api_key = resolve_keys("reed", cfg)[0].get("api_key")
     if not api_key:
         return []
     floor = prefs["salary"]["floor"]
@@ -86,7 +202,12 @@ def fetch_reed(prefs, cfg):
     headers = {"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"}
     out, seen = [], set()
 
+    from . import apibudget
+    budget = apibudget.Budget("reed", cfg)
+
     def query(keywords, location=None, distance=None):
+        if not budget.take():
+            return
         params = {"keywords": keywords, "resultsToTake": "50", "minimumSalary": str(floor)}
         if location:
             params["locationName"] = location
@@ -95,7 +216,7 @@ def fetch_reed(prefs, cfg):
         try:
             data = _get_json(url, headers=headers)
         except Exception as e:
-            print(f"    reed query '{keywords[:20]}' failed: {e}")
+            print(f"    reed query '{keywords[:20]}' failed: {_scrub(e, api_key, auth)}")
             return
         for r in data.get("results", []):
             jid = r.get("jobId")

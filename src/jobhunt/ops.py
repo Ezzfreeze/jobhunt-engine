@@ -119,6 +119,22 @@ def _run_checks(network=True, cli_connections=True) -> list:
         _check(r, OK if lvl == "ok" else WARN, "AI hand-off", msg)
     except Exception as e:
         _check(r, WARN, "AI hand-off", f"check failed: {e}")
+    try:   # job-board APIs: state + call budget (keys are never printed)
+        from . import sources, apibudget
+        prefs_src = {}
+        try:
+            prefs_src = json.loads(paths.prefs_path().read_text(encoding="utf-8")).get("sources", {})
+        except Exception:
+            pass
+        for name in sources.KEY_ENV:
+            cfg = prefs_src.get(name) or {}
+            st = sources.key_status(name, cfg)
+            detail = st
+            if cfg.get("enabled"):
+                detail += " - " + apibudget.summary(name, cfg)
+            _check(r, WARN if st == "enabled but no key" else OK, f"API {name}", detail)
+    except Exception as e:
+        _check(r, WARN, "job-board APIs", f"check failed: {e}")
     try:   # community-portals job boards (only shown once some are installed)
         from . import portals
         for lvl, what, detail in portals.doctor_rows():

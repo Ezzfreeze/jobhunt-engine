@@ -156,7 +156,7 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
         rows = c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchall()
     else:
         rows = c.execute(
-            "SELECT * FROM jobs WHERE excluded=0 AND coalesce(status,'new') NOT IN (%s) AND score>=? "
+            "SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND coalesce(status,'new') NOT IN (%s) AND score>=? "
             "ORDER BY score DESC, coalesce(first_seen,'') DESC" % ",".join("?" * len(HIDDEN_STATUS)),
             (*HIDDEN_STATUS, pre_bar)).fetchall()
     reviewed = _reviewed_ids(c)
@@ -193,7 +193,7 @@ def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
     if limit is None:
         limit = int(rc["browser_batch"])
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND score>=? "
+    rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
                      "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
@@ -211,7 +211,7 @@ def coverage(prefs=None) -> dict:
     reviewed = _reviewed_ids(c)
     adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+    rows = c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     unread = nb = failed = 0
     for r in rows:

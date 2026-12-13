@@ -18,6 +18,29 @@ Track is left blank so the scorer auto-classifies (dream vs stop-gap).
 import json, os, sys, argparse, re
 
 
+# sender domain -> source label (the label drives the Jobs page "source" column)
+ALERT_SENDERS = (
+    ("civilservicejobs.service.gov.uk", "civilservice-alert"), ("civilservice.gov.uk", "civilservice-alert"),
+    ("totaljobs.com", "totaljobs-alert"),
+    ("cv-library.co.uk", "cvlibrary-alert"), ("cvlibrary.co.uk", "cvlibrary-alert"),
+    ("charityjob.co.uk", "charityjob-alert"),
+    ("jobs.ac.uk", "jobsacuk-alert"),
+    ("linkedin.com", "linkedin-alert"), ("indeed.com", "indeed-alert"), ("indeed.co.uk", "indeed-alert"),
+    ("reed.co.uk", "reed-alert"),
+)
+ALERT_LABELS = {lab for _, lab in ALERT_SENDERS} | {"email-alert"}
+
+
+def source_for_sender(sender):
+    """'Jobs Alert <alerts@mail.totaljobs.com>' -> 'totaljobs-alert'; unknown senders -> 'email-alert'."""
+    m = re.search(r"@([A-Za-z0-9.\-]+)", sender or "")
+    host = (m.group(1) if m else (sender or "")).lower().strip(" <>")
+    for dom, label in ALERT_SENDERS:
+        if host == dom or host.endswith("." + dom):
+            return label
+    return "email-alert"
+
+
 def parse_lines(text):
     rows = []
     for line in text.splitlines():
@@ -75,8 +98,11 @@ def main():
     ap.add_argument("cmd", choices=["ingest"])
     ap.add_argument("rawfile")
     ap.add_argument("--source", default="email-alert")
+    ap.add_argument("--from", dest="sender", help="the alert's sender address; picks the source label")
     ap.add_argument("--seed", required=True)
     args = ap.parse_args()
+    if args.sender and args.source == "email-alert":
+        args.source = source_for_sender(args.sender)
     with open(args.rawfile, "r", encoding="utf-8") as f:
         rows = parse_lines(f.read())
     norm = normalize(rows, args.source)

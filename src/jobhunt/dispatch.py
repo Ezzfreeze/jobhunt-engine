@@ -61,8 +61,11 @@ SWEEP_PROMPTS = {
              "(rejections, acknowledgements, screenings, interviews, offers) since the last gmail run, and log each "
              "with `jobhunt outcome <app_id> <stage> --source gmail --ref <message id>`. "
              "List applications with `jobhunt applications`.",
-    "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails since the last alerts run, "
-              "save the roles as a JSON list (title, company, location, url, salary_text, description) to "
+    "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails, and alerts from Civil Service Jobs "
+              "(civilservicejobs.service.gov.uk), Totaljobs, CV-Library, CharityJob and jobs.ac.uk, since the last alerts run. "
+              "Set each role's `source` by sender: civilservice-alert, totaljobs-alert, cvlibrary-alert, charityjob-alert, "
+              "jobsacuk-alert (indeed-alert / linkedin-alert / reed-alert for the others; email-alert if unsure). "
+              "Save the roles as a JSON list (title, company, location, url, salary_text, description, source) to "
               "data/seed_alerts_<date>.json and score them with `jobhunt run --no-harvest --seed <file>`.",
     "reed": "Do ONLY a Reed harvest in the browser: search reed.co.uk for the person's saved searches "
             "(see `jobhunt where` -> profile/preferences.json harvest.searches), save the roles as a JSON list to "

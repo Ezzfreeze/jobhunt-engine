@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
   status TEXT DEFAULT 'queued',          -- queued | doing | done | failed
   result TEXT, created_at TEXT, updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS api_calls (
+  source TEXT, day TEXT, calls INTEGER DEFAULT 0,   -- one row per source per calendar day (month = day prefix)
+  PRIMARY KEY (source, day)
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_score ON jobs(score DESC);
 CREATE INDEX IF NOT EXISTS idx_app_stage ON applications(stage);
 CREATE INDEX IF NOT EXISTS idx_task_status ON agent_tasks(status);
@@ -53,9 +57,18 @@ def connect(path=None):
     return conn
 
 
+def ensure_columns(c):
+    """Add columns introduced after the first release (existing databases migrate in place)."""
+    have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
+    for col, typ in (("duplicate_of", "TEXT"), ("also_json", "TEXT")):
+        if col not in have:
+            c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+
+
 def init_db(conn=None):
     c = conn or connect()
     c.executescript(SCHEMA)
+    ensure_columns(c)
     c.commit()
     return c
 
@@ -63,8 +76,12 @@ def init_db(conn=None):
 def upsert_job(conn, j):
     """Insert or refresh a scored job. Preserves status/first_seen on existing rows."""
     ts = now()
-    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=?",
-                       (j["job_id"], j.get("url"))).fetchone()
+    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
+                       "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], j.get("url"), j["job_id"])).fetchone()
+    if row and row["job_id"] != j["job_id"]:
+        # same advert URL already stored under another id (e.g. a board's API and its alert emails id the same
+        # job differently): refresh that row instead of tripping the UNIQUE(url) constraint
+        j["job_id"] = row["job_id"]
     first_seen = row["first_seen"] if row else ts
     status = row["status"] if row else "new"
     conn.execute("""

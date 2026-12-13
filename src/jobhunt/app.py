@@ -62,7 +62,7 @@ def hydrate(row):
 
 def load_scored(conn, prefs):
     rows = conn.execute(
-        "SELECT * FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN "
+        "SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
         "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
         (prefs["report"]["min_score_to_list"],)).fetchall()
     return [hydrate(r) for r in rows]
@@ -171,7 +171,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
     label, dot = (("%d automation%s failing" % (len(bad), "s" if len(bad) > 1 else ""), "var(--red-700)") if bad else
                   ("%d issue%s need attention" % (n_issues, "s" if n_issues > 1 else ""), "var(--amber-700)") if warn else ("All automations healthy", "var(--green-700)"))
     from . import score as _sc
-    open_n = conn.execute("SELECT count(*) FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN "
+    open_n = conn.execute("SELECT count(*) FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
                           "('applied','rejected','skipped','closed','dead','nolink')",
                           (_sc.load_prefs()["report"]["min_score_to_list"],)).fetchone()[0]
     apps_n = conn.execute("SELECT count(*) FROM applications WHERE coalesce(stage,'') != 'skipped'").fetchone()[0]
