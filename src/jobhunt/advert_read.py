@@ -208,19 +208,21 @@ def _too_far_to_commute(job, prefs, skipped=None) -> bool:
     return True
 
 
-def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
+def needs_browser_list(limit: int | None = None, prefs=None, c=None) -> list[dict]:
     """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep.
-    Best pre-score first, newest first among equals. limit None = review.browser_batch; 0 = all."""
+    Best pre-score first, newest first among equals. limit None = review.browser_batch; 0 = all.
+    `c` can be given (like coverage()) so callers and tests can pass their own connection."""
     from . import score
     prefs = prefs or score.load_prefs()
-    c = conn()
+    c = c or conn()
     reviewed = _reviewed_ids(c)
     blocked = {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked')")}
     rc = cfg(prefs)
     if limit is None:
         limit = int(rc["browser_batch"])
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+    rows = c.execute("SELECT job_id, title, company, url, score, source, location, description FROM jobs "
+                     "WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
                      "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]

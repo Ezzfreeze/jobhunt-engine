@@ -14,7 +14,7 @@ VERDICT_CHIP = {"remote": "c-green", "local": "c-green", "reachable": "c-blue", 
                 "too_far": "c-red", "unknown": "c-gray"}
 VERDICT_HELP = {
     "remote": "no regular office days to attend",
-    "local": "office days (or the location) are inside your commutable list",
+    "local": "office days (or the location, including its postcode area) are inside your commutable list",
     "reachable": "office days in a named place that is not on your list - maybe by train, check it yourself",
     "occasional": "remote/hybrid with rare travel (about one day a month at most)",
     "too_far": "at least one office day a week somewhere you cannot reach - no AI read is spent on these",
@@ -32,6 +32,9 @@ def _prefs_note(prefs) -> str:
     if places:
         bits.append("commutable: " + e(", ".join(str(p) for p in places[:14]))
                     + (" …" if len(places) > 14 else ""))
+    areas = commute.commutable_postcodes(prefs)
+    if areas:
+        bits.append("postcode areas: " + e(", ".join(areas)))
     if loc.get("relocate"):
         bits.append("relocating, so distance is ignored")
     else:

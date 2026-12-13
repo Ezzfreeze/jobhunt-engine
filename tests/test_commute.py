@@ -156,6 +156,145 @@ def test_flag_text_names_days_and_place():
     assert commute.flag_text(r) == "office days too far (2 days/week in Birmingham)"
 
 
+# ------------------------------------------------------------------ real-data regressions
+def test_office_wording_is_never_read_as_a_place_name():
+    """'in the office at least 3 days a week' used to capture the town "least 3" -> too_far."""
+    text = "working in the office at least 3 days a week"
+    assert commute._extract_place(text) == ""                      # not "least 3"
+    assert commute.office_days(text, known_places=["plymouth"]) == (3.0, [])
+    r = commute.classify(job(title="Team Manager", location="Plymouth, England, UK", remote="hybrid",
+                             description="Plymouth City Council, hybrid - working in the office "
+                                         "at least 3 days a week"), prefs())
+    assert r["verdict"] == "local" and r["place"] == "Plymouth, England, UK", r
+
+
+def test_monthly_frequency_is_normalised_not_read_as_weekly():
+    """'2 days a month' was read as 2 days/week, with the unit word 'month' taken as the town."""
+    days, places = commute.office_days("2 days a month in the office")
+    assert days is not None and days < 1.0 and places == [], (days, places)
+    assert commute._extract_place("2 days a month in the office") == ""
+    # a word number and the adverb form are monthly too, and never the full week
+    for text in ("two days a month in the office", "2 days monthly in the office",
+                 "in the office two days a month", "two days per month on site"):
+        days, _ = commute.office_days(text)
+        assert days is not None and days < 1.0, (text, days)
+    # fortnightly is half the rate, not the weekly one
+    assert commute.office_days("2 days a fortnight in the office")[0] == 1.0
+
+
+def test_no_place_means_never_too_far():
+    """In doubt the verdict stays unknown/reachable: too_far needs days, a place and no way to tell."""
+    r = commute.classify(job(title="Analyst", location="", remote="",
+                             description="3 days a week in the office"), prefs())
+    assert r["verdict"] in ("unknown", "reachable"), r
+    r2 = commute.classify(job(title="Analyst", location="", remote="",
+                              description="3 days a week in birmingham"), prefs())
+    assert r2["verdict"] in ("unknown", "reachable"), r2
+
+
+def test_job_location_decides_when_the_advert_names_no_place():
+    """No valid place in the advert -> the job's own location; commutable -> local."""
+    r = commute.classify(job(title="Children's Team Manager", location="Plymouth", remote="hybrid",
+                             description="hybrid - at least 3 days a week in the office"), prefs())
+    assert r["verdict"] == "local" and r["place"] == "Plymouth", r
+    # A far place named in the advert used to override the listing's own location. Since the third
+    # fix round the job's location field wins - see
+    # test_job_location_wins_over_a_place_in_the_description.
+
+
+# ------------------------------------------------------------------ postcodes (fix round 3)
+def test_commutable_postcode_areas_default_and_explicit():
+    """location.commutable_postcodes wins; unset, it derives "PL" + the area of search_postcode."""
+    assert commute.commutable_postcodes(prefs()) == ["PL"]
+    assert commute.commutable_postcodes(prefs(search_postcode="TQ1 1AA")) == ["PL", "TQ"]
+    assert commute.commutable_postcodes(prefs(commutable_postcodes=["PL", "TQ"])) == ["PL", "TQ"]
+    assert commute.commutable_postcodes(prefs(commutable_postcodes=["pl1 1ae"])) == ["PL"]
+
+
+def test_postcode_in_a_commutable_area_is_local():
+    p = prefs()
+    for pc in ("PL11AE", "PL1 1AE", "PL6 5TR"):
+        r = commute.classify(job(location=pc, remote="onsite",
+                                 description="5 days a week in the office"), p)
+        assert r["verdict"] == "local", (pc, r)
+    # the advert's own place can be a postcode too, not just the location field
+    r = commute.classify(job(title="Site Manager", location="Devon", remote="",
+                             description="2 days a week in PL6 5TR"), p)
+    assert r["verdict"] == "local" and "PL6 5TR" in r["place"], r
+
+
+def test_postcodes_outside_the_commutable_areas_are_too_far_unless_listed():
+    p = prefs()
+    for pc in ("SE13QX", "SE1 3QX", "NN36FL", "NN3 6FL", "EX11AE", "EX1 1AE"):
+        r = commute.classify(job(location=pc, remote="onsite",
+                                 description="5 days a week in the office"), p)
+        assert r["verdict"] == "too_far", (pc, r)
+    # TQ is NOT in the default list ...
+    tq = job(location="TQ1 1AA", remote="onsite", description="5 days a week in the office")
+    assert commute.classify(tq, p)["verdict"] == "too_far"
+    # ... unless the person lists it, or their search_postcode derives it
+    assert commute.classify(tq, prefs(commutable_postcodes=["PL", "TQ"]))["verdict"] == "local"
+    assert commute.classify(tq, prefs(search_postcode="TQ1 1AA"))["verdict"] == "local"
+    # an explicitly listed area turns a too-far postcode local
+    se = job(location="SE13QX", remote="onsite", description="5 days a week in the office")
+    assert commute.classify(se, prefs(commutable_postcodes=["PL", "SE"]))["verdict"] == "local"
+
+
+def test_job_location_wins_over_a_place_in_the_description():
+    """Round 3: a commutable location is local even when the advert text names another place."""
+    r = commute.classify(job(title="Rail Senior Quantity Surveyor", location="Plymouth", remote="onsite",
+                             description="5 days a week in Wiltshire"), prefs())
+    assert r["verdict"] == "local" and r["place"] == "Plymouth", r
+    r2 = commute.classify(job(title="Rail Senior Quantity Surveyor", location="PL1 1AE", remote="onsite",
+                              description="5 days a week in Wiltshire"), prefs())
+    assert r2["verdict"] == "local", r2
+    # a location that is NOT commutable still lets the advert's far place decide
+    r3 = commute.classify(job(title="Analyst", location="Bristol, England, UK", remote="hybrid",
+                              description="2 days a week in Birmingham"), prefs())
+    assert r3["verdict"] == "too_far", r3
+
+
+def test_country_and_region_only_locations_are_not_places():
+    """Round 3: country/region words are not places, so these are unknown - never too_far."""
+    generic = ["United Kingdom", "UK", "England", "Great Britain", "Scotland", "Wales",
+               "Remote", "Nationwide", "Various", "Multiple locations"]
+    for loc in generic:
+        r = commute.classify(job(location=loc, remote="",
+                                 description="5 days a week in the office"), prefs())
+        assert r["verdict"] != "too_far", (loc, r)
+    # "Remote" is a genuinely remote role; every other one has no place to judge at all
+    for loc in generic:
+        if loc == "Remote":
+            continue
+        r = commute.classify(job(location=loc, remote="",
+                                 description="5 days a week in the office"), prefs())
+        assert r["verdict"] == "unknown", (loc, r)
+    assert commute.classify(job(location="Remote", remote="",
+                                description="5 days a week in the office"), prefs())["verdict"] == "remote"
+    # the same words in the advert text are not places either
+    r = commute.classify(job(location="", remote="",
+                             description="5 days a week in the United Kingdom"), prefs())
+    assert r["verdict"] == "unknown", r
+
+
+def test_real_adverts_from_the_board():
+    """The real adverts that exposed the parsing bugs, classified end to end."""
+    cases = [
+        (dict(title="Children's Team Manager", location="Plymouth", remote="hybrid",
+              description="Plymouth City Council, hybrid - at least 3 days a week in the office"),
+         "local"),
+        (dict(title="Senior Electrical Engineer", location="Remote, UK", remote="remote",
+              description="remote with 2 days a month on site in Birmingham"), "occasional"),
+        (dict(title="Senior Pricing Analyst", location="Bristol, England, UK", remote="onsite",
+              description="5 days a week in Bristol BS10"), "too_far"),
+        (dict(title="Network Analyst", location="Market Drayton", remote="hybrid",
+              description="3 days a week on site"), "too_far"),
+    ]
+    for kw, want in cases:
+        r = commute.classify(job(**kw), prefs())
+        assert r["verdict"] == want, (kw, r)
+
+
 # ------------------------------------------------------------------ candidates() skips too_far
 DB_SCHEMA = """CREATE TABLE jobs (
   job_id TEXT PRIMARY KEY, source TEXT, title TEXT, company TEXT, location TEXT, workstyle TEXT,
@@ -229,9 +368,11 @@ def test_needs_browser_list_and_coverage_ignore_too_far():
     c.execute("INSERT INTO adverts VALUES ('bham','x','http:x','needs_browser','',4,'2026-01-01T09:00:00')")
     c.commit()
     p = prefs()
-    assert "bham" not in {j["job_id"] for j in advert_read.needs_browser_list(limit=0, prefs=p)}
-    assert advert_read.needs_browser_list(limit=0, prefs=p) == []   # the only blocked one is too far
-    assert advert_read.coverage(prefs=p, c=c)["unread"] == 3        # the other three, not the too-far one
+    # needs_browser_list() opens the shared home database by default, so the in-memory one has to
+    # be handed to it explicitly (like coverage() below) - otherwise it reads a real ~/.jobhunt.
+    assert "bham" not in {j["job_id"] for j in advert_read.needs_browser_list(limit=0, prefs=p, c=c)}
+    assert advert_read.needs_browser_list(limit=0, prefs=p, c=c) == []   # the only blocked one is too far
+    assert advert_read.coverage(prefs=p, c=c)["unread"] == 3             # the other three, not the too-far one
 
 
 # ------------------------------------------------------------------ the /commute page
@@ -250,6 +391,7 @@ def test_commute_page_escapes_advert_text():
     assert "2 days/week in Birmingham" in html
     # the toggle explanation is on the page, both states
     assert "commute_check" in html
+    assert "postcode areas: PL" in html               # the derived commutable postcode areas
     assert "is <b>off</b>" in commute_page.build(c, prefs(commute_check=False))
     assert "is <b>on</b>" in html
 

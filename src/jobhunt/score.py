@@ -74,7 +74,15 @@ def infer_workstyle(job):
 
 def is_commutable(job, prefs):
     loc = str(job.get("location") or "").lower()
-    return any(c in loc for c in prefs["location"]["commutable"])
+    if any(c in loc for c in prefs["location"]["commutable"]):
+        return True
+    # A postcode location ("PL1 1AE") is commutable when its AREA is on location.commutable_postcodes
+    # (see commute.py) - without this, a Plymouth-postcode role would be excluded as "outside commute".
+    try:
+        from . import commute
+        return commute.known_place(job.get("location"), prefs)
+    except Exception:
+        return False
 
 
 def classify_track(job, prefs):
