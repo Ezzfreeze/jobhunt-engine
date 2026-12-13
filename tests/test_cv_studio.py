@@ -112,6 +112,19 @@ def test_design_refine_versions_and_retry(fake_ai):
     assert "Alex Morgan" in html_                                            # content from the CV facts, not the AI
 
 
+def test_design_summary_clips_on_a_word_boundary(fake_ai):
+    body = ("widely spaced " * 25)[:300]
+    assert len(body) == 300
+    cut = cv_designs._clip(body, 280)
+    assert cut == body[:279] + "…"                              # cut on a whole word, not mid-word
+    assert cv_designs._clip("Two columns, teal sidebar", 280) == "Two columns, teal sidebar"
+    # the summary limit is 280 now: a 250-char summary survives where the old 200-char slice truncated it
+    medium = ("two column teal sidebar design with roomy spacing " * 6)[:250].rstrip()
+    fake_ai.replies[:] = [dict(CLASSIC, summary=medium)]
+    d = cv_designs.design("plain serif", "classic")
+    assert d["now"]["summary"] == medium and len(medium) > 200
+
+
 def test_design_rejected_twice_raises(fake_ai):
     bad = dict(TEAL, css="@import 'x';")
     fake_ai.replies[:] = [bad, bad]

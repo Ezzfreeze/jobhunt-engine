@@ -174,6 +174,7 @@
     for (const [selector, label] of [
         ['.cvslot', 'CV'],
         ['.coverslot', 'Cover letter'],
+        ['.qslot', 'Queue'],
         ['.applyslot', 'Application'],
         ['.askrow', 'Ask AI'],
         ['.acts > a', 'Open advert'],
@@ -187,6 +188,7 @@
       action.className = 'btn';
       action.textContent = control.classList.contains('busy') ? control.title : control.classList.contains('done') ? 'Open ' + label : label === 'Application' ? 'Prepare application' : label;
       action.removeAttribute('data-askjob');
+      if (label === 'Queue') action.textContent = control.dataset.queued === '1' ? 'Queued (remove)' : 'Queue to apply';
       if (selector === '.nfm') action.classList.add('nfm');
       else if (!action.matches('a')) action.onclick = () => {
         control.click();
@@ -352,6 +354,23 @@
     if (ev.key.toLowerCase() === 's' && !ev.repeat) {
       ev.preventDefault();
       $('job-reader').querySelector('button[aria-pressed]')?.click()
+    }
+  });
+  document.addEventListener('click', async ev => {   // 'Read all unread' on the morning digest card
+    const b = ev.target instanceof Element && ev.target.closest('[data-read-all]');
+    if (!b) return;
+    ev.preventDefault();
+    if (await post({action: 'read_all'}, b)) {
+      b.textContent = 'Reading… (blocked ones go to Claude in Chrome)';
+      toast('Reading all unread adverts - the blocked ones are handed to Claude in Chrome in batches');
+    } else b.disabled = false
+  });
+  document.addEventListener('click', ev => {   // the morning digest card opens the role in Discover
+    const a = ev.target instanceof Element && ev.target.closest('[data-digest-job]');
+    const i = a ? roles.findIndex(j => j.id === a.dataset.digestJob) : -1;
+    if (i >= 0 && rows[i] && rows[i].isConnected) {
+      ev.preventDefault();
+      pick(i)
     }
   });
   addEventListener('hashchange', route);

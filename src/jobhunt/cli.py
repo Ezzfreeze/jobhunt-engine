@@ -313,8 +313,15 @@ def cmd_cv_design(a):
 
 def cmd_read(a):
     from . import advert_read
+    if getattr(a, "status", False):
+        cov = advert_read.coverage()
+        if a.json:
+            print(json.dumps(cov, indent=1))
+        else:
+            print("Advert reads: " + advert_read.coverage_line(cov))
+        return 0
     if getattr(a, "needs_browser", False):
-        rows = advert_read.needs_browser_list(limit=a.limit or 12)
+        rows = advert_read.needs_browser_list(limit=a.limit)
         if a.json:
             print(json.dumps(rows, indent=1, ensure_ascii=False))
         else:
@@ -723,6 +730,8 @@ def build_parser():
     p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
     p.add_argument("--needs-browser", action="store_true",
                    help="list roles whose adverts block plain fetches (for a browser read by your AI)")
+    p.add_argument("--status", action="store_true",
+                   help="show read coverage: unread / need the browser / read today / failed")
     p.add_argument("--json", action="store_true")
 
     p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")

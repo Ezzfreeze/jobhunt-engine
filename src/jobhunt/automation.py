@@ -391,6 +391,12 @@ def snapshot(c):
             if d in per_day:
                 f0, s0 = per_day[d] or (0, "ok")
                 per_day[d] = (f0 + (r["new"] or 0), max(s0, r["status"], key=lambda x: rank.get(x, 0)))
+        if key == "advert_read":
+            try:
+                from . import advert_read
+                target = advert_read.coverage_line()
+            except Exception:
+                pass
         items.append(dict(key=key, name=name, kind=kind, method=method, target=target, cadence=cad, runner=runner,
                           last=last, age_h=age_h, health=health, spark=[per_day[d] for d in days], due=due, reason=reason, why=why,
                           runs_14d=sum(1 for r in mine if r["started_at"][:10] >= days[0]),

@@ -125,6 +125,13 @@ def _run_checks(network=True, cli_connections=True) -> list:
             _check(r, OK if lvl == "ok" else WARN, what, detail)
     except Exception as e:
         _check(r, WARN, "job-board portals", f"check failed: {e}")
+    try:
+        from . import advert_read
+        cov = advert_read.coverage()
+        _check(r, WARN if cov["needs_browser"] > 25 or cov["unread"] > 100 else OK, "advert reads",
+               advert_read.coverage_line(cov))
+    except Exception as e:
+        _check(r, WARN, "advert reads", f"check failed: {e}")
     return r
 
 

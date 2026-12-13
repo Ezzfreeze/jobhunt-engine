@@ -1,6 +1,70 @@
 """Progressive dashboard: the original tables remain available in compact mode."""
 import json
+from html import escape as _e
 from .paths import resource
+
+_DIGEST_CSS = """
+#studio .dg{margin-bottom:26px}
+#studio .dg .dg-readall{margin-left:auto;margin-right:12px;font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--gray-300);background:transparent;color:inherit;cursor:pointer}
+#studio .dg .dg-readall:hover{border-color:currentColor}
+#studio .dg .dg-readall:disabled{opacity:.6;cursor:default}
+#studio .dg .dg-row{display:flex;align-items:center;gap:14px;padding:13px 18px;color:inherit;text-decoration:none;font-weight:400}
+#studio .dg .dg-row+.dg-row{border-top:1px solid var(--gray-300)}
+#studio .dg .dg-row:hover{background:var(--gray-200)}
+#studio .dg .dg-info{min-width:0;flex:1}
+#studio .dg .dg-info b{display:block;font-weight:600;font-size:15px;color:var(--gray-1000)}
+#studio .dg .dg-meta,#studio .dg .dg-why{display:block;font-size:13px;color:var(--gray-900)}
+#studio .dg .dg-pct{flex:none;font:600 13px var(--sans);padding:3px 10px;border-radius:99px;background:var(--gray-200);color:var(--blue-900)}
+#studio .dg .dg-empty{padding:16px 18px;color:var(--gray-900);font-size:14px}
+"""
+
+
+def _digest_card():
+    """Compact 'new strong matches today' card for the top of Today. Never raises: a digest problem
+    must not break the dashboard."""
+    try:
+        from . import digest
+        d = digest.summary()
+    except Exception:
+        return ''
+    n = d['strong']
+    if n:
+        head = f"{n} new strong match{'es' if n != 1 else ''} today"
+        rows = ''.join(
+            f'<a class="dg-row" href="#discover" data-digest-job="{_e(str(m["job_id"]))}">'
+            f'<span class="dg-info"><b>{_e(str(m["title"] or "Role"))}</b>'
+            f'<span class="dg-meta">{_e(str(m["company"] or ""))}</span>'
+            f'<span class="dg-why">{_e(m["reason"])}</span></span>'
+            f'<span class="dg-pct" title="Likelihood from reading the full advert">{m["likelihood"]}%</span></a>'
+            for m in d['matches'][:5])
+        more = f'<div class="dg-empty">+ {n - 5} more in Discover</div>' if n > 5 else ''
+        body = rows + more
+    else:
+        head = 'New strong matches today'
+        left = d['unread']
+        body = ('<div class="dg-empty">No new strong matches yet'
+                + (f' - {left} advert{"s" if left != 1 else ""} still being read' if left else '') + '.</div>')
+    return (f'<style>{_DIGEST_CSS}</style><section class="dg" aria-label="New strong matches today">'
+            f'<div class="jh-line"><h2>{head}</h2>{_read_all_btn(d)}<a href="#discover">Discover →</a></div>'
+            f'<div class="jh-box">{body}</div></section>')
+
+
+def _read_all_btn(d):
+    """'Read all unread' - plain reads now, then Claude in Chrome sweeps back to back until none are left."""
+    left = int(d.get('unread') or 0)
+    if not left:
+        return ''
+    return (f'<button type="button" class="dg-readall" data-read-all title="Reads every unread advert now. Ones that '
+            f'block a plain fetch go to Claude in Chrome in batches until none are left.">Read all unread ({left})</button>')
+
+
+def _ready_to_apply_section():
+    """Today's "Ready to apply" block (apply queue): CV, letter and drafted answers to check, then the person submits."""
+    try:
+        from . import apply_queue_page
+        return apply_queue_page.section()
+    except Exception:
+        return ''
 
 
 def dashboard(listed, apps, saved, compact_pay, candidate=''):
@@ -19,6 +83,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>
       <div id="jh-today">
+        {_digest_card()}
         <div class="coastal">{load('coast.svg')}<div><small id="jh-date"></small>
         <h1 id="greeting">Today</h1><p id="jh-summary"></p>
         <a class="jh-primary" href="#discover">Review matches →</a></div></div>
@@ -26,6 +91,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
         <div class="jh-box" id="top-roles"></div></div>
         <div><div class="jh-line"><h2>Today’s list</h2><a href="/stories">Story bank →</a></div>
         <div class="jh-box" id="next-actions"></div><div class="jh-box mini"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div></div></div>
+      {_ready_to_apply_section()}
       </div>
       <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact">Table view</button></div>
       <div id="filter-host"></div><div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>

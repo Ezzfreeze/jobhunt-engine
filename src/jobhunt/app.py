@@ -104,10 +104,12 @@ def build_state(conn, scored):
 
 
 def state_html(scored, state):
-    from . import jobs_page
+    from . import apply_queue, apply_queue_page, jobs_page
+    queued = apply_queue.states()
     return {j["job_id"]: {"cvslot": jobs_page.render_cvslot(j["job_id"], state.get(j["job_id"], {})),
                           "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {})),
-                          "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {}))}
+                          "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {})),
+                          "queue": apply_queue_page.render_queueslot(j["job_id"], queued.get(j["job_id"]))}
             for j in scored}
 
 
@@ -265,6 +267,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/cover/"):
             from . import cover_page
             return cover_page.handle_get(self)
+        if self.path.split("?")[0] == "/apply-queue/section":
+            from . import apply_queue_page
+            return self._send(200, apply_queue_page.fragment())
         if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
         if self.path.startswith("/profile/job/"):
@@ -708,6 +713,23 @@ class Handler(BaseHTTPRequestHandler):
             dispatch.kick_async()
             self._send(200, json.dumps({"ok": True}), "application/json")
             return
+        if action == "read_all":   # 'Read all unread': plain reads now, then Claude in Chrome sweeps until none left
+            from . import automation
+            if "advert_read" in automation._running:
+                return self._json(200, {"ok": True, "state": "running"})
+            automation._running.add("advert_read")
+
+            def _go():
+                try:
+                    from . import advert_read
+                    advert_read.read_all_now()
+                except Exception as e:
+                    automation.log_run(automation.conn(), "advert_read", None, None, f"error: {e}"[:160], "failed",
+                                       "dashboard")
+                finally:
+                    automation._running.discard("advert_read")
+            threading.Thread(target=_go, daemon=True).start()
+            return self._json(200, {"ok": True, "state": "running"})
         if action == "run":
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")
@@ -718,6 +740,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(fit_feedback.skip_job(str(data.get("job_id") or ""), str(data.get("reason") or ""),
                                                              chips, trigger="dashboard")), "application/json")
             return
+        if str(action).startswith("apply_queue"):
+            from . import apply_queue
+            return self._json(*apply_queue.handle_action(data, READ_ONLY))
         if action in ("cover_letter", "cover_save", "cover_confirm"):
             from . import cover_page
             return self._json(*cover_page.handle_action(data))
@@ -791,6 +816,11 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
     if dispatch_poller:
+        try:   # jobs queued for the apply queue before the dashboard last closed
+            from . import apply_queue
+            threading.Thread(target=apply_queue.resume, daemon=True).start()
+        except Exception:
+            pass
         try:   # interview prep packs queued while the dashboard was closed (e.g. `jobhunt outcome ... interview`)
             from . import interview_prep
             interview_prep.SERVER = True

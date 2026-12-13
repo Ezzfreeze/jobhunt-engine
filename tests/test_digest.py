@@ -1,0 +1,113 @@
+"""Morning digest: only real reads, strong, today, still open - and the Today card."""
+import datetime as dt
+import shutil
+
+import pytest
+
+from jobhunt import advert_read, digest, rescore_db
+
+
+@pytest.fixture(scope="module")
+def _demo_template(tmp_path_factory):
+    import os
+    from jobhunt import demo
+    h = tmp_path_factory.mktemp("digest-demo")
+    old = os.environ.get("JOBHUNT_HOME")
+    demo.build(h)
+    if old is None:
+        os.environ.pop("JOBHUNT_HOME", None)
+    else:
+        os.environ["JOBHUNT_HOME"] = old
+    return h
+
+
+@pytest.fixture()
+def demo(_demo_template, tmp_path, monkeypatch):
+    h = tmp_path / "home"
+    shutil.copytree(_demo_template, h)
+    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    return h
+
+
+def _read(c, jid, like, reason="fits well", method="auto-read:claude", when=None):
+    """Record a real read the way the reader does (a review, plus the timestamped advert_reads row)."""
+    rescore_db.add(c, [jid, str(like), reason])
+    if method:
+        c.execute("INSERT OR REPLACE INTO advert_reads (job_id, method, provider, likelihood, reason, read_at) VALUES (?,?,?,?,?,?)",
+                  (jid, method, "claude", like, reason, (when or dt.datetime.now()).replace(microsecond=0).isoformat()))
+    c.commit()
+
+
+def _ids(n=6):
+    c = advert_read.conn()
+    c.execute("DELETE FROM reviews")                    # the demo seeds a few reads: start from none
+    c.execute("DELETE FROM advert_reads")
+    c.commit()
+    return c, [r[0] for r in c.execute(
+        "SELECT job_id FROM jobs WHERE excluded=0 AND coalesce(status,'new')='new' AND job_id NOT IN "
+        "(SELECT job_id FROM applications WHERE job_id IS NOT NULL) ORDER BY score DESC LIMIT ?", (n,))]
+
+
+def test_new_matches_filters_and_sorts(demo):
+    c, ids = _ids()
+    _read(c, ids[0], 72, "auto-read (claude): solid fit [red flags: x]")
+    _read(c, ids[1], 91)
+    _read(c, ids[2], 60)                                              # below the bar
+    _read(c, ids[3], 80, when=dt.datetime.now() - dt.timedelta(days=2))   # read before today
+    _read(c, ids[4], 85, method="auto-read:rules")                    # keyword guess, not a real read
+    c.execute("UPDATE jobs SET status='skipped' WHERE job_id=?", (ids[1],))   # not for me
+    c.commit()
+    got = digest.new_matches()
+    assert [m["job_id"] for m in got] == [ids[0]]
+    assert got[0]["likelihood"] == 72 and got[0]["reason"] == "solid fit"
+    c.execute("UPDATE jobs SET status='new' WHERE job_id=?", (ids[1],))
+    c.commit()
+    assert [m["likelihood"] for m in digest.new_matches()] == [91, 72]   # best first
+
+
+def test_applied_and_unread_are_never_listed_and_bar_is_configurable(demo):
+    c, ids = _ids()
+    _read(c, ids[0], 70)
+    _read(c, ids[1], 70)
+    c.execute("INSERT INTO applications (job_id, title, company, applied_at, stage) VALUES (?,?,?,?,?)",
+              (ids[1], "t", "c", "2026-12-01", "applied"))
+    c.commit()
+    assert [m["job_id"] for m in digest.new_matches()] == [ids[0]]
+    assert digest.new_matches(prefs={"digest": {"min_likelihood": 75}}) == []
+    assert digest.min_likelihood({}) == 65
+
+
+def test_browser_read_review_without_timestamp_counts_by_day(demo):
+    c, ids = _ids()
+    _read(c, ids[0], 78, method=None)                                  # a plain `jobhunt review` from the browser sweep
+    assert [m["job_id"] for m in digest.new_matches()] == [ids[0]]
+    assert digest.new_matches(since=dt.datetime.now() + dt.timedelta(days=1)) == []
+
+
+def test_summary_counts(demo):
+    c, ids = _ids()
+    _read(c, ids[0], 80)
+    _read(c, ids[1], 40)
+    s = digest.summary()
+    assert s["strong"] == 1 and s["newly_read"] == 2 and s["unread"] > 0
+    c.execute("UPDATE jobs SET first_seen=? WHERE job_id=?", (dt.datetime.now().isoformat(), ids[2]))
+    c.commit()
+    assert digest.summary()["new_harvested"] >= 1
+
+
+def test_today_card_lists_matches_and_has_an_empty_state(demo):
+    from jobhunt import studio
+    empty = studio._digest_card()
+    assert "No new strong matches yet" in empty and "still being read" in empty
+    c, ids = _ids()
+    _read(c, ids[0], 88, "great <b>fit</b>")
+    card = studio._digest_card()
+    assert "1 new strong match today" in card and "88%" in card and f'data-digest-job="{ids[0]}"' in card
+    assert "great &lt;b&gt;fit&lt;/b&gt;" in card                      # advert-derived text is escaped
+
+
+def test_card_is_on_the_today_page(demo):
+    from jobhunt import studio
+    body, _js = studio.dashboard([], [], set(), lambda j: "", "Alex")
+    assert body.index("dg-row") < body.index("coastal") or "No new strong matches" in body
+    assert body.index('class="dg"') < body.index('<div class="coastal">')
