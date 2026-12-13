@@ -325,6 +325,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, ui.shell(None, "Design loop", progress_page.build(), **shell_ctx(conn),
                                      script="setTimeout(()=>location.reload(),15000);"))
             return
+        if self.path.split("?")[0] == "/alerts-setup/filters.xml":
+            from . import alert_setup
+            xml = alert_setup.gmail_filters_xml(prefs)
+            self._send(200, xml, "application/xml; charset=utf-8",
+                       {"Content-Disposition": 'attachment; filename="jobhunt-gmail-filters.xml"'})
+            return
+        if self.path.split("?")[0].rstrip("/") == "/alerts-setup":
+            from . import alert_setup_page, ui
+            body, script = alert_setup_page.build(prefs)
+            self._send(200, ui.shell("automations", "Email alerts", body,
+                                     crumbs=["Automations", "Email alerts"], **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/automations"):
             from . import automation, automations_page, ui
             ac = automation.conn()

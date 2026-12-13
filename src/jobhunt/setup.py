@@ -5,7 +5,8 @@
   2. Read your CV with the AI you choose (or Ollama, fully local), then check every fact against
      the CV text. Nothing invented; gaps stay TODO; anything doubtful is flagged.
   3. Ask a few basics (pre-filled from the CV).
-  4. Where to look for jobs: free Adzuna and Reed API keys (optional quick test each), a pointer to
+  4. Where to look for jobs: Adzuna and Reed API keys (optional quick test each; Reed is free, Adzuna
+     has a limited free/trial tier and heavier use may need a paid plan), a pointer to
      community job boards (needs Bun), then JobSpy (scraping Indeed/LinkedIn) as a last, honest
      opt-in - off unless you say yes. Warns if no source ends up on.
   5. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
@@ -192,10 +193,10 @@ class Wizard:
             return False, str(e)[:120]
         return True, f"{len(data.get('results', []))} result(s)"
 
-    def ask_key_source(self, prefs, name, label, blurb, url, fields):
-        """Ask for one free API source. Blank = skip. Returns True if switched on."""
+    def ask_key_source(self, prefs, name, label, blurb, url, fields, key_line=None):
+        """Ask for one API source. Blank = skip. Returns True if switched on."""
         self.out(f"\n  {label}: {blurb}")
-        self.out(f"  Free key: {url}")
+        self.out("  " + (key_line or f"Free key: {url}"))
         vals = {}
         for f in fields:
             vals[f] = self.ask(f"  {f} (Enter to skip)", "").strip()
@@ -218,11 +219,14 @@ class Wizard:
         return True
 
     def ask_sources(self, prefs):
-        self.out("  JobHunt can look in several places. The first two are free official job-board APIs and need")
-        self.out("  a free key (2 minutes each). You can skip any and add them later.")
+        self.out("  JobHunt can look in several places. Reed is a free official job-board API; Adzuna has a")
+        self.out("  limited free/trial tier, and ongoing or heavier use may need a paid plan. Each key takes")
+        self.out("  about two minutes. You can skip either and add it later.")
         on = []
+        adzuna_line = ("Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited "
+                       "free/trial tier; ongoing or heavier use may need a paid plan (check their current terms).")
         if self.ask_key_source(prefs, "adzuna", "Adzuna", "gathers listings from many UK job boards, with salary and location data.",
-                               "https://developer.adzuna.com/", ("app_id", "app_key")):
+                               "https://developer.adzuna.com/", ("app_id", "app_key"), key_line=adzuna_line):
             on.append("Adzuna")
         if self.ask_key_source(prefs, "reed", "Reed", "one of the biggest UK job boards, searchable by keyword, place and salary.",
                                "https://www.reed.co.uk/developers", ("api_key",)):
@@ -245,7 +249,7 @@ class Wizard:
             on.append("JobSpy")
         if not on:
             self.out("\n  ! No job source is on, so the daily scan will find nothing until you switch one on:")
-            self.out("    - Adzuna (free key): https://developer.adzuna.com/")
+            self.out("    - Adzuna (limited free/trial tier; may need a paid plan): https://developer.adzuna.com/")
             self.out("    - Reed (free key): https://www.reed.co.uk/developers")
             self.out("    - or `jobhunt sources jobspy on`")
             self.out("    Add keys under sources in your preferences file, or re-run `jobhunt setup --force`.")

@@ -4,7 +4,7 @@
 Each fetch_<name>(prefs, cfg) returns a list of *normalized* job dicts
 (see score.py). Enable a source and add its key in ~/.jobhunt/profile/preferences.json.
 
-  Adzuna  -> free key: https://developer.adzuna.com/   (aggregates UK boards)
+  Adzuna  -> key: https://developer.adzuna.com/   (aggregates UK boards; limited free/trial tier, heavier use may need a paid plan)
   Reed    -> free key: https://www.reed.co.uk/developers
 """
 import json, os, urllib.request, urllib.parse, base64, datetime

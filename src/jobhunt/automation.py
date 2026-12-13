@@ -367,7 +367,7 @@ def snapshot(c):
         why = None
         if key == "daily_scan" and health == "warn":
             why = ("No job-board API keys (Adzuna / Reed): the 07:30 scan only re-scores the last seed and adds 0 new roles.",
-                   "Add the free Adzuna and Reed keys - links in Connections")
+                   "Add the Adzuna and Reed keys - links in Connections")
         elif key == "alerts" and health == "stale":
             why = (f"Last run {int(age_h // 24)} days ago (every {cad}h). Today's Claude check swept outcomes but skipped alert emails.",
                    "Queue it to run at the next Claude session; it is now part of the daily 07:30 check.")

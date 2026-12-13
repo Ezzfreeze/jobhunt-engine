@@ -217,6 +217,10 @@
   "provider": null,
   "agy_unisolated_ok": false
  },
+ "alerts": {
+  "_note": "Job-board email alerts (see the /alerts-setup page and `jobhunt alerts`). Leave plus_address empty to skip the to: rule; set an alias such as you+jobalerts@example.com so the Gmail filters file can file alert mail under a label without touching application replies.",
+  "plus_address": ""
+ },
  "report": {
   "top_n": 10,
   "min_score_to_list": 45
@@ -229,7 +233,7 @@
    "country": "gb",
    "monthly_call_limit": 4500,
    "daily_call_limit": 145,
-   "note": "FREE key: https://developer.adzuna.com/ . Aggregates UK boards; has salary, location, category, remote. Best single automated source. Leave app_id/app_key empty to use env vars ADZUNA_APP_ID / ADZUNA_APP_KEY. The call limits stop requests before the plan's 5000/month and 500/day caps."
+   "note": "Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). Aggregates UK boards; has salary, location, category, remote. Best single automated source. Leave app_id/app_key empty to use env vars ADZUNA_APP_ID / ADZUNA_APP_KEY. The call limits stop requests before the plan's 5000/month and 500/day caps."
   },
   "reed": {
    "enabled": false,

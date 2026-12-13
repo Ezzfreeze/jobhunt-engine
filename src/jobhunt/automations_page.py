@@ -59,7 +59,7 @@ def _api_connection():
         on = [n for n, s in states.items() if s.startswith("on")]
         nokey = [n for n, s in states.items() if s == "enabled but no key"]
         usage = " · ".join(apibudget.summary(n, src.get(n) or {}) for n in on)
-        detail = usage or "Free keys: set ADZUNA_APP_ID / ADZUNA_APP_KEY / REED_API_KEY, or put them in preferences.json (sources)"
+        detail = usage or "Keys: set ADZUNA_APP_ID / ADZUNA_APP_KEY / REED_API_KEY, or put them in preferences.json (sources)"
         if nokey:
             return ("Job-board APIs", "Adzuna · Reed", f"{', '.join(nokey)} enabled but no key" + (" · " + usage if usage else ""),
                     ("No key", "c-amber"))
@@ -67,7 +67,7 @@ def _api_connection():
             return ("Job-board APIs", "Adzuna · Reed", detail, (f"{len(on)} on", "c-green"))
     except Exception:
         pass
-    return ("Job-board APIs", "Adzuna · Reed", "Free keys: environment variables or preferences.json (sources)", ("Not set", "c-amber"))
+    return ("Job-board APIs", "Adzuna · Reed", "Keys: environment variables or preferences.json (sources)", ("Not set", "c-amber"))
 
 
 def _boards_connection():
@@ -326,12 +326,14 @@ def build(snap):
                         for n, a, d, c in conns)
     boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">jobhunt sources add-portal &lt;folder URL&gt;</code> '
                    '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
-    keys = ('<div class="keyrow"><span class="dim">Get free keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
+    alerts_hint = ('<div class="keyrow"><span class="dim">Email alerts:</span> '
+                   '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
+    keys = ('<div class="keyrow"><span class="dim">Get API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
     ai_btn = ('<div class="keyrow"><span class="dim">Watch or steer the work:</span> '
               '<button class="btn sm" data-openai>Open AI session</button></div>') if _worker_label() != "none found" else ""
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
- <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{boards_hint}{keys}</section>"""
+ <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{alerts_hint}{boards_hint}{keys}</section>"""
 
     body = f"""<style>{CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
