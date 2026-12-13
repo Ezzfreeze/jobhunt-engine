@@ -284,13 +284,13 @@ def test_course_ai_prompt_carries_theme_count_examples_and_town(home):
     assert "I'm near Bristol" in p
     assert "cost (GBP)" in p and "free Skills Bootcamps" in p and "Advanced Learner Loan" in p
     assert "best value option first" in p and "official course pages" in p
-    assert "for 1 role I'm targeting" in holdback.ai_prompt({**_ASK_COURSE, "count": 1}, _PREFS)
+    assert "- 1 role I'm targeting" in holdback.ai_prompt({**_ASK_COURSE, "count": 1}, _PREFS)
 
 
 def test_course_ai_prompt_never_claims_the_person_holds_the_qualification(home):
     p = holdback.ai_prompt(_ASK_COURSE, _PREFS)
     low = p.lower()
-    assert "i'm missing power bi development" in low
+    assert "mark me down for missing: power bi development" in low
     assert re.search(r"i (already )?(have|hold|completed|finished|got|earned)[^.]{0,40}power bi", low) is None
     for bad in ("i hold", "i am certified", "i've completed", "already qualified", "my pl-300"):
         assert bad not in low
@@ -334,7 +334,7 @@ def test_search_and_hard_bar_ai_prompts_use_their_own_template(home):
     deg = {"key": "degree", "label": "Degree", "kind": "gap", "count": 7,
            "next_step": {"type": "Accept", "text": "Accept: a degree is a fixed requirement."}}
     d = holdback.ai_prompt(deg, _PREFS)                       # still worth researching, not a hard bar
-    assert "I'm missing Degree for 7 roles I'm targeting" in d
+    assert "missing: Degree - 7 roles I'm targeting" in d
     assert "courses or certifications" in d and "keep appearing" not in d
 
 
@@ -349,7 +349,7 @@ def test_page_renders_one_ask_ai_button_per_theme_with_its_prompt(home):
     assert body.count("data-insight-ask") == 2
     assert '<button class="btn sm" data-insight-ask data-prompt="' in body
     assert 'data-insight-label="Power BI development"' in body
-    assert "I&#x27;m missing Power BI development for 6 roles I&#x27;m targeting" in body
+    assert "missing: Power BI development - 6 roles I&#x27;m targeting" in body
     assert "Roles needing Security clearance keep appearing" in body
     assert "Ask AI</button>" in body and "data-insight-ask" in script
 
