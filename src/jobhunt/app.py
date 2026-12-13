@@ -320,6 +320,11 @@ class Handler(BaseHTTPRequestHandler):
             body, script = stats_page.build_shell(st, outcomes.insights(st))
             self._send(200, ui.shell("stats", "Stats", body, **shell_ctx(conn), script=script))
             return
+        if self.path.startswith("/insights"):
+            from . import insights_page, ui
+            body, script = insights_page.build()
+            self._send(200, ui.shell("insights", "What's holding you back", body, **shell_ctx(conn), script=script))
+            return
         if self.path.startswith("/design"):
             from . import progress_page, ui
             self._send(200, ui.shell(None, "Design loop", progress_page.build(), **shell_ctx(conn),

@@ -434,6 +434,25 @@ def cmd_stats(a):
     return 0
 
 
+def cmd_insights(a):
+    from . import holdback
+    res = holdback.insights(days=a.days)
+    if a.json:
+        _print_json(res)
+        return 0
+    if res["empty"]:
+        print(f"Not enough real advert reads yet - {res['reads']} in the last {res['days']} days "
+              f"(need {res['min_reads']}).")
+        return 0
+    print(f"What's holding you back - based on {res['reads']} reads in the last {res['days']} days:")
+    for i, t in enumerate(res["themes"], 1):
+        print(f"{i}. {t['label']} - {t['count']} role(s), average likelihood {t['avg']}%, mostly {t['track']}")
+        if t["examples"]:
+            print("   examples: " + "; ".join(t["examples"]))
+        print(f"   [{t['next_step']['type']}] {t['next_step']['text']}")
+    return 0
+
+
 def cmd_tasks(a):
     from . import db
     c = db.init_db()
@@ -816,6 +835,10 @@ def build_parser():
     p.add_argument("--json", action="store_true")
 
     p = add("stats", cmd_stats, "What is converting (from logged outcomes)")
+    p.add_argument("--json", action="store_true")
+
+    p = add("insights", cmd_insights, "What's holding you back: the top gaps across every advert read")
+    p.add_argument("--days", type=int, default=30, help="look back this many days (default 30)")
     p.add_argument("--json", action="store_true")
 
     p = add("tasks", cmd_tasks, "Dashboard button queue (for your AI assistant to drain)")
