@@ -5,7 +5,9 @@
   2. Read your CV with the AI you choose (or Ollama, fully local), then check every fact against
      the CV text. Nothing invented; gaps stay TODO; anything doubtful is flagged.
   3. Ask a few basics (pre-filled from the CV).
-  4. Ask once about JobSpy (scraping Indeed/LinkedIn) - it is off unless you say yes.
+  4. Where to look for jobs: free Adzuna and Reed API keys (optional quick test each), a pointer to
+     community job boards (needs Bun), then JobSpy (scraping Indeed/LinkedIn) as a last, honest
+     opt-in - off unless you say yes. Warns if no source ends up on.
   5. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
   6. Connect JobHunt to the AI tools you tick (MCP), with a preview, a backup, and your OK.
   7. Summary and next steps.
@@ -109,9 +111,9 @@ class Wizard:
         if g.get("likely_titles") and main_family != "custom":
             prefs = interview.apply_patch(prefs, {"dream_titles": g["likely_titles"][:3]})
 
-        # 4. JobSpy is opt-in: it scrapes Indeed/LinkedIn, whose terms forbid automated scraping.
-        self.section("4. JobSpy harvesting (optional)")
-        prefs.setdefault("harvest", {})["jobspy_enabled"] = self.ask_jobspy()
+        # 4. Sources: official free APIs first; JobSpy (scrapes Indeed/LinkedIn) is a last, honest opt-in.
+        self.section("4. Where should I look for jobs?")
+        self.ask_sources(prefs)
 
         # 5. interview
         self.section("5. Optional interview (up to 10 questions)")
@@ -164,6 +166,89 @@ class Wizard:
         except ai_runner.AIError as e:
             self.out(f"\n  {e} - using the rule-based importer.")
             return None
+
+    # -------------------------------------------------- step 4: sources
+    @staticmethod
+    def mask(key) -> str:
+        key = str(key or "")
+        return "****" + key[-4:] if len(key) > 4 else "****"
+
+    def probe(self, name, cfg):
+        """One real request to check a key works. Returns (ok, detail). Tests replace this."""
+        import base64
+        import urllib.parse
+        from . import sources
+        try:
+            if name == "adzuna":
+                q = urllib.parse.urlencode({"app_id": cfg["app_id"], "app_key": cfg["app_key"],
+                                            "results_per_page": "1", "what": "assistant",
+                                            "content-type": "application/json"})
+                data = sources._get_json(f"https://api.adzuna.com/v1/api/jobs/{cfg.get('country', 'gb')}/search/1?{q}")
+            else:
+                auth = base64.b64encode(f"{cfg['api_key']}:".encode()).decode()
+                data = sources._get_json("https://www.reed.co.uk/api/1.0/search?keywords=assistant&resultsToTake=1",
+                                         headers={"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"})
+        except Exception as e:  # network, bad key, rate limit: all just "didn't work"
+            return False, str(e)[:120]
+        return True, f"{len(data.get('results', []))} result(s)"
+
+    def ask_key_source(self, prefs, name, label, blurb, url, fields):
+        """Ask for one free API source. Blank = skip. Returns True if switched on."""
+        self.out(f"\n  {label}: {blurb}")
+        self.out(f"  Free key: {url}")
+        vals = {}
+        for f in fields:
+            vals[f] = self.ask(f"  {f} (Enter to skip)", "").strip()
+            if not vals[f]:
+                self.out(f"  {label}: skipped - you can add it later in profile/preferences.json (sources.{name}).")
+                return False
+        cfg = {"enabled": True, **vals}
+        if name == "adzuna":
+            cfg["country"] = "gb"
+        prefs.setdefault("sources", {})[name] = cfg
+        self.out(f"  {label}: on. Saved " + ", ".join(f"{f} {self.mask(v)}" for f, v in vals.items())
+                 + " (kept in your local preferences file; it never leaves this computer).")
+        if self.yes("  Run one quick test search now?", True):
+            ok, detail = self.probe(name, cfg)
+            if ok:
+                self.out(f"  Test search worked ({detail}).")
+            else:
+                self.out(f"  The test search didn't work ({detail}). Your keys are kept; check them at {url} "
+                         "and run `jobhunt doctor` later.")
+        return True
+
+    def ask_sources(self, prefs):
+        self.out("  JobHunt can look in several places. The first two are free official job-board APIs and need")
+        self.out("  a free key (2 minutes each). You can skip any and add them later.")
+        on = []
+        if self.ask_key_source(prefs, "adzuna", "Adzuna", "gathers listings from many UK job boards, with salary and location data.",
+                               "https://developer.adzuna.com/", ("app_id", "app_key")):
+            on.append("Adzuna")
+        if self.ask_key_source(prefs, "reed", "Reed", "one of the biggest UK job boards, searchable by keyword, place and salary.",
+                               "https://www.reed.co.uk/developers", ("api_key",)):
+            on.append("Reed")
+        # community job boards
+        from . import portals
+        if portals.bun_exe():
+            self.out("\n  Community job boards: boards like NHS Jobs can be added later with")
+            self.out("  `jobhunt sources add-portal <board folder URL>` then `jobhunt sources enable <board> --accept-terms`")
+            self.out("  (see docs/JOB_BOARDS.md).")
+        else:
+            self.out("\n  Community job boards (such as NHS Jobs) need Bun, which isn't installed. See docs/JOB_BOARDS.md.")
+        # JobSpy, last
+        self.out("\n  Optional extra: Indeed and LinkedIn directly. Their terms forbid automated scraping, so this is off unless you choose it.")
+        if on:
+            self.out(f"  You already have {len(on)} source{'s' if len(on) != 1 else ''} on, so you can safely skip this.")
+        jobspy_on = self.ask_jobspy()
+        prefs.setdefault("harvest", {})["jobspy_enabled"] = jobspy_on
+        if jobspy_on:
+            on.append("JobSpy")
+        if not on:
+            self.out("\n  ! No job source is on, so the daily scan will find nothing until you switch one on:")
+            self.out("    - Adzuna (free key): https://developer.adzuna.com/")
+            self.out("    - Reed (free key): https://www.reed.co.uk/developers")
+            self.out("    - or `jobhunt sources jobspy on`")
+            self.out("    Add keys under sources in your preferences file, or re-run `jobhunt setup --force`.")
 
     def ask_jobspy(self) -> bool:
         """The JobSpy opt-in, asked once. Default No: scraping Indeed/LinkedIn is the person's call."""
@@ -306,7 +391,10 @@ class Wizard:
         self.out(f"  Stop-gap track: {', '.join(p['tracks']['stopgap']['titles'][:5])}")
         self.out(f"  Pay floor:      £{p['salary']['floor']:,}   Remote OK: {p['location'].get('remote_ok')}")
         self.out(f"  Searches:       {len(p['harvest']['searches'])}")
-        self.out(f"  JobSpy:         {'on' if p.get('harvest', {}).get('jobspy_enabled') else 'off (`jobhunt sources jobspy on`)'}")
+        src = p.get("sources", {})
+        st = lambda k: "on" if (src.get(k) or {}).get("enabled") else "off"
+        self.out(f"  Sources:        Adzuna {st('adzuna')}, Reed {st('reed')}, "
+                 f"JobSpy {'on' if p.get('harvest', {}).get('jobspy_enabled') else 'off (`jobhunt sources jobspy on`)'}")
         if parsed:
             body = json.dumps({k: v for k, v in parsed["content"].items() if k != "_note"})
             todos, unv = body.count("TODO"), body.count("UNVERIFIED")

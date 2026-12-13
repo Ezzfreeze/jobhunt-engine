@@ -294,3 +294,74 @@ def test_rule_map_drops_workstyle_qualifiers_from_titles():
     from jobhunt import interview
     assert interview._titles("Process improvement lead, ideally hybrid") == ["Process improvement lead"]
     assert interview._titles("BI analyst / data analyst, remote") == ["BI analyst", "data analyst"]
+
+
+# ------------------------------------------------------------------ step 4: sources
+def _wiz(answers, monkeypatch, *, yes=False, dry=False, bun=False, probe=None):
+    from types import SimpleNamespace
+    from jobhunt import portals, setup as setup_mod
+    monkeypatch.setattr(portals, "bun_exe", lambda: "/fake/bun" if bun else None)
+    lines, it = [], iter(answers)
+    w = setup_mod.Wizard(SimpleNamespace(yes=yes, dry_run=dry), input_fn=lambda prompt="": next(it), out=lines.append)
+    w.probe = probe or (lambda name, cfg: pytest.fail("no network in tests"))
+    return w, lines
+
+
+def test_sources_adzuna_and_reed_enabled_and_masked(monkeypatch):
+    calls = []
+    w, lines = _wiz(["AZID1234", "SECRETKEY9876", "y", "reedkey-ABCD5678", "n", "n"], monkeypatch, bun=True,
+                    probe=lambda n, c: calls.append(n) or (True, "1 result(s)"))
+    prefs = {}
+    w.ask_sources(prefs)
+    assert prefs["sources"]["adzuna"] == {"enabled": True, "app_id": "AZID1234", "app_key": "SECRETKEY9876", "country": "gb"}
+    assert prefs["sources"]["reed"]["enabled"] and prefs["sources"]["reed"]["api_key"] == "reedkey-ABCD5678"
+    assert prefs["harvest"]["jobspy_enabled"] is False and calls == ["adzuna"]
+    text = "\n".join(lines)
+    assert "SECRETKEY9876" not in text and "reedkey-ABCD5678" not in text and "****9876" in text and "****5678" in text
+    assert "You already have 2 sources on" in text and "will find nothing" not in text
+    assert "jobhunt sources add-portal" in text and "Test search worked" in text
+
+
+def test_sources_all_skipped_warns(monkeypatch):
+    w, lines = _wiz(["", "", "n"], monkeypatch)
+    prefs = {}
+    w.ask_sources(prefs)
+    assert not prefs.get("sources") and prefs["harvest"]["jobspy_enabled"] is False
+    text = "\n".join(lines)
+    assert "will find nothing" in text and "jobhunt sources jobspy on" in text and "need Bun" in text
+
+
+def test_sources_jobspy_yes_path(monkeypatch):
+    w, lines = _wiz(["", "", "y"], monkeypatch)
+    prefs = {}
+    w.ask_sources(prefs)
+    assert prefs["harvest"]["jobspy_enabled"] is True
+    text = "\n".join(lines)
+    assert "will find nothing" not in text and "forbid automated scraping" in text
+    assert "so you can safely skip" not in text
+
+
+def test_sources_probe_failure_keeps_keys(monkeypatch):
+    w, lines = _wiz(["id", "key1234", "y", "", "n"], monkeypatch, probe=lambda n, c: (False, "HTTP 401"))
+    prefs = {}
+    w.ask_sources(prefs)
+    assert prefs["sources"]["adzuna"]["enabled"] and prefs["sources"]["adzuna"]["app_key"] == "key1234"
+    assert "didn't work (HTTP 401)" in "\n".join(lines)
+
+
+def test_sources_non_interactive_defaults_off_without_prompting(monkeypatch):
+    w, lines = _wiz([], monkeypatch, yes=True)   # next() on empty iterator would raise
+    prefs = {}
+    w.ask_sources(prefs)
+    assert not prefs.get("sources") and prefs["harvest"]["jobspy_enabled"] is False
+    assert "will find nothing" in "\n".join(lines)
+
+
+def test_setup_summary_lists_sources(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ai_detect, "detect", lambda **kw: [])
+    rc = cli.main(["setup", "--yes", "--provider", "none", "--town", "Leeds"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Sources:        Adzuna off, Reed off, JobSpy off" in out and "will find nothing" in out
+    prefs = json.loads(paths.prefs_path().read_text(encoding="utf-8"))
+    assert prefs["harvest"]["jobspy_enabled"] is False
