@@ -436,26 +436,19 @@ def _unscoped(css_scoped: str, scope: str) -> str:
 
 # ------------------------------------------------------------------ AI
 def pick_provider(name=None):
-    """(key, provider) using the person's AI: cv.design_provider, else the advert reader's, else hand-off AI."""
-    from . import ai_runner, score
-    key = name
-    if not key:
-        try:
-            key = ((score.load_prefs().get("cv") or {}).get("design_provider")) or None
-        except Exception:
-            key = None
-    if not key:
-        try:
-            from . import advert_read
-            key = advert_read.cfg().get("provider")
-        except Exception:
-            key = None
-    if not key or key in ("rules", "template"):
-        from . import dispatch
-        key = dispatch.worker_key()
-    if not key:
-        raise DesignError(["no AI found - install Claude Code, Codex, Gemini CLI or Ollama to design with your AI"])
-    return key, ai_runner.get(key)
+    """(key, provider) using the cv_design task route (with the old call signature)."""
+    from . import ai_routing, score
+    if name == "fake":
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    prefs = score.load_prefs()
+    spec = ai_routing.validate_spec(name) if name else ai_routing.resolve("cv_design", prefs)[0]
+    if spec in ("rules", "template"):
+        raise DesignError(["no AI selected for CV design - choose an AI in Profile > AI & models"])
+    try:
+        return ai_routing.spec_provider(spec), ai_routing.provider_from_spec(spec)
+    except Exception as exc:
+        raise DesignError([str(exc)]) from exc
 
 
 def _skeleton() -> str:

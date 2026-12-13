@@ -41,7 +41,7 @@ from . import paths
 
 DEFAULTS = {
     "auto": True,            # read automatically at the end of every run/harvest
-    "provider": None,        # None = the same AI as hand-offs (ai.worker / first found); "rules" = no AI
+    "provider": None,        # Legacy review.provider is preserved; task routing now lives in preferences.ai
     "model": None,
     "pre_bar_offset": 10,    # candidates: quick score >= board bar - this
     "daily_cap": 40,         # AI reads per day (rules reads are free and uncapped)
@@ -318,7 +318,7 @@ def queue_browser_reads(n: int, prefs=None) -> bool:
         return False
     try:
         from . import automation, dispatch
-        if dispatch.worker_key() != "claude":
+        if dispatch.worker_key(prefs=prefs, task="browser_read") != "claude":
             return False          # only Claude Code drives the browser; other AIs can't read these pages
         rc = cfg(prefs)
         ac = automation.conn()
@@ -682,25 +682,28 @@ def rules_read(job, advert_text, prefs, profile=None) -> dict:
 
 
 def pick_provider(name=None, rc=None):
-    """(key, provider|None). 'rules' / no AI found -> (rules, None)."""
-    rc = rc or cfg()
-    key = name or rc.get("provider")
-    if key in ("rules", "none", "off"):
-        return "rules", None
-    from . import ai_runner
-    if not key:
-        try:
-            from . import dispatch
-            key = dispatch.worker_key()
-        except Exception:
-            key = None
-    if not key:
-        return "rules", None
+    """(key, provider|None), preserving the public name and test monkeypatch seam."""
+    from . import ai_routing, score
+    prefs = (rc or {}).get("_prefs")
+    if prefs is None and (rc or {}).get("provider"):
+        # a review config handed in directly wins - never fall back to the settings file on disk for it
+        prefs = {"review": {k: v for k, v in rc.items() if k in ("provider", "model", "base_url", "api_key_env")}}
+    if prefs is None:
+        prefs = score.load_prefs()
+    elif not (prefs.get("review") or {}).get("provider") and (rc or {}).get("provider"):
+        prefs = dict(prefs, review=dict(prefs.get("review") or {}, **{
+            k: v for k, v in (rc or {}).items() if k in ("provider", "model", "base_url", "api_key_env")
+        }))
+    if name == "fake":
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    if name:
+        spec = ai_routing.validate_spec(name)
+    else:
+        spec, _why = ai_routing.resolve("reads", prefs)
     try:
-        extra = {}
-        if key == "openai-compat":
-            extra = {"base_url": rc.get("base_url"), "api_key_env": rc.get("api_key_env")}
-        return key, ai_runner.get(key, model=rc.get("model"), **extra)
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "rules"), prov
     except Exception:
         return "rules", None
 
@@ -717,6 +720,7 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     from . import score, rescore_db, automation
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
+    rc["_prefs"] = prefs
     if min_chars is not None:
         rc["min_chars"] = int(min_chars)
     started = now()

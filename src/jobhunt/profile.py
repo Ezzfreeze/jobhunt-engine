@@ -565,6 +565,11 @@ def settings_diff(old: dict, new: dict) -> list[str]:
     return [x.strip() for x in interview.diff(old, new)]
 
 
+def apply_ai_routing(prefs: dict, default=None, tasks=None):
+    from . import ai_routing
+    return ai_routing.apply_config(prefs, default=default, tasks=tasks)
+
+
 def save_prefs(prefs: dict, reason: str) -> str:
     ts = snapshot(reason)
     _write_json(paths.prefs_path(), prefs)

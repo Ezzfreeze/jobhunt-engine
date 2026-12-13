@@ -434,24 +434,21 @@ def ai_wording_enabled(prefs=None) -> bool:
 
 
 def pick_provider(name=None, prefs=None):
-    """(key, provider|None) for the wording polish. (None, None) when no AI is configured."""
-    from . import ai_runner
+    """(key, provider|None) for insights wording; only explicit routing applies."""
+    from . import ai_routing
     prefs = _prefs(prefs)
-    key = name or (prefs.get("insights") or {}).get("provider") or (prefs.get("review") or {}).get("provider")
-    if key in ("rules", "none", "off"):
-        return key, None
-    if not key:
-        try:
-            from . import dispatch
-            key = dispatch.worker_key()
-        except Exception:
-            key = None
-    if not key:
-        return None, None
+    if name == "fake":
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    if name:
+        spec = ai_routing.validate_spec(name)
+    else:
+        spec = ai_routing.resolve("insights_wording", prefs)[0]
     try:
-        return key, ai_runner.get(key)
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "rules"), prov
     except Exception:
-        return key, None
+        return ai_routing.spec_provider(spec), None
 
 
 def _new_numbers(new: str, orig: str) -> bool:

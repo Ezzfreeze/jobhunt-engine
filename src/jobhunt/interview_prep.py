@@ -562,10 +562,16 @@ def _render_sections(draft, ctx, inputs, prefs, notes, bank) -> dict:
 
 # ------------------------------------------------------------------ build
 def pick_provider(name=None, prefs=None):
-    from . import advert_read
-    c = cfg(prefs)
-    rc = advert_read.cfg(prefs)
-    return advert_read.pick_provider(name or c.get("provider") or rc.get("provider"), rc)
+    from . import ai_routing
+    if name:
+        spec = ai_routing.validate_spec(name)
+    else:
+        spec = ai_routing.resolve("interview_prep", prefs)[0]
+    try:
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "rules"), prov
+    except Exception:
+        return "rules", None
 
 
 def build(key: str, provider="auto", sections=None, force=False, inputs=None, prefs=None, log=print,

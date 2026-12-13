@@ -34,6 +34,7 @@ class Wizard:
         self.a, self.input, self.out = args, input_fn, out
         self.interactive = not args.yes
         self.dry = args.dry_run
+        self._read_override = None
         self.launch = None   # tests replace the terminal launcher
 
     # -------------------------------------------------- prompts
@@ -69,6 +70,38 @@ class Wizard:
         self.tools = ai_detect.detect(check_cli_connections=False) if not self.a.provider == "fake" else []
         self.out(ai_detect.table(self.tools) if self.tools else "  (detection skipped)")
         provider = self.choose_provider()
+        from . import ai_routing
+        default_spec = "rules" if provider is None or getattr(provider, "key", "") in ("fake", "openai-compat") else getattr(provider, "key", "rules")
+        if getattr(provider, "key", "") == "openai-compat":
+            default_spec = {"provider": "openai-compat", "model": provider.model,
+                            "base_url": provider.base_url, "api_key_env": provider.api_key_env}
+        if default_spec == "ollama" and getattr(provider, "model", None):
+            default_spec = "ollama:" + provider.model
+        if self.interactive and (not self.a.provider or self.a.provider == "fake"):
+            options = ai_routing.options(prefs={}, tools=self.tools)
+            if options:
+                self.out("\n  Use a different AI for bulk advert reading? (Enter = same as default)")
+                for index, (spec, label) in enumerate(options, 1):
+                    choice = spec if isinstance(spec, str) else "openai-compat"
+                    self.out(f"    {index}. {choice:<18} {label}")
+                read_choice = self.ask("  bulk advert reading AI (number or provider key)", "")
+                if read_choice:
+                    try:
+                        if not read_choice.isdigit() and read_choice.startswith("openai-compat"):
+                            read_choice = "Invalid gateway selection; choose its numbered option."
+                        if read_choice.isdigit() and 1 <= int(read_choice) <= len(options):
+                            default_read_spec = options[int(read_choice) - 1][0]
+                        else:
+                            if read_choice.startswith("Invalid gateway"):
+                                raise ValueError("gateway choice needs its configured numbered option")
+                            default_read_spec = ai_routing.validate_spec(read_choice)
+                    except ValueError:
+                        self.out("  Unknown choice - keeping your default for advert reading.")
+                    else:
+                        if default_read_spec != default_spec:
+                            self._read_override = default_read_spec
+        elif getattr(self.a, "provider", None) and self.a.provider != "fake":
+            default_spec = ai_routing.validate_spec(self.a.provider)
 
         # 2. CV
         self.section("2. Your CV")
@@ -111,6 +144,34 @@ class Wizard:
             skills=g.get("skills") or (), excludes=self.a.exclude or "")
         if g.get("likely_titles") and main_family != "custom":
             prefs = interview.apply_patch(prefs, {"dream_titles": g["likely_titles"][:3]})
+        ai_cfg = prefs.setdefault("ai", {})
+        ai_cfg["default"] = ai_routing.validate_spec(default_spec)
+        if getattr(self, "_read_override", None) is not None:
+            ai_cfg.setdefault("tasks", {})["reads"] = self._read_override
+        try:
+            from . import score, profile
+            old_prefs = score.load_prefs()
+            routing_diff = profile.settings_diff(old_prefs, prefs)
+        except Exception:
+            old_prefs, routing_diff = {}, []
+        self.out("\n  AI routing changes:")
+        if not self.interactive:
+            self.out("    saved as requested")
+        else:
+            self.out(f"    default: {ai_routing.provider_name(default_spec)}")
+        if self.interactive and getattr(self, "_read_override", None) is not None:
+            self.out(f"    advert reading override: {ai_routing.provider_name(self._read_override)}")
+        if routing_diff:
+            for line in routing_diff:
+                if line.startswith("ai."):
+                    self.out("    " + line)
+        if self.interactive and not self.yes("  Save this AI routing as part of your preferences?", True):
+            previous_ai = old_prefs.get("ai")
+            if previous_ai:
+                prefs["ai"] = previous_ai
+            else:
+                prefs.pop("ai", None)
+        self._had_prefs_before = paths.prefs_path().exists()
 
         # 4. Sources: official free APIs first; JobSpy (scrapes Indeed/LinkedIn) is a last, honest opt-in.
         self.section("4. Where should I look for jobs?")
@@ -326,8 +387,11 @@ class Wizard:
         if self.dry:
             self.out(f"\n(dry run) would write {dest}" + (f" and {paths.cv_content_path()}" if parsed else ""))
             return
+        from . import profile
+        profile.snapshot("before jobhunt setup preferences write")
         if dest.exists():
             dest.replace(dest.with_suffix(".json.bak"))
+        dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(prefs, indent=1, ensure_ascii=False), encoding="utf-8")
         self.out(f"\nSaved {dest}")
         if parsed:

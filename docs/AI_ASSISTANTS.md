@@ -91,8 +91,9 @@ The dashboard's buttons don't wait for you to open a chat:
 - Everything shows on **Automations** in the run log: *Apply prep (AI hand-off)*, *CV drafts* and each sweep, with
   hand-off, finish and failure rows.
 
-Pick the AI with `"ai": {"worker": "claude"}` in `preferences.json` (`codex`, `gemini`, `antigravity`, or `none` to
-keep tasks queued for you to run by hand). By default it uses the first one installed. By hand:
+The AI chosen during `jobhunt setup` is the default for all tasks. Override hand-offs or any other task with
+`jobhunt ai set handoffs codex`; run `jobhunt ai` to see every resolved model and why. `ai.worker` remains a
+read-only legacy value for older preferences. By hand:
 
 ```bash
 jobhunt dispatch status            # what's queued / with your AI

@@ -74,12 +74,18 @@ def cmd_profile(a):
 
 
 def cmd_ai(a):
-    from . import ai_detect
-    tools = ai_detect.detect(check_cli_connections=True)
-    if a.json:
-        _print_json([t.as_dict() for t in tools])
+    from . import ai_detect, ai_routing
+    if getattr(a, "aiact", None) == "set":
+        from . import profile_cli
+        return profile_cli.set_ai(a)
+    prefs = __import__("jobhunt.score", fromlist=["load_prefs"]).load_prefs()
+    rows = ai_routing.routing_table(prefs)
+    if getattr(a, "json", False):
+        _print_json(rows)
         return 0
-    print(ai_detect.table(tools))
+    print("AI routing (task | model | why)")
+    for row in rows:
+        print(f"{row['task']:<18} {row['model']:<34} {row['why']}")
     return 0
 
 
@@ -732,7 +738,7 @@ def build_parser():
 
     p = add("setup", cmd_setup, "First-run wizard: detect AI tools, read your CV, optional interview, connect MCP")
     p.add_argument("--cv", metavar="FILE", help="your CV (.pdf/.docx/.txt)")
-    p.add_argument("--provider", help="AI to read the CV: claude|codex|gemini|antigravity|ollama|none (default: best found)")
+    p.add_argument("--provider", help="AI to read the CV and set as default: claude|codex|gemini|antigravity|ollama|none (default: best found)")
     p.add_argument("--model", help="model name for the chosen AI (e.g. an Ollama model)")
     p.add_argument("--interview", action="store_true", default=None, help="run the optional interview")
     p.add_argument("--no-interview", dest="interview", action="store_false")
@@ -758,8 +764,17 @@ def build_parser():
     q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
     q.add_argument("ts"); q.add_argument("--yes", "-y", action="store_true")
 
-    p = add("ai", cmd_ai, "List the AI tools found on this computer and whether Legwork is connected")
-    p.add_argument("--json", action="store_true")
+    p = add("ai", cmd_ai, "Show or configure AI routing for every task")
+    p.add_argument("--json", action="store_true", help="print the routing table as JSON")
+    p.add_argument("--show", action="store_true", help="show routing table (same as bare `jobhunt ai`)")
+    ais = p.add_subparsers(dest="aiact", metavar="<action>")
+    ais.add_parser("show", help="print the routing table")
+    q = ais.add_parser("set", help="set the default or one task override")
+    q.add_argument("task", help="default or one of the routing task keys")
+    q.add_argument("spec", help="provider key, ollama:model, rules/template, or openai-compat JSON")
+    q.add_argument("--yes", "-y", action="store_true", help="skip the confirmation prompt")
+    q.set_defaults(fn=cmd_ai)
+    p.set_defaults(aiact="show", fn=cmd_ai)
 
     p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
     p.add_argument("--home", help="demo folder (default ~/.jobhunt-demo)")
@@ -816,8 +831,7 @@ def build_parser():
     p.add_argument("--tone", choices=("warm", "direct", "formal"))
     p.add_argument("--length", choices=("short", "standard", "long"))
     p.add_argument("--angle", help='what to lead with, e.g. "the reporting automation" (only if your facts back it)')
-    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: preferences cover.provider, "
-                                      "else review.provider, else your hand-off AI)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: AI routing for cover_letters)")
     p.add_argument("--template", help="match this CV design (see `jobhunt templates`)")
     p.add_argument("--palette", help="colour palette for the template")
     p.add_argument("--force", action="store_true", help="replace a letter you edited by hand")
@@ -846,8 +860,7 @@ def build_parser():
     p = add("read", cmd_read, "Read full adverts with your AI and rescore (runs automatically after every run)")
     p.add_argument("--limit", type=int, help="read at most N adverts this time")
     p.add_argument("--job", metavar="JOB_ID", help="read just this job (even if already read)")
-    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: preferences review.provider, "
-                                      "else your hand-off AI)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: AI routing for reads)")
     p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
     p.add_argument("--needs-browser", action="store_true",
                    help="list roles whose adverts block plain fetches (for a browser read by your AI)")

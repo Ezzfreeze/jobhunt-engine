@@ -639,10 +639,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True})
         elif route == "/chat/provider":
             key = str(d.get("provider_key") or "")
-            if key not in ("claude", "codex", "gemini", "antigravity", "ollama"):
+            if key not in ("claude", "codex", "gemini", "antigravity", "ollama", "default"):
                 self._json(400, {"ok": False, "error": "unknown provider"})
                 return
-            chat_store.viewer_set(c, "provider", key)
+            chat_store.viewer_set(c, "provider", "" if key == "default" else key)
+            CHAT._provider_cache = None
             from . import chat_providers
             if "agy_unisolated_ok" in d:       # older pages
                 d.setdefault("optin", d.get("agy_unisolated_ok"))
