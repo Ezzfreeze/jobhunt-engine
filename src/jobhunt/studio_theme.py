@@ -28,7 +28,7 @@ HEAD = r'''<script>
 })();</script>'''
 
 CSS = r'''
-:root{color-scheme:light;--bg-100:#faf9f5;--bg-200:#fff;--gray-100:#f1f3ec;--gray-200:#e6eee5;--gray-300:#dfe4db;--gray-400:#bbcabc;--gray-500:#87998c;--gray-700:#64746a;--gray-900:#506257;--gray-1000:#20382e;--blue-700:#155540;--blue-900:#155540;--green-700:#197049;--amber-700:#925908;--red-700:#b33838;--orange:#b55221;--jh-header:#fffefa;--jh-serif:Georgia,serif}
+:root{color-scheme:light;--bg-100:#faf9f5;--bg-200:#fff;--gray-100:#f1f3ec;--gray-200:#e6eee5;--gray-300:#dfe4db;--gray-400:#bbcabc;--gray-500:#7a8d80;--gray-700:#5a6a60;--gray-900:#465a4f;--gray-1000:#20382e;--blue-700:#155540;--blue-900:#155540;--green-700:#197049;--amber-700:#925908;--red-700:#b33838;--orange:#b55221;--ctl:var(--gray-500);--jh-header:#fffefa;--jh-serif:Georgia,serif}
 html[data-theme=dark]{color-scheme:dark;--bg-100:#101916;--bg-200:#192620;--gray-100:#21332b;--gray-200:#294438;--gray-300:#31443c;--gray-400:#496254;--gray-500:#718b7e;--gray-700:#a2b6ac;--gray-900:#bdcec4;--gray-1000:#edf4eb;--blue-700:#afe0b6;--blue-900:#a4dbb9;--green-700:#87d9a6;--amber-700:#f2bd68;--red-700:#ff938b;--orange:#ffa86c;--jh-header:#192620}
 .top{background:var(--jh-header);border-bottom:1px solid var(--gray-300);position:relative;z-index:5}
 .jh-bar,.content{width:min(1250px,92%);margin:auto}.content{padding:30px 0 70px}
@@ -47,5 +47,11 @@ html[data-theme=dark]{color-scheme:dark;--bg-100:#101916;--bg-200:#192620;--gray
 .top :focus-visible{outline:2px solid var(--blue-700);outline-offset:2px}.panel,.strip,.kpis{border-radius:15px;background:var(--bg-200)}.sel option{background:var(--bg-200)}#toast,#tip{color:var(--bg-200)}
 h1,.ph h2{font:400 clamp(32px,3vw,44px)/1.15 var(--jh-serif);letter-spacing:-.04em}.ph h2{font-size:21px;letter-spacing:-.025em}.ph{min-height:54px;height:auto;padding-block:10px;flex-wrap:wrap}.crumbs{display:flex;gap:8px;color:var(--gray-700);margin-bottom:16px}
 @container jhmain (max-width:900px){.jh-bar{padding-top:13px}.jh-tabs{order:3;width:100%;height:48px;justify-content:space-between;gap:6px}.content{padding-top:18px}.head,.ph .tools,.pfoot,.head .tools{flex-wrap:wrap;height:auto;gap:8px}.g2{grid-template-columns:1fr}.kpis,.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.panel:has(table){overflow-x:auto}.jh-actions .kbd{display:none}}
+/* audit 2026-12: shared a11y fixes (design/AUDIT-2026-12.md) */
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--blue-700);outline-offset:2px}
+input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden]),select:not(.sel),textarea{border-color:var(--ctl)}
+.jh-actions .btn .kbd{color:inherit;border-color:currentColor;opacity:.85}
+@container jhmain (max-width:640px){.panel .ph .sub{white-space:normal}}
+@media (prefers-reduced-motion:reduce){.pulse,.trustbn .pulse,.aq-spin{animation:none!important}}
 @container jhmain (max-width:480px){.jh-total{display:none}.jh-brand{font-size:19px;gap:6px}.jh-brand svg{width:28px}.jh-actions{gap:5px}.jh-actions .btn,#jh-theme{font-size:12px;padding:0 6px}.jh-tabs{font-size:13px}}
 '''

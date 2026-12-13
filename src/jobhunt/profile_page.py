@@ -42,7 +42,7 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-tog input{accent-color:var(--blue-700);width:14px;height:14px}
 .pf-chipin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:32px;border:1px solid var(--gray-300);border-radius:6px;padding:4px 6px}
 .pf-chipin .chip{background:var(--gray-200);color:var(--gray-1000);height:22px;padding:0 4px 0 8px}
-.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:400 13px var(--sans);padding:0 2px}
+.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:400 13px var(--sans);padding:0 4px;min-width:22px;height:22px}
 .pf-chipin .chip button:hover{color:var(--gray-1000)}
 .pf-chipin input{flex:1;min-width:120px;background:transparent;border:0;color:var(--gray-1000);font:400 13px var(--sans);height:22px;outline:none}
 .pf-acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--gray-300)}
@@ -249,7 +249,7 @@ def _history_card(hist: list) -> str:
         rows = '<tr><td colspan="3" class="dimmer" style="height:40px">No saves yet - the first change you confirm will appear here.</td></tr>'
     else:
         rows = "".join(
-            f'<tr style="--fade:{max(0.5, 1 - i * 0.07):.2f}"><td class="mono num">{e(ui.when(h["at"]))}</td>'
+            f'<tr style="--fade:{max(0.7, 1 - i * 0.07):.2f}"><td class="mono num">{e(ui.when(h["at"]))}</td>'
             f'<td class="trunc" style="max-width:520px">{e(h["reason"] or "-")}</td>'
             f'<td class="r"><button class="btn xs ghost" data-restore="{e(h["ts"])}">Restore</button></td></tr>'
             for i, h in enumerate(hist))

@@ -5,7 +5,7 @@ from .paths import resource
 
 _DIGEST_CSS = """
 #studio .dg{margin-bottom:26px}
-#studio .dg .dg-readall{margin-left:auto;margin-right:12px;font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--gray-300);background:transparent;color:inherit;cursor:pointer}
+#studio .dg .dg-readall{margin-left:auto;margin-right:12px;font:inherit;font-size:13px;min-height:32px;padding:5px 12px;border-radius:9px;border:1px solid var(--gray-300);background:transparent;color:inherit;cursor:pointer}
 #studio .dg .dg-readall:hover{border-color:currentColor}
 #studio .dg .dg-readall:disabled{opacity:.6;cursor:default}
 #studio .dg .dg-row{display:flex;align-items:center;gap:14px;padding:13px 18px;color:inherit;text-decoration:none;font-weight:400}

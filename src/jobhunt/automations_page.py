@@ -293,7 +293,7 @@ def build(snap):
  <div class="chart">{area(snap['harvest'], 120)}</div></section>"""
 
     log_rows = "".join(
-        f'<tr style="opacity:{max(.45, 1 - k * .06):.2f}"><td class="mono dimmer">{e(ui.when(r["started_at"]))}</td><td class="trunc dim">{e(names.get(r["automation"], r["automation"]))}</td>'
+        f'<tr style="opacity:{max(.7, 1 - k * .06):.2f}"><td class="mono dimmer">{e(ui.when(r["started_at"]))}</td><td class="trunc dim">{e(names.get(r["automation"], r["automation"]))}</td>'
         + (f'<td><span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>Success</span></td>' if r["status"] == "ok" else
            f'<td><span class="chip {RUN_STATUS.get(r["status"], ("", "c-gray"))[1]}"><i></i>{RUN_STATUS.get(r["status"], (r["status"],))[0]}</span></td>')
         + f'<td class="r mono dim">{r["new"] if r["new"] is not None else "—"}</td>'

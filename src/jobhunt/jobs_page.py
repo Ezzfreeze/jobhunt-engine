@@ -161,7 +161,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         if rp._is_contract(j):
             why = "contract · " + why
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
-        fade = max(.45, 1 - len(rows) * .08)
+        fade = max(.7, 1 - len(rows) * .08)   # floor .7 keeps primary text >= 4.5:1 (design/AUDIT-2026-12.md)
         ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{e(jid)}" '
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
@@ -261,7 +261,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
 <style>.tg.unread{{color:var(--amber-700,#b45309);border-color:currentColor}}.ronly{{display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-right:8px;white-space:nowrap}}
 .nfmpop{{position:absolute;z-index:30;width:300px;padding:12px;border:1px solid var(--gray-400,#444);border-radius:8px;background:var(--bg-100,#111);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px}}
 .nfmpop .chips{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}}.nfmpop .chips button{{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}}
-.nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:#fff}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
+.nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:var(--bg-200,#fff)}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
 {strip}{open_panel}{apps_panel}"""
     script = r"""
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');

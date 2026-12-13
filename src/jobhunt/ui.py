@@ -29,7 +29,7 @@ h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin
 .trustbn.ok{border-color:var(--green-700,#15803d);background:color-mix(in srgb,var(--green-700,#15803d) 14%,transparent)}
 .trustbn .big{font-size:15px}.trustbn .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:8px;animation:jhp 1.2s ease-in-out infinite}
 @keyframes jhp{0%,100%{opacity:.25}50%{opacity:1}}
-@media (max-width:640px){.trustbn{flex-wrap:wrap}}
+@media (max-width:640px){.trustbn{flex-wrap:wrap}.trustbn .tx{flex-basis:100%}}
 .btn{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border-radius:6px;border:1px solid var(--gray-300);background:transparent;color:var(--gray-1000);font:500 13px var(--sans);cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
 .btn:hover{background:var(--gray-100);border-color:var(--gray-400)}
 .btn.primary{background:var(--gray-1000);color:#000;border-color:var(--gray-1000)}
@@ -45,7 +45,7 @@ h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin
 .c-red{color:var(--red-700);background:hsla(358,75%,59%,.10)}
 .c-blue{color:var(--blue-900);background:hsla(212,100%,48%,.16)}
 .c-gray{color:var(--gray-900);background:var(--gray-200)}
-.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--gray-300);font:400 11px var(--mono);color:var(--gray-900)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--gray-300);font:400 12px var(--mono);color:var(--gray-900)}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .pulse{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.35}}
 .panel{border:1px solid var(--gray-300);border-radius:8px;background:var(--bg-100);margin:0 0 16px;min-width:0}
@@ -69,7 +69,7 @@ table.t th{height:32px;text-align:left;font-weight:400;color:var(--gray-900);fon
 table.t td{height:28px;padding:0 16px;white-space:nowrap;border-bottom:1px solid var(--gray-300);vertical-align:middle}
 table.t tr:last-child td{border-bottom:0}
 table.t tbody tr{transition:background .15s}
-table.t tbody tr:hover{background:hsla(0,0%,100%,.025)}
+table.t tbody tr:hover{background:color-mix(in srgb,var(--gray-1000) 4%,transparent)}
 table.t .r{text-align:right}
 table.t.dense td{height:28px;font-size:13px}
 table.t.two td{height:52px}
@@ -79,7 +79,7 @@ table.t.fixed{table-layout:fixed}
 .sub2{color:var(--gray-700);font-size:12px;margin-top:1px}
 .btn.icon{width:28px;padding:0;justify-content:center}
 .acts{display:inline-flex;gap:4px;justify-content:flex-end}
-tr.faded td{opacity:.45}
+tr.faded td{opacity:.6}
 .chart{padding:16px 16px 4px}
 .area .ax text{font:400 12px var(--mono);fill:var(--gray-700)}
 .pfoot{display:flex;align-items:center;gap:16px;padding:0 16px;height:40px;border-top:1px solid var(--gray-300);color:var(--gray-700);font-size:12px}
@@ -104,7 +104,7 @@ table.t.auto tr:has(+ tr.why) td{border-bottom:0}
 .btn.xs{height:24px;font-size:12px;padding:0 8px}.btn.xs.icon{width:24px;padding:0}
 .btn.xs svg{width:12px;height:12px}
 .sel{appearance:none;-webkit-appearance:none;height:24px;width:62px;font-family:var(--mono) !important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M.5.5l3.5 3.5 3.5-3.5' fill='none' stroke='%238f8f8f' stroke-width='1.2'/%3E%3C/svg%3E");background-position:right 4px center;background-size:8px 5px;background-repeat:no-repeat;padding-right:14px !important;background-color:transparent;border:1px solid transparent;border-radius:6px;color:var(--gray-900);font:400 12px var(--mono);padding:0 4px;cursor:pointer}
-table.t tbody tr:hover .sel,.sel:focus{border-color:var(--gray-300);color:var(--gray-1000);outline:none}
+table.t tbody tr:hover .sel,.sel:focus{border-color:var(--ctl,var(--gray-300));color:var(--gray-1000)}
 .sel option{background:#111;color:var(--gray-1000)}
 .strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--gray-300);border-radius:8px;margin:0 0 16px}
 .st{height:46px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-content:center;padding:0 16px;border-left:1px solid var(--gray-300);min-width:0;white-space:nowrap}
@@ -136,7 +136,7 @@ table.t tbody tr:hover .sel,.sel:focus{border-color:var(--gray-300);color:var(--
 .fbtn:first-child{border-left:0}.fbtn:hover{color:var(--gray-1000);background:var(--gray-100)}
 .fbtn.on{color:var(--gray-1000);background:var(--gray-200)}
 a.tt{font-weight:500;color:var(--gray-1000)}a.tt:hover{text-decoration:underline;text-underline-offset:3px}
-.lnk{color:var(--gray-700);font-size:11px;margin-left:6px}.lnk:hover{color:var(--gray-1000)}
+.lnk{color:var(--gray-700);font-size:12px;margin-left:6px}.lnk:hover{color:var(--gray-1000)}
 table.jobs td.role{white-space:nowrap}
 table.jobs .acts{align-items:center}
 table.jobs .btn.xs{gap:6px}
@@ -153,7 +153,7 @@ table.jobs .btn.xs{gap:6px}
 .btn.ghost.busy{color:var(--blue-900);cursor:default}
 a.tt.quietlink,span.tt.quietlink{font-weight:400;color:var(--gray-900)}
 table.jobs tbody tr:hover .btn.ghost{color:var(--gray-1000);border-color:var(--gray-300)}
-.tg{font:400 11px var(--mono);color:var(--gray-700);margin-right:10px}
+.tg{font:400 12px var(--mono);color:var(--gray-700);margin-right:10px}
 table.jobs tbody tr td{opacity:var(--fade,1)}table.jobs tbody tr:hover td{opacity:1}
 .whyt{color:var(--gray-700)}
 .pfoot{margin-top:-1px}
@@ -250,7 +250,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
 <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>{ask}</div>
 </div></header>
 <main class="content">{f'<div class="crumbs">{cr}</div>' if len(crumbs) > 1 else ''}{banner}{body}</main></div>{chat_html}</div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 function toast(m){{const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}}
 document.querySelectorAll('[data-run]').forEach(b=>b.addEventListener('click',async()=>{{
