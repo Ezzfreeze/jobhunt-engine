@@ -225,7 +225,7 @@ def gmail_filters_xml(prefs, label=DEFAULT_LABEL):
     ET.register_namespace("", ATOM_NS)
     ET.register_namespace("apps", APPS_NS)
     feed = ET.Element("{%s}feed" % ATOM_NS)
-    ET.SubElement(feed, "{%s}title" % ATOM_NS).text = "JobHunt job-alert filters"
+    ET.SubElement(feed, "{%s}title" % ATOM_NS).text = "Legwork job-alert filters"
     base = [("label", label), ("shouldArchive", "true"), ("shouldNeverSpam", "true")]
 
     plus = str((prefs.get("alerts") or {}).get("plus_address") or "").strip()
