@@ -653,6 +653,9 @@ def pick_provider(name=None, rc=None):
     """(key, provider|None), preserving the public name and test monkeypatch seam."""
     from . import ai_routing, score
     prefs = (rc or {}).get("_prefs")
+    if prefs is None and (rc or {}).get("provider"):
+        # a review config handed in directly wins - never fall back to the settings file on disk for it
+        prefs = {"review": {k: v for k, v in rc.items() if k in ("provider", "model", "base_url", "api_key_env")}}
     if prefs is None:
         prefs = score.load_prefs()
     elif not (prefs.get("review") or {}).get("provider") and (rc or {}).get("provider"):

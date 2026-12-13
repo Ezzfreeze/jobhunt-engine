@@ -16,8 +16,9 @@ def test_precedence_override_default_legacy_and_detection(monkeypatch):
     assert ai_routing.resolve("cover_letters", {"cover_letter": {"provider": "gemini"}}) == (
         "gemini", "legacy cover_letter.provider")
     assert ai_routing.resolve("handoffs", {"ai": {"worker": "codex"}}) == ("codex", "legacy ai.worker")
+    # a task-specific legacy setting (review.provider) beats the general legacy hand-off AI for that task
     assert ai_routing.resolve("reads", {"ai": {"worker": "claude"}, "review": {"provider": "codex"}}) == (
-        "claude", "legacy ai.worker")
+        "codex", "legacy review.provider")
     assert ai_routing.resolve("chat", {}) == ("gemini", "first detected AI")
     monkeypatch.setattr(ai_routing.ai_detect, "detect", lambda **kw: [])
     assert ai_routing.resolve("chat", {}) == ("rules", "no AI detected")
@@ -39,7 +40,7 @@ def test_openai_compat_routes_provider_arguments(monkeypatch):
     spec = {"provider": "openai-compat", "model": "gateway-model", "base_url": "https://ai.example/v1/",
             "api_key_env": "GATEWAY_TOKEN"}
     assert ai_routing.provider_for("reads", {"ai": {"default": spec}}) == "fake"
-    assert calls == [(('openai-compat',), {"model": "gateway-model", "base_url": "https://ai.example/v1/",
+    assert calls == [(('openai-compat',), {"model": "gateway-model", "base_url": "https://ai.example/v1",
                                            "api_key_env": "GATEWAY_TOKEN"})]
 
 

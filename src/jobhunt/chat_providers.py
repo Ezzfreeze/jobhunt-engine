@@ -780,7 +780,8 @@ def choose(viewer_choice=None, found=None) -> tuple[ChatProvider | None, str, li
             elif not first_reason:
                 first_reason = "No AI that can chat was found"
             continue
-        p = build(k, model=chosen_model if k == chosen_key else None)
+        m = chosen_model if k == chosen_key else None
+        p = build(k, model=m) if m else build(k)
         ok, why = (p.available() if p else (False, "not installed"))
         row = {"key": k, "name": NAMES.get(k, k), "ok": ok, "reason": why}
         if k in OPTIN and p and not ok and not opted_in(k):
