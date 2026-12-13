@@ -11,7 +11,7 @@ S = {"passed": ("Passed", "c-green"), "judging": ("Judging", "c-blue"), "buildin
 def build():
     p = paths.home() / "design" / "progress.json"
     if not p.exists():
-        return '<p class="dim">No design-loop progress recorded (design/progress.json in your JobHunt home).</p>'
+        return '<p class="dim">No design-loop progress recorded (design/progress.json in your Legwork home).</p>'
     d = json.load(open(p, encoding="utf-8"))
     rows = []
     for p in d["pieces"]:

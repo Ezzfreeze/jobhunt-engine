@@ -74,7 +74,7 @@ def configured_key_values(prefs=None):
 
 
 def _get_json(url, headers=None, timeout=25):
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "JobHunt/1.0"})
+    req = urllib.request.Request(url, headers=headers or {"User-Agent": "Legwork/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
@@ -199,7 +199,7 @@ def fetch_reed(prefs, cfg):
         return []
     floor = prefs["salary"]["floor"]
     auth = base64.b64encode(f"{api_key}:".encode()).decode()
-    headers = {"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"}
+    headers = {"Authorization": f"Basic {auth}", "User-Agent": "Legwork/1.0"}
     out, seen = [], set()
 
     from . import apibudget

@@ -52,3 +52,39 @@ def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
     assert "jh-unread" in js and "'not read yet'" in js      # unread roles are labelled
     assert "nfm jh-nfm" in js and "dataset.job = j.id" in js  # reuses the board's Not-for-me popup
     assert "new MutationObserver(() => route())" in js       # skipped roles vanish from Studio
+
+
+def test_legwork_entrypoint_and_dashboard_brand(chat_server):
+    """Both `legwork` and `jobhunt` entry points exist in pyproject, and the dashboard renders Legwork + logo + favicon."""
+    from pathlib import Path
+    from jobhunt.paths import resource
+    root = Path(__file__).resolve().parents[1]
+    toml_text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    try:
+        import tomllib
+        scripts = tomllib.loads(toml_text)["project"]["scripts"]
+    except ImportError:  # Python 3.10
+        scripts_block = re.search(r"\[project\.scripts\](.*?)(?:\n\[|\Z)", toml_text, re.S).group(1)
+        scripts = dict(re.findall(r'^(\w+)\s*=\s*"([^"]+)"', scripts_block, re.M))
+    assert scripts.get("legwork") == "jobhunt.cli:main"
+    assert scripts.get("jobhunt") == "jobhunt.cli:main"
+
+    for name in ("logo-mark.svg", "logo-mark-mono.svg", "logo-wordmark.svg", "favicon.svg", "brand.md"):
+        pkg_copy = resource(f"brand/{name}").read_text(encoding="utf-8")
+        doc_copy = (root / "docs" / "brand" / name).read_text(encoding="utf-8")
+        assert pkg_copy == doc_copy and pkg_copy.strip()
+
+    mark_path = re.search(r'<path d="([^"]+)"', resource("brand/logo-mark.svg").read_text(encoding="utf-8")).group(1)
+    client = chat_server(chat_on=False)
+    status, raw = client.get("/")
+    html = raw.decode("utf-8")
+    assert status == 200
+    assert "Legwork" in html and "· Legwork</title>" in html
+    assert 'class="lw-mark"' in html and mark_path in html
+    assert 'href="/favicon.svg"' in html
+    assert "· JobHunt</title>" not in html and ">JobHunt</a>" not in html
+
+    f_status, fav = client.get("/favicon.svg")
+    assert f_status == 200 and mark_path.encode("utf-8") in fav
+    m_status, logo = client.get("/brand/logo-mark.svg")
+    assert m_status == 200 and mark_path.encode("utf-8") in logo

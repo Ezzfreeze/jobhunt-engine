@@ -175,7 +175,7 @@ def _after_card(p: dict) -> str:
     mail = ""
     if ty.get("body"):
         mail = (f'<div class="pp-mail" id="ty-body">Subject: {e(ty.get("subject", ""))}\n\n{e(ty["body"])}</div>'
-                f'<div class="pp-acts"><span class="note">A draft - JobHunt never sends email.</span>'
+                f'<div class="pp-acts"><span class="note">A draft - Legwork never sends email.</span>'
                 f'<button class="btn sm" data-copy-ty>Copy</button>'
                 f'<a class="btn sm" href="{e(ty.get("mailto", "#"))}" data-mailto>Open in my mail app</a></div>')
     return (f'<section class="panel pp-noprint" id="after"><div class="ph"><h2>How did it go?</h2>'

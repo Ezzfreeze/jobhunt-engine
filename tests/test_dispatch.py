@@ -43,7 +43,7 @@ def test_apply_is_handed_to_claude_in_background(demo, monkeypatch):
     assert res["state"] == "dispatched" and res["ref"] == "1a2b3c4d"
     cmd, kw = calls[0]
     assert cmd[:5] == ["C:/bin/claude.exe", "--bg", "--chrome", "--permission-mode", "auto"]
-    assert cmd[cmd.index("-n") + 1].startswith("JobHunt: apply")
+    assert cmd[cmd.index("-n") + 1].startswith("Legwork: apply")
     prompt = cmd[-1]
     assert "never click a final Submit" in prompt and demo.job in prompt
     assert f"jobhunt dispatch finish {tid}" in prompt
@@ -66,7 +66,7 @@ def test_one_task_at_a_time_then_finish_chains(demo, monkeypatch):
     assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (t1,)).fetchone()[0] == "done"
     assert _runs("apply_prep")[-1]["note"] == f"Finished task #{t1}: prepared at review page"
     res = dispatch.kick(runner=runner)
-    assert res["state"] == "dispatched" and calls[-1][0][calls[-1][0].index("-n") + 1] == "JobHunt: gmail sweep"
+    assert res["state"] == "dispatched" and calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
 
 
 def test_failure_backs_off_and_logs_once(demo, monkeypatch):

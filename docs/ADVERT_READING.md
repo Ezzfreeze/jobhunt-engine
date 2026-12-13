@@ -4,7 +4,7 @@
 
 A job title tells you very little. "Data Analyst" can mean SQL dashboards you could build tomorrow, or five years of SAS plus a degree you don't have. Scoring on titles and keywords over-rates roles. In real use, one day's 168 keyword matches came down to 4 worth applying for once the adverts were actually read.
 
-So JobHunt reads the **full advert** of every role that could reach your board, and scores it on that.
+So Legwork reads the **full advert** of every role that could reach your board, and scores it on that.
 
 ## When it runs
 
@@ -62,4 +62,4 @@ Every role has a quiet **Not for me** button. Pick a reason (wrong level, people
 - **Sent:** the advert text and a summary of your CV facts and notes. It goes only to the AI you chose: your Claude/Codex/Gemini subscription, a **local Ollama model** (so nothing leaves your computer), or the OpenAI-compatible endpoint you configure.
 - **Budget:** `daily_cap` (default 40) limits AI reads per day. Anything over the cap waits until tomorrow and is counted in the Automations run log (`advert_read`): read, promoted onto the board, dropped off it, needing a browser, failed fetches, and over the cap. Nothing is skipped silently.
 - **Cheap bulk reading:** set `"review": {"provider": "ollama", "model": "qwen2.5:14b"}` (or any local model) to read in bulk for free, and keep your main AI for applications.
-- **Any OpenAI-compatible endpoint:** set `"review": {"provider": "openai-compat", "model": "your-model", "base_url": "https://api.example.com/v1", "api_key_env": "MY_GATEWAY_KEY"}` to read adverts through any service that speaks the OpenAI `/chat/completions` API (a self-hosted server, a proxy, or a managed gateway). `base_url` is the API root - JobHunt appends `/chat/completions`; `model` is the model name that endpoint expects; `api_key_env` is the name of the environment variable holding the key (default `OPENAI_API_KEY`). The key is read from the environment at call time and is never written to preferences, logs or error messages.
+- **Any OpenAI-compatible endpoint:** set `"review": {"provider": "openai-compat", "model": "your-model", "base_url": "https://api.example.com/v1", "api_key_env": "MY_GATEWAY_KEY"}` to read adverts through any service that speaks the OpenAI `/chat/completions` API (a self-hosted server, a proxy, or a managed gateway). `base_url` is the API root - Legwork appends `/chat/completions`; `model` is the model name that endpoint expects; `api_key_env` is the name of the environment variable holding the key (default `OPENAI_API_KEY`). The key is read from the environment at call time and is never written to preferences, logs or error messages.

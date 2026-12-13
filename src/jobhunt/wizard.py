@@ -124,7 +124,7 @@ def build_prefs(*, name, email="", monitored_email="", phone="", town, nearby=()
     p = copy.deepcopy(base)
     target = int(target or round(int(floor) * 1.1 / 1000) * 1000)
     strong = int(strong or round(int(floor) * 1.3 / 1000) * 1000)
-    p["_note"] = "Your JobHunt preferences. Edit freely; see docs/CONFIG.md for every field."
+    p["_note"] = "Your Legwork preferences. Edit freely; see docs/CONFIG.md for every field."
     p["candidate"] = {"name": name, "apply_email": email, "monitored_email": monitored_email or email, "phone": phone,
                       "linkedin": "", "base_location": town, "available_from": "", "last_salary": None,
                       "has_vehicle": None, "driving_licence": ""}
@@ -169,7 +169,7 @@ def run(args) -> int:
         print(f"{dest} already exists - use --force to overwrite (your old file is backed up).")
         return 1
     if interactive:
-        print("JobHunt setup - press Enter to accept a [default]. Everything stays on this computer.\n")
+        print("Legwork setup - press Enter to accept a [default]. Everything stays on this computer.\n")
     name = _ask("Your name", args.name or "", interactive) or "Your Name"
     email = _ask("Email for applications (optional)", args.email or "", interactive)
     monitored = _ask("Inbox your AI assistant should watch for replies (optional)", args.monitored_email or email,

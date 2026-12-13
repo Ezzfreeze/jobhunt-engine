@@ -1,6 +1,6 @@
-# Using JobHunt with an AI assistant
+# Using Legwork with an AI assistant
 
-JobHunt includes an [MCP](https://modelcontextprotocol.io) server. Once it's connected, your assistant can do the legwork (searching, reading adverts, scoring fit honestly, drafting CVs, keeping the log) while you make the decisions.
+Legwork includes an [MCP](https://modelcontextprotocol.io) server. Once it's connected, your assistant can do the legwork (searching, reading adverts, scoring fit honestly, drafting CVs, keeping the log) while you make the decisions.
 
 **What it can't do:** there is no tool that submits an application, fills in a form or contacts an employer. That's deliberate. You review and press Submit yourself.
 
@@ -12,10 +12,10 @@ pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhu
 
 ## The easy way: `jobhunt setup`
 
-`jobhunt setup` finds the AI tools you have and offers to connect each one. It shows the exact change first, asks you, backs up any file it edits, and never removes your other MCP servers. Run it again any time; if JobHunt is already connected, it changes nothing.
+`jobhunt setup` finds the AI tools you have and offers to connect each one. It shows the exact change first, asks you, backs up any file it edits, and never removes your other MCP servers. Run it again any time; if Legwork is already connected, it changes nothing.
 
 ```bash
-jobhunt ai                              # what's installed, and is JobHunt connected?
+jobhunt ai                              # what's installed, and is Legwork connected?
 jobhunt setup --connect claude          # connect just one tool
 jobhunt setup --connect all --dry-run   # preview every change without making it
 ```
@@ -24,7 +24,7 @@ It registers the **absolute path** to your `jobhunt` program, so apps that don't
 
 ## Connecting by hand
 
-| Tool | How JobHunt is registered | File or command |
+| Tool | How Legwork is registered | File or command |
 |---|---|---|
 | **Claude Code** | its own command | `claude mcp add --scope user jobhunt -- /full/path/to/jobhunt mcp` |
 | **Google Antigravity** (`agy` CLI) | its own command | `agy mcp add jobhunt -- /full/path/to/jobhunt mcp` |
@@ -81,12 +81,12 @@ The dashboard's buttons don't wait for you to open a chat:
 - **Apply**, and **Run** on an email/browser sweep (Gmail, job-alert emails, Reed, Indeed, LinkedIn), queue the task
   *and* hand it to your AI at once:
   - **Claude Code** gets a background session with Chrome
-    (`claude --bg --chrome --permission-mode auto -n "JobHunt: ..."`), started in your JobHunt folder. Watch or join it
+    (`claude --bg --chrome --permission-mode auto -n "Legwork: ..."`), started in your Legwork folder. Watch or join it
     with `claude agents` / `claude attach <id>`. It fills the application in the browser and **stops at the review
     page**. You press Submit.
   - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.jobhunt/data/worker_logs/`). They have
     no browser, so they prepare the materials: tailored CV and draft answers.
-- One task runs at a time; the next starts when it finishes. If a hand-off fails, JobHunt waits 10 minutes before
+- One task runs at a time; the next starts when it finishes. If a hand-off fails, Legwork waits 10 minutes before
   retrying and logs the reason once.
 - Everything shows on **Automations** in the run log: *Apply prep (AI hand-off)*, *CV drafts* and each sweep, with
   hand-off, finish and failure rows.
@@ -102,15 +102,15 @@ jobhunt dispatch finish 12 ok "prepared at the review page"
 
 ### The one-time "trust this folder" step (Claude Code)
 
-Claude Code asks you to trust a folder before it will work there on its own. JobHunt's hand-offs run in your JobHunt
+Claude Code asks you to trust a folder before it will work there on its own. Legwork's hand-offs run in your Legwork
 folder, so it needs a Yes **once**:
 
 ```bash
-jobhunt open-ai        # opens a normal Claude window in your JobHunt folder - answer Yes, then close it
+jobhunt open-ai        # opens a normal Claude window in your Legwork folder - answer Yes, then close it
 ```
 
 `jobhunt setup` offers this step, the dashboard shows an **Open Claude here** banner until it's done, and
-`jobhunt doctor` reports it. JobHunt never answers the question for you and never uses flags that skip it. Queued
+`jobhunt doctor` reports it. Legwork never answers the question for you and never uses flags that skip it. Queued
 tasks start by themselves once it's done. The **Open Claude session** button (top bar) opens the same window any
 time you want to watch or steer the work.
 
@@ -153,15 +153,15 @@ Every dashboard page has an **Ask AI** panel on the right. Open it with the top-
 
 ![Chat panel, open, with a short conversation](screenshots/chat_conversation.png)
 
-**It uses the AI you already have.** JobHunt picks, in order: the AI you chose in **⋯ → Switch AI**, your hand-off AI, then the first one it finds that it can run safely.
+**It uses the AI you already have.** Legwork picks, in order: the AI you chose in **⋯ → Switch AI**, your hand-off AI, then the first one it finds that it can run safely.
 
 | AI | How chat works | What leaves your computer |
 |---|---|---|
-| **Claude Code** | Looks things up live through a restricted JobHunt connection (`jobhunt mcp --profile chat`), streams its answer | Your messages and the JobHunt data it looks up go to Anthropic |
+| **Claude Code** | Looks things up live through a restricted Legwork connection (`jobhunt mcp --profile chat`), streams its answer | Your messages and the Legwork data it looks up go to Anthropic |
 | **Ollama** | Looks things up live if the model supports tools; otherwise answers from a summary of your data | Nothing: it runs on this computer |
 | **Codex CLI / Gemini CLI** | Answers from a summary of your data (profile without contact details, top of the board, recent errors). Off until you tick *I understand* in Switch AI: their read-only / plan modes block writes, not reads, so they can still read files on this computer (your CV, notes, other folders) and Gemini can fetch web pages | That summary, your messages and anything they choose to read go to OpenAI / Google |
 | **Antigravity (`agy`)** | Same as Codex, also off until you tick *I understand* (it may load your own MCP servers) | As above, to Google |
-| **Claude Desktop / Cursor** | Not available in the panel (they can't run headless). Chat with JobHunt in the app itself | — |
+| **Claude Desktop / Cursor** | Not available in the panel (they can't run headless). Chat with Legwork in the app itself | — |
 | **None found** | Help mode: setup help, **Check my setup** and **Report a problem** still work | Nothing |
 
 Before the first message to a cloud AI the panel asks you once. Your CV file and contact details are never sent from chat, and the history stays in `data/chat.db` on your computer (kept 30 days; **⋯ → Clear history** deletes it; `chat.retention_days` in preferences changes it).
@@ -170,7 +170,7 @@ Before the first message to a cloud AI the panel asks you once. Your CV file and
 
 ![A suggested settings change waiting for Apply](screenshots/chat_proposal.png)
 
-What chat can change: pay floor / target / strong, the board bar, words and employers to hide or flag, search radius, remote/hybrid OK, and the job titles in each track. It can also suggest preparing an application (the normal Apply hand-off: your AI stops before Submit), pausing or resuming an automation, or re-scoring the board. It **cannot** touch your CV facts, contact details, saved searches, skills, scoring weights, API keys, notes, which AI JobHunt uses, run harvests, log applications, or do anything on GitHub.
+What chat can change: pay floor / target / strong, the board bar, words and employers to hide or flag, search radius, remote/hybrid OK, and the job titles in each track. It can also suggest preparing an application (the normal Apply hand-off: your AI stops before Submit), pausing or resuming an automation, or re-scoring the board. It **cannot** touch your CV facts, contact details, saved searches, skills, scoring weights, API keys, notes, which AI Legwork uses, run harvests, log applications, or do anything on GitHub.
 
 **Adverts can contain text aimed at AI.** Advert text is passed to your AI marked as untrusted data. Once your AI has read an advert (or application / run notes) in a conversation, the rest of that conversation counts as having read it, because the text is still in what the AI sees: every card says so, it can't remove a filter, prepare an application or pause an automation, a likelihood it wants to save becomes a card you apply, and a bug report it drafts is kept short and flagged. Start a **New chat** (the ⋯ menu) and ask again if you meant it.
 

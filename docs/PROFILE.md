@@ -4,7 +4,7 @@ People's situations change: a new certificate, a new role, a lower pay floor aft
 
 Two rules hold everywhere:
 - **Nothing changes until you confirm.** Every change is shown as a list of differences first.
-- **Every save can be undone.** Before any save, JobHunt copies `preferences.json`, `cv_content.json` and `interview.json` into `profile/history/<timestamp>/`. The last 30 are kept, and you can restore any of them, which is itself previewed and undoable.
+- **Every save can be undone.** Before any save, Legwork copies `preferences.json`, `cv_content.json` and `interview.json` into `profile/history/<timestamp>/`. The last 30 are kept, and you can restore any of them, which is itself previewed and undoable.
 
 ![Profile page](screenshots/profile.png)
 
@@ -27,7 +27,7 @@ The card shows the facts every tailored CV is built from: name and contact, role
 Your interview answers (from `jobhunt setup`) are listed as editable answers.
 - Change any answer and press **Preview changes**. Your AI (or simple rules for the standard questions) works out what that changes in your settings, for example "pay floor £30,000 → £32,000" or "+ 3 searches". Confirm to save.
 - **Re-take the questions** writes a fresh set: tailored to your CV if you have an AI connected, otherwise the standard 10.
-- Without an AI, only answers to the standard questions can be mapped. Answers to custom questions are saved, but JobHunt won't guess at settings from them.
+- Without an AI, only answers to the standard questions can be mapped. Answers to custom questions are saved, but Legwork won't guess at settings from them.
 
 ## Quick settings
 
@@ -65,5 +65,5 @@ Setting keys: `floor`, `target`, `town`, `radius`, `remote`, `hybrid`, `main-tit
 ## Security
 
 - The page's actions only accept requests from the dashboard itself. They must come from the same origin **and** carry a custom `X-JobHunt` header, which a form on another website can't add.
-- Uploads are limited to 5 MB and `.pdf`, `.docx` or `.txt`. File names are cleaned (no paths), and files are stored under `profile/uploads/` in your JobHunt home.
+- Uploads are limited to 5 MB and `.pdf`, `.docx` or `.txt`. File names are cleaned (no paths), and files are stored under `profile/uploads/` in your Legwork home.
 - Template previews are shown in a sandboxed frame with a restrictive content-security policy.

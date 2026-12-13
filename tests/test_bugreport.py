@@ -38,7 +38,7 @@ def test_shape_and_markdown(in_demo):
     assert "30000" not in json.dumps(rep["prefs_shape"])        # shape only, never values
     md = rep["markdown"]
     for h in ("### Summary", "### Steps to reproduce", "1. Press Apply", "### Expected", "### What happened",
-              "### Environment", "| JobHunt |", "### Error log", "```json", "Redacted before you saw this"):
+              "### Environment", "| Legwork |", "### Error log", "```json", "Redacted before you saw this"):
         assert h in md
     blob = re.search(r"```json\n(.*?)\n```", md, re.S).group(1)
     assert json.loads(blob)["schema"] == "jobhunt-bug/1"

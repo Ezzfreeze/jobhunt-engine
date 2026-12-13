@@ -1,4 +1,4 @@
-# Contributing
+# Contributing to Legwork
 
 Thanks for helping. Issues and pull requests are welcome.
 

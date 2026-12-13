@@ -1,4 +1,4 @@
-"""Shared responsive JobHunt navigation, page actions and UI primitives."""
+"""Shared responsive Legwork navigation, page actions and UI primitives."""
 import datetime as dt
 import html
 
@@ -171,9 +171,13 @@ ICONS = {
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
     "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
 }
-MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
-        '<rect width="36" height="36" rx="10" fill="#155540"/>'
-        '<path d="M7 25 17 11l4 6 4-6h4L19 26l-4-6-4 5Z" fill="#e1efac"/></svg>')
+MARK = ('<svg aria-hidden="true" class="lw-mark" width="34" height="34" viewBox="0 0 32 32">'
+        '<rect width="32" height="32" rx="8" fill="#155540"/>'
+        '<g fill="#e8f3dc">'
+        '<path d="M6 7.5A1.5 1.5 0 0 1 7.5 6h5A1.5 1.5 0 0 1 14 7.5V12q0 2 2 2.4l6.5 1.2A3.5 3.5 0 0 1 26 19.1V20H6Z"/>'
+        '<rect x="6" y="22" width="6" height="4" rx="1.2"/>'
+        '<rect x="15" y="22" width="11" height="4" rx="1.2"/></g></svg>')
+FAVICON = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
        ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
@@ -232,16 +236,16 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
     roles = f'<span class="jh-total">{e(counts["jobs"])}</span>' if counts.get("jobs") is not None else ""
     crumbs = crumbs or [title]
     cr = '<span class="sl">/</span>'.join(
-        [f'<span>JobHunt</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
+        [f'<span>Legwork</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
     sd = status.get("dot", "var(--green-700)")
     foot = (f'<div class="row"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:{sd}"></span>'
             f'{e(status.get("label", "All systems normal"))}</span></div>'
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · JobHunt</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Legwork</title>{FAVICON}
 {studio_theme.HEAD}{FONTS}<style>{CSS}{studio_theme.CSS}{chat_css}</style>{extra_head}</head><body>
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
-<a class="jh-brand" href="/#today">{MARK}JobHunt</a>
+<a class="jh-brand" href="/#today">{MARK}Legwork</a>
 <nav class="jh-tabs" aria-label="Workspace">
 <a href="/#today">Today</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
 <details id="jh-more"><summary>More <span class="dot" style="background:{e(sd)}" title="{e(status.get('label', 'All systems normal'))}"></span></summary>
@@ -272,7 +276,7 @@ function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.data
  let n=0;const t=setInterval(async()=>{{n++;if(n>300){{clearInterval(t);return}}
   const s=await fetch('/trust',{{cache:'no-store'}}).then(r=>r.json()).catch(()=>({{}}));
   if(s.trusted===true){{clearInterval(t);
-   bn.className='trustbn ok';bn.innerHTML='<div class="tx"><b class="big">&#10003; Thanks &mdash; Claude can now work in your JobHunt folder.</b>'+
+   bn.className='trustbn ok';bn.innerHTML='<div class="tx"><b class="big">&#10003; Thanks &mdash; Claude can now work in your Legwork folder.</b>'+
    '<div style="margin-top:6px"><b>Please close the Claude window now</b> (type <code>/exit</code>, or click its X). '+
    'You won&rsquo;t need to do this again. Your queued Apply and sweeps are starting &mdash; watch them on the Automations page.</div></div>'+
    '<button class="btn xs icon ghost" title="Done">&times;</button>';

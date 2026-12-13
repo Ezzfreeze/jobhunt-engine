@@ -1,13 +1,14 @@
-"""`jobhunt` command line.
+"""Legwork command line (`legwork` or `jobhunt`).
 
-    jobhunt setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
-    jobhunt init                 plain setup with flags (no AI)
-    jobhunt demo                 explore with fictional data
-    jobhunt run                  harvest + score + report (the daily job)
-    jobhunt serve                open the dashboard
-    jobhunt mcp                  let your AI assistant drive it (MCP server)
+    legwork setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
+    legwork init                 plain setup with flags (no AI)
+    legwork demo                 explore with fictional data
+    legwork run                  harvest + score + report (the daily job)
+    legwork serve                open the dashboard
+    legwork mcp                  let your AI assistant drive it (MCP server)
 
-Run `jobhunt <command> -h` for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
+Legwork does the legwork. You make the call.
+Run `legwork <command> -h` (or `jobhunt <command> -h`) for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
 """
 from __future__ import annotations
 
@@ -86,7 +87,7 @@ def cmd_demo(a):
     from . import demo
     real = paths.home()
     res = demo.build(a.home)
-    print(f"Demo home: {res['home']}  (your own JobHunt home, {real}, is untouched)")
+    print(f"Demo home: {res['home']}  (your own Legwork home, {real}, is untouched)")
     if a.no_serve:
         print(f"Open it later with:  JOBHUNT_HOME={res['home']} jobhunt serve")
         return 0
@@ -112,7 +113,7 @@ def cmd_run(a):
     log_f = None
     if a.log:
         log_f = open(paths.run_log(), "a", encoding="utf-8")
-        log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] JobHunt daily run start\n")
+        log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] Legwork daily run start\n")
     try:
         if a.seed_only:
             from . import run_daily
@@ -497,7 +498,7 @@ def cmd_open_ai(a):
 
 def cmd_doctor(a):
     from . import ops
-    print(f"jobhunt {__version__}  home: {paths.home()}\n")
+    print(f"Legwork {__version__}  home: {paths.home()}\n")
     return ops.doctor(network=not a.offline)
 
 
@@ -592,8 +593,9 @@ def _semi(v):
 
 # ------------------------------------------------------------------ parser
 def build_parser():
-    ap = argparse.ArgumentParser(prog="jobhunt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", action="version", version=f"jobhunt {__version__}")
+    prog = "legwork" if (sys.argv and Path(sys.argv[0]).stem.lower() == "legwork") else "jobhunt"
+    ap = argparse.ArgumentParser(prog=prog, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"Legwork {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="<command>")
 
     def add(name, fn, help_, **kw):
@@ -647,7 +649,7 @@ def build_parser():
     q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
     q.add_argument("ts"); q.add_argument("--yes", "-y", action="store_true")
 
-    p = add("ai", cmd_ai, "List the AI tools found on this computer and whether JobHunt is connected")
+    p = add("ai", cmd_ai, "List the AI tools found on this computer and whether Legwork is connected")
     p.add_argument("--json", action="store_true")
 
     p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
@@ -800,7 +802,7 @@ def build_parser():
     p.add_argument("--dry-run", action="store_true", help="kick: show the command, start nothing")
     p.add_argument("--no-chain", action="store_true", help="finish: don't start the next task")
 
-    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your JobHunt folder - "
+    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your Legwork folder - "
                                      "also the one-time 'trust this folder' step")
     p.add_argument("--ai", help="claude|codex|gemini|antigravity (default: your hand-off AI)")
     p.add_argument("--dry-run", action="store_true", help="show what would open; open nothing")
@@ -813,7 +815,7 @@ def build_parser():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--install", action="store_true"); g.add_argument("--remove", action="store_true")
 
-    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use Legwork")
     p.add_argument("--profile", default="full", choices=("full", "chat"),
                    help="chat = the restricted read/propose set used by the dashboard's Ask AI panel")
 

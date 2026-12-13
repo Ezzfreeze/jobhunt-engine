@@ -1,6 +1,6 @@
 # Cover letters
 
-JobHunt writes a cover letter for any role on your board with **your own AI**, then checks it before you
+Legwork writes a cover letter for any role on your board with **your own AI**, then checks it before you
 see it. It never invents experience, and it never sends anything: you read it, edit it, and attach or paste
 it yourself.
 
@@ -68,7 +68,7 @@ salutation the advert doesn't contain is replaced with "Dear Hiring Manager,".
 
 ## No AI?
 
-With no AI tool, or `--provider template`, JobHunt assembles a structured letter. It uses your real CV bullets
+With no AI tool, or `--provider template`, Legwork assembles a structured letter. It uses your real CV bullets
 that best match the advert and the skills the advert read found. It's clearly labelled **"template – edit before
 sending"**. If the AI fails part-way, the template is used and the note says why.
 

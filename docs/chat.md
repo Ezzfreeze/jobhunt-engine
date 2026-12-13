@@ -20,7 +20,7 @@ browser panel (chat_panel.py)  --fetch POST + X-JobHunt-Token-->  app.py /chat/*
 | Module | Role |
 |---|---|
 | `web_guard.py` | Host check on every route (421); for `/chat/*` and `/clientlog`: exact Origin, `Sec-Fetch-Site`, per-start token, JSON content type, 64 KB / 16 KB body caps, rate limits |
-| `chat.py` | Turn registry, NDJSON event buffer (2,000 events, kept 10 min), prompts, history (JobHunt-owned, ≤24,000 chars), timeouts, cancel |
+| `chat.py` | Turn registry, NDJSON event buffer (2,000 events, kept 10 min), prompts, history (Legwork-owned, ≤24,000 chars), timeouts, cancel |
 | `chat_providers.py` | Adapters, `--help` capability probe (`CAPS`), isolation checks, process-tree kill, action-block parser, `FakeChat` |
 | `chat_tools.py` | Tool registry, `<untrusted>` wrapping, taint, `chrome_doctor()`, help topics |
 | `proposals.py` | Allowlist, validation, impact preview, apply (backup + temp file + `os.replace` under a lock), undo, expiry |

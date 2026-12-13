@@ -1,6 +1,6 @@
 # CV templates
 
-JobHunt builds every CV from one factual content model (`cv_content.json`). Templates only change how
+Legwork builds every CV from one factual content model (`cv_content.json`). Templates only change how
 it looks: 12 original layouts, each with 4–5 colour palettes (58 combinations), with an optional headshot.
 
 ![All 12 templates](templates/gallery.png)
@@ -54,13 +54,13 @@ emailing a hiring manager.
 ## Photos
 
 Photos are **off by default**. In the UK many employers prefer CVs without a photo (it can invite bias),
-and ATS software usually ignores or misreads images. JobHunt prints this reminder whenever a photo is on.
+and ATS software usually ignores or misreads images. Legwork prints this reminder whenever a photo is on.
 Photos are embedded in the PDF only (never sent anywhere) and must be `.jpg`, `.png` or `.webp`, up to 5 MB.
 
 ## Use community themes (JSON Resume)
 
 If you want even more designs, export your CV to the [JSON Resume](https://jsonresume.org) format and use any
-of the community themes with their own tools. JobHunt doesn't bundle them, so their licences stay with their
+of the community themes with their own tools. Legwork doesn't bundle them, so their licences stay with their
 authors.
 
 ```bash
@@ -84,4 +84,4 @@ The export only reshapes your own facts (basics, work, skills, certificates, edu
 
 All templates and styles are original work in this repository (MIT). No fonts are bundled: the templates use
 system font stacks (Segoe UI, Calibri, Georgia, Consolas and their open equivalents such as Carlito and
-Liberation), so nothing third-party ships with JobHunt. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Liberation), so nothing third-party ships with Legwork. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

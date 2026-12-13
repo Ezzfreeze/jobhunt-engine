@@ -17,9 +17,9 @@ python --version        # Windows
 python3 --version       # macOS / Linux
 ```
 
-## 2. Install JobHunt
+## 2. Install Legwork
 
-A virtual environment keeps JobHunt's packages separate from everything else on your computer.
+A virtual environment keeps Legwork's packages separate from everything else on your computer.
 
 **Windows (PowerShell)**
 ```powershell
@@ -44,7 +44,7 @@ Check everything is in place:
 jobhunt doctor
 ```
 
-Each time you open a new terminal, activate the environment again (the `Activate.ps1` / `source` line) before using `jobhunt`.
+Each time you open a new terminal, activate the environment again (the `Activate.ps1` / `source` line) before using `legwork` (or `jobhunt` — both commands run the same CLI).
 
 ## 3. Look around with the demo
 
@@ -62,12 +62,12 @@ jobhunt setup
 
 The setup wizard walks you through seven steps:
 
-1. **Finds your AI tools.** It looks for Claude Code, OpenAI Codex, Gemini CLI, Google Antigravity (`agy`), Claude Desktop, Cursor and Ollama, and shows which can read a CV and which can connect to JobHunt. This step only looks; it changes nothing. You don't need any of them; without one, everything still works.
-2. **Reads your CV.** Give it your CV (`.pdf`, `.docx` or `.txt`). If you have an AI tool, it reads the CV and pulls out your roles, dates, bullet points, skills, certificates and education. Then JobHunt **checks every fact against your CV text**. Anything it can't find in your CV is dropped or marked **UNVERIFIED**, and listed for you. It never invents experience. Without AI, a simpler line-by-line import is used.
+1. **Finds your AI tools.** It looks for Claude Code, OpenAI Codex, Gemini CLI, Google Antigravity (`agy`), Claude Desktop, Cursor and Ollama, and shows which can read a CV and which can connect to Legwork. This step only looks; it changes nothing. You don't need any of them; without one, everything still works.
+2. **Reads your CV.** Give it your CV (`.pdf`, `.docx` or `.txt`). If you have an AI tool, it reads the CV and pulls out your roles, dates, bullet points, skills, certificates and education. Then Legwork **checks every fact against your CV text**. Anything it can't find in your CV is dropped or marked **UNVERIFIED**, and listed for you. It never invents experience. Without AI, a simpler line-by-line import is used.
 3. **The basics:** home town, commute radius, remote or not, lowest salary, and your main and stop-gap tracks (suggested from your CV).
 4. **Where to look for jobs.** Two free official job-board APIs, Adzuna (many UK boards in one, with salary and location) and Reed, each need a free key that takes about two minutes; paste them in or skip either. The keys stay in your local `preferences.json`. An optional quick test search checks each key. It also points to community job boards (these need Bun) and, last, offers JobSpy (Indeed and LinkedIn directly; their terms forbid scraping, so it is off unless you choose it). If nothing ends up switched on, the wizard tells you the daily scan will find nothing yet and how to fix that.
 5. **Optional interview:** up to 10 questions, written by your AI to fit your CV. They cover what you can't or won't do, deal-breakers, your dream job, a realistic next role, pay, commute, shifts, certificates and timing. Skip any you like. Without AI there is a fixed set of 10. You see every resulting change to your settings before it's saved. Your answers are kept in `~/.jobhunt/profile/interview.json`.
-6. **Connects your AI tools** to JobHunt (MCP) if you want. For each one it shows exactly what will change and asks first. It backs up any file it edits and keeps your other settings.
+6. **Connects your AI tools** to Legwork (MCP) if you want. For each one it shows exactly what will change and asks first. It backs up any file it edits and keeps your other settings.
 7. **Summary and next steps.**
 
 > **Privacy: who sees your CV?** Only the AI tool you pick in step 1, and only if you say yes. Claude Code, Codex, Gemini and Antigravity send it to their online service, the same as if you pasted it into them. **Ollama runs on your own computer, so your CV never leaves it.** Choose `none` to use no AI at all.
@@ -79,7 +79,7 @@ jobhunt setup --cv my_cv.pdf               # skip the CV question
 jobhunt setup --provider ollama            # read the CV locally (or claude | codex | gemini | antigravity | none)
 jobhunt setup --dry-run                    # show everything it would do, write nothing
 jobhunt setup --connect claude,gemini      # connect only these tools
-jobhunt ai                                 # list AI tools found and whether JobHunt is connected
+jobhunt ai                                 # list AI tools found and whether Legwork is connected
 ```
 
 Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace every **TODO**, and confirm anything marked **UNVERIFIED**. The CV builder only ever uses what's written there.
@@ -132,7 +132,7 @@ You can also change the start time on the dashboard: **More → Automations**, t
 
 Pressing **Apply** on the dashboard hands the job straight to your AI (Claude Code prepares it in Chrome and stops
 before Submit). With Claude Code there's a one-time step: run `jobhunt open-ai` and answer **Yes** when Claude asks
-whether to trust your JobHunt folder. Details: [AI_ASSISTANTS.md](AI_ASSISTANTS.md#hand-off-buttons-start-your-ai).
+whether to trust your Legwork folder. Details: [AI_ASSISTANTS.md](AI_ASSISTANTS.md#hand-off-buttons-start-your-ai).
 
 See [AI_ASSISTANTS.md](AI_ASSISTANTS.md).
 
