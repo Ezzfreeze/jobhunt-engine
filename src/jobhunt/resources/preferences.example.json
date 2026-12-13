@@ -43,7 +43,8 @@
   "commute_minutes_max": 45,
   "remote_ok": true,
   "hybrid_ok": true,
-  "relocate": false
+  "relocate": false,
+  "commute_check": true
  },
  "tracks": {
   "dream": {

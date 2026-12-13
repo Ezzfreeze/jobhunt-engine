@@ -94,6 +94,7 @@ New here? **[docs/GUIDE.md](docs/GUIDE.md)** is the user guide: a day-by-day wal
 | `jobhunt run` | Harvest (JobSpy, opt-in), score, store and report. `--no-harvest` just re-scores |
 | `jobhunt board` | Open roles above the bar, best first |
 | `jobhunt job <id>` | One job in full: advert text, score reasons, your reviews |
+| `jobhunt commute [--job <id>]` | What the commute check makes of the open roles (office days, distance, verdict) |
 | `jobhunt review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
 | `jobhunt cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
 | `jobhunt apply-log <id> --method "company site"` | Record an application you submitted |

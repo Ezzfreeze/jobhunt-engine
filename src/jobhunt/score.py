@@ -74,7 +74,15 @@ def infer_workstyle(job):
 
 def is_commutable(job, prefs):
     loc = str(job.get("location") or "").lower()
-    return any(c in loc for c in prefs["location"]["commutable"])
+    if any(c in loc for c in prefs["location"]["commutable"]):
+        return True
+    # A postcode location ("PL1 1AE") is commutable when its AREA is on location.commutable_postcodes
+    # (see commute.py) - without this, a Plymouth-postcode role would be excluded as "outside commute".
+    try:
+        from . import commute
+        return commute.known_place(job.get("location"), prefs)
+    except Exception:
+        return False
 
 
 def classify_track(job, prefs):
@@ -301,8 +309,23 @@ def score_job(job, prefs=None):
         total = min(total, 44)  # gate: below the board bar (45) - pay/location can't rescue a long shot
     if far:
         total = min(total, 44)  # hybrid but not local: below the bar unless someone reads it and overrides
+    # Commute check (commute.py): "2 days a week in Birmingham" is a non-starter for someone in
+    # Plymouth, however good the title. Cap the pre-score low and flag why - never exclude, so a
+    # deliberate search still finds it under the filter. Off with location.commute_check = false.
+    commute_flags, commute_note = [], ""
+    try:
+        from . import commute as commutemod
+        if commutemod.enabled(prefs):
+            cv = commutemod.classify(job, prefs)
+            if cv["verdict"] == "too_far":
+                commute_note = commutemod.flag_text(cv)
+                commute_flags.append(commute_note)
+                total = min(total, 25)
+    except Exception:   # the check must never break scoring
+        commute_flags, commute_note = [], ""
     reason0 = (f"Likelihood {like}% — have: {', '.join(have[:4]) if have else 'core transferable skills'}; "
-               f"gaps: {', '.join(gaps[:3]) if gaps else 'none obvious'} ({like_r})")
+               f"gaps: {', '.join(gaps[:3]) if gaps else 'none obvious'} ({like_r})"
+               + (f" - {commute_note}" if commute_note else ""))
     out = dict(job)
     out.update({
         "job_id": job_id(job), "track": track, "workstyle": workstyle,
@@ -311,7 +334,7 @@ def score_job(job, prefs=None):
         "breakdown": {"fit": fit, "likelihood": like, "money": money_w,
                       "location": loc_w, "speed": speed_w, "track_bonus": tb, "fresh": fresh_bonus},
         "reasons": [reason0, money_r, loc_r] + speed_r,
-        "flags": collect_flags(job, prefs),
+        "flags": collect_flags(job, prefs) + commute_flags,
         "excluded": excluded, "exclude_reason": exreason,
     })
     return out

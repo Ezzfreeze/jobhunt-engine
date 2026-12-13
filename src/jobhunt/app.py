@@ -325,6 +325,10 @@ class Handler(BaseHTTPRequestHandler):
             body, script = track_record_page.build(model, prefs=prefs)
             self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn), script=script))
             return
+        if self.path.startswith("/commute"):
+            from . import commute_page, ui
+            self._send(200, ui.shell("commute", "Commute", commute_page.build(conn, prefs), **shell_ctx(conn)))
+            return
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()

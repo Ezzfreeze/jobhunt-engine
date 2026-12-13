@@ -175,6 +175,7 @@ ICONS = {
     "play": '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>',
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
     "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
+    "commute": '<svg viewBox="0 0 16 16"><path d="M8 1.75 13.5 6.5H11v7H5v-7H2.5z"/><path d="M6.25 13.5v-3h3.5v3"/></svg>',
 }
 MARK = ('<svg aria-hidden="true" class="lw-mark" width="34" height="34" viewBox="0 0 32 32">'
         '<rect width="32" height="32" rx="8" fill="#155540"/>'
@@ -185,7 +186,7 @@ MARK = ('<svg aria-hidden="true" class="lw-mark" width="34" height="34" viewBox=
 FAVICON = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
-       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("commute", "/commute", "Commute", "commute"), ("stats", "/stats", "Stats", "stats"),
        ("insights", "/insights", "Insights", "stats"),
        ("track-record", "/track-record", "Track record", "stats"),
        ("automations", "/automations", "Automations", "auto")]
