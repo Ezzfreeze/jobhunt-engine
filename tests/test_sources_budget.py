@@ -200,7 +200,7 @@ def test_alerts_sweep_prompt_names_new_senders():
 # ------------------------------------------------------------------ portal args
 def test_portal_search_args_and_cap(tmp_path, monkeypatch):
     from jobhunt import portals
-    from tests.test_portals import make_portal, result
+    from test_portals import make_portal, result   # tests/ is on sys.path under pytest (no package)
     d = make_portal(tmp_path, board="nhsjobs-search", enabled="true")
     skill = (d / "SKILL.md").read_text(encoding="utf-8") + "\n- `--distance <miles>` - radius.\n- `--pattern <p>` - pattern.\n"
     (d / "SKILL.md").write_text(skill, encoding="utf-8")
