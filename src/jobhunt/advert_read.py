@@ -574,7 +574,10 @@ def pick_provider(name=None, rc=None):
     if not key:
         return "rules", None
     try:
-        return key, ai_runner.get(key, model=rc.get("model"))
+        extra = {}
+        if key == "openai-compat":
+            extra = {"base_url": rc.get("base_url"), "api_key_env": rc.get("api_key_env")}
+        return key, ai_runner.get(key, model=rc.get("model"), **extra)
     except Exception:
         return "rules", None
 
