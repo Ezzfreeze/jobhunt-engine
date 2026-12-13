@@ -146,7 +146,7 @@ def _isolate(monkeypatch):
     yield
 
 
-def prefs(enabled=True, user="alex@example.com", folder="JobHunt/Alerts", since_days=3):
+def prefs(enabled=True, user="alex@example.com", folder="Legwork/Alerts", since_days=3):
     return {"alerts": {"enabled": enabled, "imap_host": "imap.gmail.com", "imap_user": user,
                        "folder": folder, "since_days": since_days}}
 
@@ -166,8 +166,8 @@ def test_fetch_selects_one_folder_read_only_and_peeks(monkeypatch):
     assert client.logged_in == ("alex@example.com", PASSWORD)
 
     # the one folder, READ-ONLY, quoted the way imaplib does for a Gmail label with a slash
-    assert ("SELECT", "JobHunt/Alerts", True) in client.calls
-    assert client.selected == ("JobHunt/Alerts", True)
+    assert ("SELECT", "Legwork/Alerts", True) in client.calls
+    assert client.selected == ("Legwork/Alerts", True)
     # SELECT is the ONLY folder operation: no append/copy/store/expunge/close, nothing else touched
     assert client.verbs().count("SELECT") == 1
     assert client.verbs() == ["LOGIN", "SELECT", "SEARCH", "FETCH", "LOGOUT"]
@@ -383,8 +383,8 @@ def test_doctor_states(monkeypatch):
     assert imap_alerts.status(prefs(user="")) == "enabled but no password"
     assert imap_alerts.status(prefs()) == "enabled but no password"
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
-    assert imap_alerts.status(prefs()) == "on (folder JobHunt/Alerts)"
-    assert imap_alerts.status(prefs(folder="JobHunt/Alerts/Daily")) == "on (folder JobHunt/Alerts/Daily)"
+    assert imap_alerts.status(prefs()) == "on (folder Legwork/Alerts)"
+    assert imap_alerts.status(prefs(folder="Legwork/Alerts/Daily")) == "on (folder Legwork/Alerts/Daily)"
 
 
 def test_doctor_login_failed_only_after_a_check(monkeypatch):
@@ -394,7 +394,7 @@ def test_doctor_login_failed_only_after_a_check(monkeypatch):
         raise RuntimeError("nope")
     monkeypatch.setattr(imap_alerts, "fetch", boom)
 
-    assert imap_alerts.status(prefs()) == "on (folder JobHunt/Alerts)"   # no check run yet
+    assert imap_alerts.status(prefs()) == "on (folder Legwork/Alerts)"   # no check run yet
     assert imap_alerts.login_check(prefs()) is False
     assert imap_alerts.status(prefs()) == "login failed"                 # now it is reported
     assert imap_alerts.status(prefs(enabled=False)) == "off"
@@ -405,7 +405,7 @@ def test_doctor_row_never_prints_the_password(monkeypatch, home):
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
     prefs_now["alerts"] = {"enabled": True, "imap_user": "alex@example.com",
-                           "folder": "JobHunt/Alerts", "since_days": 3}
+                           "folder": "Legwork/Alerts", "since_days": 3}
     monkeypatch.setattr(score, "load_prefs", lambda *a, **k: prefs_now)
     rows = ops.doctor_checks(network=False)
     text = json.dumps(rows)
@@ -418,7 +418,7 @@ def test_run_daily_calls_imap_after_harvest(monkeypatch, home):
     from jobhunt import advert_read, db, rescore_db, run_daily, score
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
-    prefs_now["alerts"] = {"enabled": True, "imap_user": "alex@example.com", "folder": "JobHunt/Alerts"}
+    prefs_now["alerts"] = {"enabled": True, "imap_user": "alex@example.com", "folder": "Legwork/Alerts"}
     monkeypatch.setattr(score, "load_prefs", lambda *a, **k: prefs_now)
     monkeypatch.setattr(advert_read, "auto_enabled", lambda p=None: False)
     monkeypatch.setattr(run_daily, "pull_sources", lambda p: [])
@@ -443,7 +443,7 @@ def test_run_daily_skips_imap_when_off(monkeypatch, home):
     from jobhunt import advert_read, db, rescore_db, run_daily, score
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
-    prefs_now["alerts"] = {"enabled": False, "imap_user": "alex@example.com", "folder": "JobHunt/Alerts"}
+    prefs_now["alerts"] = {"enabled": False, "imap_user": "alex@example.com", "folder": "Legwork/Alerts"}
     monkeypatch.setattr(score, "load_prefs", lambda *a, **k: prefs_now)
     monkeypatch.setattr(advert_read, "auto_enabled", lambda p=None: False)
     monkeypatch.setattr(run_daily, "pull_sources", lambda p: [])

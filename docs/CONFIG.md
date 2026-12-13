@@ -124,7 +124,7 @@ Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email 
   "enabled": false,
   "imap_host": "imap.gmail.com",
   "imap_user": "you@example.com",
-  "folder": "JobHunt/Alerts",
+  "folder": "Legwork/Alerts",
   "since_days": 3
 }
 ```
@@ -134,7 +134,7 @@ Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email 
 | `enabled` | off until you switch it on |
 | `imap_host` | e.g. `imap.gmail.com`, `outlook.office365.com`, `imap.fastmail.com` |
 | `imap_user` | the mailbox address you log in with |
-| `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`JobHunt/Alerts`) |
+| `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`Legwork/Alerts`) |
 | `since_days` | only emails newer than this many days are read (default 3) |
 
 **The password never lives in this file.** Create an app password with your provider and put it in the environment variable `JOBHUNT_IMAP_PASSWORD` (Windows: `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `jobhunt doctor` never prints it.

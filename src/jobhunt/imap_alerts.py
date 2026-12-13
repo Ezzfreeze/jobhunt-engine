@@ -8,7 +8,7 @@ link parser, and feeds them into the same seed -> score path the rest of the eng
 
 Config lives in ``preferences.json`` under ``alerts``::
 
-    "alerts": {"imap_host": "imap.gmail.com", "imap_user": "", "folder": "JobHunt/Alerts",
+    "alerts": {"imap_host": "imap.gmail.com", "imap_user": "", "folder": "Legwork/Alerts",
                "since_days": 3, "enabled": false}
 
 The password is **only** ever read from the ``JOBHUNT_IMAP_PASSWORD`` environment variable. It is
@@ -39,7 +39,7 @@ ENV_PASSWORD = "JOBHUNT_IMAP_PASSWORD"
 DEFAULTS = {
     "imap_host": "imap.gmail.com",
     "imap_user": "",
-    "folder": "JobHunt/Alerts",
+    "folder": "Legwork/Alerts",
     "since_days": 3,
     "enabled": False,
 }
@@ -142,7 +142,7 @@ def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     client = client_factory(str(cfg["imap_host"]).strip())
     try:
         client.login(user, pwd)
-        # Read-only SELECT: the folder is quoted by imaplib itself (JobHunt/Alerts -> "JobHunt/Alerts").
+        # Read-only SELECT: the folder is quoted by imaplib itself (Legwork/Alerts -> "Legwork/Alerts").
         typ, _ = client.select(str(cfg["folder"]).strip(), readonly=True)
         if typ != "OK":
             raise RuntimeError("could not select folder " + str(cfg["folder"]))

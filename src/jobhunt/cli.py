@@ -481,6 +481,9 @@ def cmd_alerts(a):
     from . import alert_setup, score
     prefs = score.load_prefs()
     act = getattr(a, "aact", None) or "setup"
+    if act == "imap":
+        from . import alerts_cli
+        return alerts_cli._imap(a)
     if act == "filters":
         xml = alert_setup.gmail_filters_xml(prefs, getattr(a, "label", None) or alert_setup.DEFAULT_LABEL)
         out = getattr(a, "out", None)
@@ -857,8 +860,10 @@ def build_parser():
     asub.add_parser("setup", help="print pre-filled alert search links, grouped by site (default)")
     q = asub.add_parser("filters", help="write a Gmail filters export to import in Gmail")
     q.add_argument("--out", metavar="FILE", help="where to write the XML (default: print it)")
-    q.add_argument("--label", help="Gmail label to file alerts under (default JobHunt/Alerts)")
-    p.set_defaults(aact="setup", out=None, label=None)
+    q.add_argument("--label", help="Gmail label to file alerts under (default Legwork/Alerts)")
+    q = asub.add_parser("imap", help="read the alert folder over IMAP now and import the roles it links to")
+    q.add_argument("--dry-run", action="store_true", help="show what would be imported; write nothing")
+    p.set_defaults(aact="setup", out=None, label=None, dry_run=False)
 
     p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")
     p.add_argument("action", choices=("status", "kick", "finish"))
@@ -901,9 +906,7 @@ def build_parser():
     p.add_argument("--open", action="store_true", help="open the prefilled GitHub form in your browser")
     add("where", cmd_where, "Show where your files live")
     from . import portals_cli
-    portals_cli.add_parser(add)
-    from . import alerts_cli
-    alerts_cli.add_parser(add)
+    portals_cli.add_parser(add)   # `alerts imap` is registered with `alerts setup|filters` above
     from . import prep_cli
     prep_cli.add_parser(add)
     return ap

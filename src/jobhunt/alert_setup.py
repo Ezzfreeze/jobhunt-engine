@@ -23,7 +23,7 @@ from urllib.parse import quote_plus
 
 ATOM_NS = "http://www.w3.org/2005/Atom"
 APPS_NS = "http://schemas.google.com/apps/2006"
-DEFAULT_LABEL = "JobHunt/Alerts"
+DEFAULT_LABEL = "Legwork/Alerts"
 
 
 # name, alert-page URL, local search template, remote template (or None), how-to, max alerts,

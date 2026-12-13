@@ -155,7 +155,7 @@ By default `jobhunt run` skips JobSpy. To see roles you need a source:
 
 Your job-board alert emails already land in your mailbox. JobHunt can read them directly — no AI, no API key, any email provider — from **one folder you nominate, read-only**.
 
-1. Make a folder/label for your alerts (e.g. Gmail label `JobHunt/Alerts`) and point your job-board alert emails at it.
+1. Make a folder/label for your alerts (e.g. Gmail label `Legwork/Alerts`) and point your job-board alert emails at it.
 2. **Gmail:** turn on 2-step verification (`myaccount.google.com/security`), then create an **app password** (`myaccount.google.com/apppasswords`). Your normal password will not work. **Outlook/Microsoft 365:** create an app password too, or use an app-specific password for your provider.
 3. Put the app password in the environment — never in `preferences.json`:
    - Windows (PowerShell): `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a **new** terminal.
@@ -163,7 +163,7 @@ Your job-board alert emails already land in your mailbox. JobHunt can read them 
 4. In `~/.jobhunt/profile/preferences.json` set:
    ```json
    "alerts": { "enabled": true, "imap_host": "imap.gmail.com",
-               "imap_user": "you@example.com", "folder": "JobHunt/Alerts", "since_days": 3 }
+               "imap_user": "you@example.com", "folder": "Legwork/Alerts", "since_days": 3 }
    ```
 5. Try it: `jobhunt alerts imap --dry-run` shows what it found and imports nothing; `jobhunt alerts imap` imports and scores. `jobhunt doctor` shows `IMAP alerts  on (folder …)`, `off`, `enabled but no password`, or `login failed`.
 
@@ -173,7 +173,7 @@ It opens only that one folder, read-only, fetches with `BODY.PEEK` so nothing is
 
 Job boards will email you new matching roles for free, and each alert is a role you didn't have to go looking for. The **[Email alerts](/alerts-setup)** page (also `jobhunt alerts setup`) gives you pre-filled searches for Civil Service Jobs, Totaljobs, CV-Library, CharityJob, jobs.ac.uk, Indeed, LinkedIn and Reed: sign in, open each link, and press the site's **Create alert** button. It is free and within each site's terms.
 
-The same page (**Download Gmail filters**, or `jobhunt alerts filters --out gmail-filters.xml`) gives you a Gmail filters file. Import it under **Settings → Filters and Blocked Addresses → Import filters** and alert mail is filed under `JobHunt/Alerts`. The filters only match alert-only senders and, if you set `alerts.plus_address`, your own `+jobalerts` address - never a whole site domain, so application replies are never hidden. The Automations **Job-alert emails** sweep then reads them and adds the roles to your board.
+The same page (**Download Gmail filters**, or `jobhunt alerts filters --out gmail-filters.xml`) gives you a Gmail filters file. Import it under **Settings → Filters and Blocked Addresses → Import filters** and alert mail is filed under `Legwork/Alerts`. The filters only match alert-only senders and, if you set `alerts.plus_address`, your own `+jobalerts` address - never a whole site domain, so application replies are never hidden. The Automations **Job-alert emails** sweep then reads them and adds the roles to your board.
 
 ## 6. Troubleshooting and FAQ
 

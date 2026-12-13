@@ -70,7 +70,7 @@ def test_gmail_filters_xml_parses_and_is_narrow():
 
     assert ("to", "alex.morgan+jobalerts@example.com") in props
     assert ("from", "jobsbyemail@jbe.jobs.ac.uk") in props
-    assert [v for n, v in props if n == "label"] == ["JobHunt/Alerts"] * 2
+    assert [v for n, v in props if n == "label"] == ["Legwork/Alerts"] * 2
     assert [v for n, v in props if n == "shouldArchive"] == ["true"] * 2
     assert [v for n, v in props if n == "shouldNeverSpam"] == ["true"] * 2
 

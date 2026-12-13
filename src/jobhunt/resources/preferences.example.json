@@ -230,7 +230,7 @@
   "enabled": false,
   "imap_host": "imap.gmail.com",
   "imap_user": "",
-  "folder": "JobHunt/Alerts",
+  "folder": "Legwork/Alerts",
   "since_days": 3
  },
  "sources": {
