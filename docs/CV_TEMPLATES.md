@@ -84,4 +84,4 @@ The export only reshapes your own facts (basics, work, skills, certificates, edu
 
 All templates and styles are original work in this repository (MIT). No fonts are bundled: the templates use
 system font stacks (Segoe UI, Calibri, Georgia, Consolas and their open equivalents such as Carlito and
-Liberation), so nothing third-party ships with Legwork. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Liberation), so nothing third-party ships with Legwork. See [THIRD_PARTY_NOTICES.md](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/THIRD_PARTY_NOTICES.md).

@@ -14,6 +14,8 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 
 **Case study:** how it was framed, specified and delivered, and the decisions the evidence changed - [read it](docs/case-study/index.html) or [download the PDF](docs/case-study/case-study.pdf).
 
+**Documentation:** start at **[docs/README.md](docs/README.md)** for the full guide - what it is, what it never does, and where to begin. A hosted GitBook version is coming.
+
 ![Demo: a tour of the dashboard - Today, Discover with a role scored for fit and interview likelihood, a CV in CV Studio, a cover letter, interview prep, the Pipeline board, Automations and the Ask AI panel (fictional data)](docs/demo.gif)
 
 ![Discover: the ranked board with a role open](docs/screenshots/jobs.png)
