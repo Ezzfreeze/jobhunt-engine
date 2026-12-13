@@ -26,7 +26,7 @@ def main():
     srcs = None if args.all else {s.strip() for s in args.sources.split(",")}
 
     conn = dbmod.init_db()
-    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND score>=? ORDER BY score DESC", (bar,)).fetchall()
+    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? ORDER BY score DESC", (bar,)).fetchall()
 
     built = skipped = 0
     for r in rows:

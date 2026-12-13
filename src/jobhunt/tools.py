@@ -79,7 +79,7 @@ def list_board(limit: int = 20, track: str | None = None, min_score: int | None 
     """Open roles above the bar, best first (applied/rejected/skipped/dead ones hidden)."""
     prefs = scoremod.load_prefs()
     bar = prefs["report"]["min_score_to_list"] if min_score is None else int(min_score)
-    q = ("SELECT * FROM jobs WHERE excluded=0 AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+    q = ("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
          % ",".join("?" * len(HIDDEN_STATUSES)))
     args = [bar, *HIDDEN_STATUSES]
     if track:

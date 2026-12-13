@@ -57,9 +57,18 @@ def connect(path=None):
     return conn
 
 
+def ensure_columns(c):
+    """Add columns introduced after the first release (existing databases migrate in place)."""
+    have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
+    for col, typ in (("duplicate_of", "TEXT"), ("also_json", "TEXT")):
+        if col not in have:
+            c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+
+
 def init_db(conn=None):
     c = conn or connect()
     c.executescript(SCHEMA)
+    ensure_columns(c)
     c.commit()
     return c
 

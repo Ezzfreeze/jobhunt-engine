@@ -412,6 +412,16 @@ def cmd_applications(a):
     return 0
 
 
+def cmd_dedupe(a):
+    from . import dupes, db
+    rep = dupes.apply(db.init_db(), dry_run=a.dry_run)
+    if a.json:
+        _print_json(rep)
+    else:
+        print(("DRY RUN - nothing changed.\n" if a.dry_run else "") + dupes.describe(rep))
+    return 0
+
+
 def cmd_stats(a):
     from . import tools
     s = tools.get_insights()
@@ -765,6 +775,10 @@ def build_parser():
 
     p = add("applications", cmd_applications, "List your applications and their stage")
     p.add_argument("--limit", type=int, default=50); p.add_argument("--json", action="store_true")
+
+    p = add("dedupe", cmd_dedupe, "Fold the same role listed by several sources into one row (nothing is deleted)")
+    p.add_argument("--dry-run", action="store_true", help="print the groups and counts, change nothing")
+    p.add_argument("--json", action="store_true")
 
     p = add("stats", cmd_stats, "What is converting (from logged outcomes)")
     p.add_argument("--json", action="store_true")
