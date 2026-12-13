@@ -303,7 +303,7 @@ const LBL={list_board:'Looked at your board',get_job:'Read the advert',get_setti
 const lbl=n=>LBL[n]||String(n||'a tool').replace(/^mcp__\w+?__/,'').replace(/_/g,' ');
 function toolRow(ev){const k=(S.turn||'')+':'+(ev.id||'');let r=log.querySelector('[data-tool="'+CSS.escape(k)+'"]');if(!r){r=el('div','ct');r.dataset.tool=k;log.appendChild(r)}
  r.className='ct'+(ev.status==='denied'?' denied':'');r.textContent='↳ '+lbl(ev.name)+(ev.rows!=null?' · '+ev.rows+' role'+(ev.rows===1?'':'s'):'')
-  +(ev.status==='run'?' …':ev.status==='denied'?' – not done: '+(ev.why||'JobHunt doesn\'t allow that from chat'):'');scroll()}
+  +(ev.status==='run'?' …':ev.status==='denied'?' – not done: '+(ev.why||'Legwork doesn\'t allow that from chat'):'');scroll()}
 function notice(t){log.appendChild(el('div','cn',t));scroll()}
 function errRow(ev){const c=el('div','ce');c.appendChild(el('div','tt2',ev.text||'Something went wrong'));if(ev.hint)c.appendChild(el('div','hint',ev.hint));
  const row=el('div','row');if(ev.error_id)row.appendChild(el('span','id',ev.error_id));
@@ -332,7 +332,7 @@ function propCard(p){let c=log.querySelector('[data-prop="'+p.id+'"]');const isN
   if(p.status!=='dismissed'&&p.status!=='undone')row.appendChild(btn('Ask again','',()=>{inp.value='Please suggest that change again.';inp.focus()}))}
  c.appendChild(row);if(isNew){log.appendChild(c);scroll()}}
 function impText(n,i){n.textContent='Board: '+i.board_before+' → '+i.board_after+' roles'+((i.newly_shown||[]).length?' · newly shown: '+i.newly_shown.join(', '):'')+((i.newly_hidden||[]).length?' · newly hidden: '+i.newly_hidden.join(', '):'')}
-const UNREACH='Can\'t reach JobHunt – is the dashboard still running?';
+const UNREACH='Can\'t reach Legwork – is the dashboard still running?';
 async function decide(ev,id,d){if(d==='apply'&&!ev.isTrusted)return;const b=ev.target;b.disabled=true;let r;
  try{r=await post('/chat/proposal',{proposal_id:id,decision:d})}catch(e){b.disabled=false;toast(UNREACH);return}
  if(r.proposal)propCard(r.proposal);
@@ -384,7 +384,7 @@ async function openIssue(ev,c){const w=window.open('about:blank','_blank');if(w)
  if(!r.fits){await copy(r.markdown);toast('Report is long: it is on your clipboard - paste it into the Error log box')}
  if(w)w.location=r.url;else location.href=r.url}
 function reportForm(errId){setOpen(true,false);const c=el('div','cc');c.setAttribute('role','group');c.appendChild(el('h3','','Report a problem'));
- c.appendChild(el('p','why','No AI needed. JobHunt adds the environment and recent errors, hides personal details, and shows you everything first.'+(errId?' Includes '+errId+'.':'')));
+ c.appendChild(el('p','why','No AI needed. Legwork adds the environment and recent errors, hides personal details, and shows you everything first.'+(errId?' Includes '+errId+'.':'')));
  const f={};for(const [k,l,r] of [['user_text','What went wrong?',3],['steps','What did you do? (one step per line)',3],['expected','What did you expect?',2]]){c.appendChild(el('label','',l));const t=el('textarea');t.rows=r;f[k]=t;c.appendChild(t)}
  const row=el('div','row');row.appendChild(btn('Draft report','primary',async()=>{if(!f.user_text.value.trim()){f.user_text.focus();return}
   let r;try{r=await post('/chat/report/draft',{user_text:f.user_text.value,steps:f.steps.value.split('\n').filter(s=>s.trim()),expected:f.expected.value,error_id:errId||null,conv_id:S.conv,page:location.pathname,include:{errors:true,runs:true,env:true,assistant_summary:false}})}catch(e){toast(UNREACH);return}
@@ -403,7 +403,7 @@ function switcher(){const s=S.state||{};const c=el('div','cc');c.appendChild(el(
   if(!p.ok)r.appendChild(el('span','why',p.reason));if(p.optin){const l=el('label');const cb=el('input');cb.type='checkbox';cb.addEventListener('change',async()=>{await post('/chat/provider',{provider_key:p.key,optin:cb.checked});c.remove();S.loaded=false;load()});l.appendChild(cb);l.appendChild(document.createTextNode(' '+p.optin));r.appendChild(l)}c.appendChild(r)}
  if(!(s.providers||[]).length)c.appendChild(el('p','why','No AI that can chat was found. See Check my setup.'));c.appendChild(btn('Close','',()=>c.remove()));log.appendChild(c);scroll()}
 function privacy(){const c=el('div','cc');const p=(S.state||{}).provider||{};const m=el('div','cm a');
- md(m,'**What goes where**\n- Chat history stays on this computer (data/chat.db, kept 30 days; Clear history deletes it).\n- '+(p.local?'Your AI runs on this computer: nothing leaves it.':'Your messages and the JobHunt data your AI looks up go to '+(p.vendor||'your AI provider')+'.')+'\n- Your CV file and contact details are never sent from chat.\n- Bug reports are only shared if you open GitHub and press Submit yourself.');c.appendChild(m);c.appendChild(btn('Close','',()=>c.remove()));log.appendChild(c);scroll()}
+ md(m,'**What goes where**\n- Chat history stays on this computer (data/chat.db, kept 30 days; Clear history deletes it).\n- '+(p.local?'Your AI runs on this computer: nothing leaves it.':'Your messages and the Legwork data your AI looks up go to '+(p.vendor||'your AI provider')+'.')+'\n- Your CV file and contact details are never sent from chat.\n- Bug reports are only shared if you open GitHub and press Submit yourself.');c.appendChild(m);c.appendChild(btn('Close','',()=>c.remove()));log.appendChild(c);scroll()}
 // ---------- state + empty states
 function empty(){if(log.children.length)return;const s=S.state||{},p=s.provider||{};const w=el('div','chat-empty');
  if(!p.key){w.appendChild(el('p','',p.reason||'No AI that can chat was found on this computer.'));const l=el('ul','chk');
@@ -416,10 +416,10 @@ function empty(){if(log.children.length)return;const s=S.state||{},p=s.provider|
  w.appendChild(sug);log.appendChild(w)}
 function setupRow(){const r=el('div','row');for(const [t,l] of [['connect_claude_code','Claude Code'],['codex_setup','Codex'],['gemini_setup','Gemini CLI'],['ollama_setup','Ollama (on this computer)']])r.appendChild(btn(l,'',()=>help(t)));return r}
 function noAiCard(){const c=el('div','cc');c.dataset.noai='1';c.appendChild(el('h3','','Chat needs an AI tool'));
- c.appendChild(el('p','why','JobHunt has no AI to answer with on this computer yet. Your question is still in the box. Set one up, or report a problem without an AI.'));
+ c.appendChild(el('p','why','Legwork has no AI to answer with on this computer yet. Your question is still in the box. Set one up, or report a problem without an AI.'));
  c.appendChild(setupRow());const row=el('div','row');row.appendChild(btn('Check my setup','',doctor));row.appendChild(btn('Report a problem','',()=>{c.remove();reportForm()}));c.appendChild(row);log.appendChild(c);scroll()}
 function consentCard(){const p=S.state.provider;const c=el('div','cc');c.dataset.consent='1';c.appendChild(el('h3','','Chat with '+p.name+'?'));
- const m=el('div','cm a');md(m,'Your messages, and the JobHunt data '+p.name+' looks up to answer (jobs, scores, settings), go to **'+(p.vendor||p.name)+'**.\n- Your CV file and contact details are never sent.\n- Chat history stays on this computer.');c.appendChild(m);
+ const m=el('div','cm a');md(m,'Your messages, and the Legwork data '+p.name+' looks up to answer (jobs, scores, settings), go to **'+(p.vendor||p.name)+'**.\n- Your CV file and contact details are never sent.\n- Chat history stays on this computer.');c.appendChild(m);
  const row=el('div','row');row.appendChild(btn('Continue','primary',async()=>{await post('/chat/consent',{provider_key:p.key});S.state.consent.given=true;c.remove();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  const ol=(S.state.providers||[]).find(x=>x.key==='ollama'&&x.ok);if(ol)row.appendChild(btn('Use Ollama instead','',async()=>{await post('/chat/provider',{provider_key:'ollama'});c.remove();S.loaded=false;await load();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  c.appendChild(row);log.appendChild(c);scroll()}

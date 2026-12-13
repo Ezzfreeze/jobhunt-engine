@@ -32,7 +32,7 @@ HELP_TOPICS = ("claude_in_chrome", "connect_claude_code", "trust_folder", "codex
 HELP_TITLES = {"claude_in_chrome": "Set up Claude in Chrome", "connect_claude_code": "Connect Claude Code",
                "trust_folder": "The one-time folder trust step", "codex_setup": "Use OpenAI Codex",
                "gemini_setup": "Use Gemini CLI", "antigravity_setup": "Use Google Antigravity",
-               "ollama_setup": "Use Ollama (stays on this computer)", "mcp_connect": "Connect JobHunt to your AI app",
+               "ollama_setup": "Use Ollama (stays on this computer)", "mcp_connect": "Connect Legwork to your AI app",
                "read_only_dashboard": "Why is this dashboard read-only?"}
 COMPONENTS = ("dashboard", "chat", "dispatch", "harvest", "scoring", "cv", "mcp", "automations", "setup")
 
@@ -201,8 +201,8 @@ def chrome_doctor(probe=True) -> list[dict]:
     try:
         st = ai_session.trust_state("claude")
         out.append({"check": "folder_trusted", "level": "ok" if st else "warn",
-                    "msg": "JobHunt folder is trusted for hand-offs" if st else
-                    "JobHunt folder not trusted yet - press 'Open Claude session' once and answer Yes"})
+                    "msg": "Legwork folder is trusted for hand-offs" if st else
+                    "Legwork folder not trusted yet - press 'Open Claude session' once and answer Yes"})
     except Exception:
         pass
     try:
@@ -210,7 +210,7 @@ def chrome_doctor(probe=True) -> list[dict]:
         t = next((t for t in ai_detect.detect(check_versions=False, check_cli_connections=probe) if t.key == "claude"), None)
         if t and t.found:
             out.append({"check": "mcp_registered", "level": "ok" if t.connected else "warn",
-                        "msg": {True: "JobHunt MCP server is registered", False: "JobHunt MCP not registered - "
+                        "msg": {True: "Legwork MCP server is registered", False: "Legwork MCP not registered - "
                                 "`jobhunt setup --connect claude`", None: "MCP registration not checked"}[t.connected]})
     except Exception:
         pass

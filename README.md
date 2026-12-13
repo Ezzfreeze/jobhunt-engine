@@ -1,8 +1,14 @@
-# JobHunt Engine
+# Legwork
+
+![Legwork](docs/brand/logo-wordmark.svg)
 
 [![Tests](https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20this%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/danielvickery)
 
-A local-first job-search engine that harvests UK roles, judges which ones you can realistically land, prepares a factual tailored CV, and learns from your outcomes. Your AI assistant does the legwork. You make every decision and press every Submit.
+**Legwork does the legwork. You make the call.**
+
+An open-source, local-first job-search assistant for UK job seekers that harvests roles, judges which ones you can realistically land, prepares a factual tailored CV, and learns from your outcomes. Never applies for you: you make every decision and press every Submit.
+
+> Legwork was previously called JobHunt Engine; the `jobhunt` command still works.
 
 Built as a personal project exploring AI-assisted job search, with a person always in control. It ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
@@ -28,7 +34,7 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 - **Morning digest:** the **Today** page's "New strong matches today" card lists the roles whose full advert was read today and scored at or above your likelihood floor (65% by default), each with its reason. See [the user guide](docs/GUIDE.md#the-today-page).
 - **Prepare:** an ATS-friendly CV as DOCX and PDF from a single content model, with the headline and highlights tailored to the advert. It never invents experience. Pick from 12 CV designs and 58 colour combinations ([CV templates](docs/CV_TEMPLATES.md)). Or describe the look you want to your own AI in **CV Studio** and save it as your own template ([CV Studio](docs/CV_STUDIO.md)).
 - **Cover letters:** your AI drafts a UK-style letter for the role, then a second pass checks every claim against your CV and the advert. Anything it can't trace is highlighted for you to check, never silently kept. DOCX, PDF in your CV's design, a text copy for application forms and a short version for Easy Apply ([cover letters](docs/COVER_LETTERS.md)).
-- **Apply queue:** star a role (**Queue to apply**) and JobHunt prepares its tailored CV, cover letter and grounded draft answers in the background, ready on the **Today** page for you to check and submit. See [the user guide](docs/GUIDE.md#day-2-choose-what-to-apply-for).
+- **Apply queue:** star a role (**Queue to apply**) and Legwork prepares its tailored CV, cover letter and grounded draft answers in the background, ready on the **Today** page for you to check and submit. See [the user guide](docs/GUIDE.md#day-2-choose-what-to-apply-for).
 - **Interview prep:** when an application reaches screening or interview, a prep pack is built: a checklist, a brief of the role from the advert, "tell me about yourself", likely questions with answers linked to your real STAR stories, the awkward points handled honestly, and questions to ask. A checker removes phrases your notes ban and flags any number it can't trace back to you. Then practise in a mock interview and log how it went ([interview prep](docs/INTERVIEW_PREP.md)).
 - **Learn:** every reply (acknowledgement, screening, interview, rejection) is logged as an event with its source. The Stats page breaks conversion down by role type, pay band, work style, track and channel, and those numbers feed back into the scoring weights.
 - **Operate:** an Automations page shows every sweep's last run, health and cadence, with run, queue and pause controls. A scheduled daily run harvests and rescores unattended.
@@ -42,9 +48,9 @@ Built as a personal project exploring AI-assisted job search, with a person alwa
 
 ## How this compares to ai-job-search
 
-JobHunt Engine complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) (MIT, by MadsLorentzen) rather than replacing it. It uses that project's community-portals job-board definitions and credits them - see [Job boards](docs/JOB_BOARDS.md).
+Legwork complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) (MIT, by MadsLorentzen) rather than replacing it. It uses that project's community-portals job-board definitions and credits them - see [Job boards](docs/JOB_BOARDS.md).
 
-| | ai-job-search | JobHunt Engine |
+| | ai-job-search | Legwork |
 |---|---|---|
 | Form | Claude Code slash-command framework | Installable Python package: CLI, local dashboard and MCP server |
 | AI | Claude Code | Any: Claude Code, Codex, Gemini CLI, Antigravity, local Ollama, or an OpenAI-compatible API |
@@ -68,13 +74,13 @@ You need Python 3.10 or newer. Then:
 ```bash
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
 
-jobhunt demo        # look around first: fictional data in its own folder, opens the dashboard
-jobhunt setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
-jobhunt run         # harvest fresh roles, score them, write the report
-jobhunt serve       # open the dashboard at http://127.0.0.1:8765
+legwork demo        # look around first: fictional data in its own folder, opens the dashboard
+legwork setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
+legwork run         # harvest fresh roles, score them, write the report
+legwork serve       # open the dashboard at http://127.0.0.1:8765
 ```
 
-`jobhunt setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Only the AI you choose sees your CV; with Ollama it never leaves your computer. Prefer no AI? `jobhunt init` asks the basics instead.
+Both `legwork` and `jobhunt` run the same CLI. `legwork setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Only the AI you choose sees your CV; with Ollama it never leaves your computer. Prefer no AI? `legwork init` asks the basics instead.
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**.
 
@@ -122,7 +128,7 @@ For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSI
 | Dashboard | `app.py` (stdlib HTTP), `ui.py` shell, `jobs_page.py`, `stats_page.py`, `automations_page.py` |
 | CV | `cvbuild.py` (python-docx and reportlab from one content model), `cvimport.py` (CV to skeleton, never invents) |
 | Setup | `wizard.py` (`jobhunt init`), `ops.py` (`doctor`, `schedule`), `paths.py` (where files live) |
-| Design | `design/design-system.md` (tokens and components), `design/bar.md` (the quality bar each page was reviewed against) |
+| Design & brand | `design/design-system.md` (tokens and components), `design/bar.md` (the quality bar each page was reviewed against), `docs/brand/brand.md` (brand guide and logo assets) |
 
 Tests: `pip install -e ".[dev,mcp,import]"`, then `pytest`. CI runs on Ubuntu and Windows with Python 3.10–3.12.
 
@@ -144,4 +150,4 @@ MIT. JobSpy is MIT-licensed by its authors. Job-board definitions from ai-job-se
 
 ## Support
 
-JobHunt Engine is free and open source. If it saved you time or helped your search, you can [buy me a coffee on Ko-fi](https://ko-fi.com/danielvickery). Stars, issues and pull requests are just as welcome.
+Legwork is free and open source. If it saved you time or helped your search, you can [buy me a coffee on Ko-fi](https://ko-fi.com/danielvickery). Stars, issues and pull requests are just as welcome.

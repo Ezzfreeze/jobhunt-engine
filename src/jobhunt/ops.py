@@ -99,7 +99,7 @@ def _run_checks(network=True, cli_connections=True) -> list:
         from . import ai_detect
         tools = [t for t in ai_detect.detect(check_cli_connections=cli_connections) if t.found]
         if not tools:
-            _check(r, WARN, "AI tools", "none found - JobHunt works without one; `jobhunt setup` explains options")
+            _check(r, WARN, "AI tools", "none found - Legwork works without one; `jobhunt setup` explains options")
         for t in tools:
             bits = []
             if t.headless:

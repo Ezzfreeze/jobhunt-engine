@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JobHunt local app — interactive dashboard with Draft CV / Apply buttons.
+"""Legwork local app — interactive dashboard with Draft CV / Apply buttons.
 
 Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (jobhunt.dispatch). Once a
 Draft CV is generated (file exists in ~/.jobhunt/cv/), the Draft button is replaced by
@@ -124,7 +124,7 @@ def trust_banner() -> str:
         return ""
     sig = f"{need['reason']}"
     return (f'<div class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status"><div class="tx">'
-            f'<b>One-time step: let Claude work in your JobHunt folder.</b> Claude Code asks you to trust a folder '
+            f'<b>One-time step: let Claude work in your Legwork folder.</b> Claude Code asks you to trust a folder '
             f'before it can work there on its own - until then, Apply and AI sweeps wait in the queue '
             f'({ui.e(need["reason"])}).<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
             f'<li>Answer <b>Yes</b> when it asks to trust this folder.</li>'
@@ -143,7 +143,7 @@ def ai_button() -> str:
     if not key:
         return ""
     name = ai_session.CLI_NAMES.get(key, key)
-    return (f'<button class="btn" data-openai title="Open a {name} session in your JobHunt folder - watch or steer '
+    return (f'<button class="btn" data-openai title="Open a {name} session in your Legwork folder - watch or steer '
             f'the work">Open {name} session</button>')
 
 
@@ -220,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 from . import ui
                 self._send(500, f'<!doctype html><meta charset="utf-8"><title>Error</title><body style="font:14px system-ui;'
-                                f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in JobHunt. '
+                                f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in Legwork. '
                                 f'It was logged as <code>{ui.e(eid)}</code>. Run <code>jobhunt bug-report --error-id '
                                 f'{ui.e(eid)}</code> or use Ask AI &rarr; Report a problem.</body>')
         except Exception:
@@ -238,6 +238,14 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(self.path.split("?")[0], e)
 
     def _get(self):
+        route_only = self.path.split("?")[0]
+        if route_only in ("/favicon.svg", "/favicon.ico"):
+            self._send(200, paths.resource("brand/favicon.svg").read_bytes(), "image/svg+xml")
+            return
+        if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-mono.svg",
+                          "/brand/logo-wordmark.svg", "/brand/favicon.svg"):
+            self._send(200, paths.resource(route_only.lstrip("/")).read_bytes(), "image/svg+xml")
+            return
         conn = dbmod.init_db()
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
@@ -846,7 +854,7 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
             pass
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     srv.daemon_threads = True
-    print(f"JobHunt dashboard -> {url}  (Ctrl+C to stop)")
+    print(f"Legwork dashboard -> {url}  (Ctrl+C to stop)")
     if open_browser:
         import webbrowser
         threading.Timer(0.6, webbrowser.open, args=(url,)).start()

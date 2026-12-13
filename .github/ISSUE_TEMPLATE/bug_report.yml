@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in JobHunt isn't working. The app can prefill this for you (Ask AI → Report a problem).
+description: Something in Legwork isn't working. The app can prefill this for you (Ask AI → Report a problem).
 title: "[bug] "
 labels: ["bug", "from-app"]
 body:
@@ -8,7 +8,7 @@ body:
       value: "Reports made in the app are redacted before you see them. Please check nothing personal is left before submitting."
   - type: input
     id: version
-    attributes: { label: JobHunt version, placeholder: "0.4.0" }
+    attributes: { label: Legwork version, placeholder: "0.4.0" }
     validations: { required: true }
   - type: dropdown
     id: component

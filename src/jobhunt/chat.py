@@ -24,7 +24,7 @@ MSG_MAX = 4000
 HISTORY_CHARS = 24000
 SUMMARY_AFTER = 16
 
-PREAMBLE = """You are the assistant inside JobHunt, the person's local job-search dashboard. Be brief, concrete and kind.
+PREAMBLE = """You are the assistant inside Legwork, the person's local job-search dashboard. Be brief, concrete and kind.
 HARD RULES (from AGENTS.md):
 - Facts only: never invent experience, dates, skills or results. The CV facts are not yours to change.
 - Never submit applications or contact employers. Prepare; the person decides and presses Submit.
@@ -232,7 +232,7 @@ class Chat:
         except Exception as e:
             eid = errlog.record("chat", "exception", str(e), e, where=f"chat:{p.key}")
             chat_store.end_turn(c, turn.turn_id, "error", eid)
-            turn.emit({"e": "error", "code": "provider_exit", "text": "Something went wrong in JobHunt.",
+            turn.emit({"e": "error", "code": "provider_exit", "text": "Something went wrong in Legwork.",
                        "hint": "Report this so it can be fixed.", "error_id": eid, "retry": True})
         finally:
             turn.finish()
@@ -251,7 +251,7 @@ class Chat:
             except cp.ChatError:
                 actions = []
             if errors and not actions:
-                turn.emit({"e": "notice", "level": "warn", "text": "Your AI suggested a change JobHunt couldn't read."})
+                turn.emit({"e": "notice", "level": "warn", "text": "Your AI suggested a change Legwork couldn't read."})
         for i, a in enumerate(actions[:3]):
             name, args = cp.action_to_call(a)
             tid = f"a{i}"

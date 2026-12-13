@@ -696,7 +696,7 @@ def import_design(bundle) -> str:
         except ValueError:
             raise DesignError(["that isn't a CV design file (expected JSON)"])
     if not isinstance(bundle, dict) or bundle.get("jobhunt_cv_design") != 1:
-        raise DesignError(["that isn't a JobHunt CV design file"])
+        raise DesignError(["that isn't a Legwork CV design file"])
     v = _version_from({"layout": bundle.get("layout"), "colours": bundle.get("colours"), "fonts": bundle.get("fonts"),
                        "css": bundle.get("css"), "name": bundle.get("title"), "summary": bundle.get("summary")},
                       bundle.get("base_palette") if bundle.get("base_palette") in cv_render.palettes() else "navy",

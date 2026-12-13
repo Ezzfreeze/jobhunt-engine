@@ -298,7 +298,7 @@
   function route() {
     const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
     for (const m of modes) $('jh-' + m).hidden = m !== mode;
-    document.title = mode[0].toUpperCase() + mode.slice(1) + ' · JobHunt';
+    document.title = mode[0].toUpperCase() + mode.slice(1) + ' · Legwork';
     classic.hidden = mode === 'today' || (mode === 'discover' && !compact);
     open.hidden = mode !== 'discover';
     apps.hidden = mode !== 'pipeline';

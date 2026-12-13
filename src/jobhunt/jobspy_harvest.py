@@ -24,7 +24,7 @@ TERMS_WARNING = (
     "JobSpy scrapes Indeed and LinkedIn with python-jobspy, without API keys.",
     "Those sites' terms of service prohibit automated scraping, and using it can get",
     "your account or IP address rate-limited or blocked. Whether to use it is your",
-    "choice and your responsibility - JobHunt only scrapes if you switch it on.",
+    "choice and your responsibility - Legwork only scrapes if you switch it on.",
 )
 
 EXCLUDE_TITLE = re.compile(

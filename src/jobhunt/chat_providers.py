@@ -320,7 +320,7 @@ class ClaudeChat(ChatProvider):
             if t == "system" and ev.get("subtype") == "init":
                 bad = [x for x in ev.get("tools") or [] if not str(x).startswith(CLAUDE_PREFIX) and x not in CLAUDE_OK_EXTRA]
                 if bad:
-                    raise ChatError("isolation_failed", f"Claude loaded tools JobHunt didn't allow ({', '.join(bad[:4])}).",
+                    raise ChatError("isolation_failed", f"Claude loaded tools Legwork didn't allow ({', '.join(bad[:4])}).",
                                     "Chat stopped for safety. Update Claude Code or switch AI.")
                 emit({"e": "status", "phase": "thinking", "label": "Thinking…"})
             elif t == "stream_event":
@@ -451,7 +451,7 @@ class GeminiChat(_ContextCLI):
 
     def argv(self):
         c = self.caps()
-        a = self._exe() + ["-p", "Reply to the conversation above as the JobHunt assistant.",
+        a = self._exe() + ["-p", "Reply to the conversation above as the Legwork assistant.",
                            "--approval-mode", "plan" if c.get("plan") else "default"]
         if c.get("stream-json"):
             a += ["--output-format", "stream-json"]

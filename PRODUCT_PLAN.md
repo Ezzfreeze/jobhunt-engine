@@ -1,4 +1,4 @@
-# Product plan: JobHunt Engine
+# Product plan: Legwork
 
 *An AI-agnostic job-search engine that runs on your own machine. Your AI assistant does the legwork; you stay in control of every application.*
 

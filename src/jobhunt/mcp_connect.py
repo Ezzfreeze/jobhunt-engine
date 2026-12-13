@@ -2,7 +2,7 @@
 
 Rules: show exactly what will change, ask before changing anything, back up any file we edit
 (``<file>.bak-<timestamp>``), merge rather than overwrite (other MCP servers are kept), and do
-nothing if JobHunt is already registered the same way. ``dry_run`` only prints.
+nothing if Legwork is already registered the same way. ``dry_run`` only prints.
 """
 from __future__ import annotations
 
@@ -21,11 +21,11 @@ SERVER = "jobhunt"
 
 def server_command() -> tuple[str, list[str]]:
     """Absolute command that starts the MCP server, so GUI apps without your PATH can still run it."""
-    exe = shutil.which("jobhunt")
+    exe = shutil.which("jobhunt") or shutil.which("legwork")
     if not exe:  # running from a venv that isn't activated: use the launcher we were started from
         me = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
         for cand in ([me, me.with_suffix(".exe")] if me else []):
-            if cand and cand.stem.lower() == "jobhunt" and cand.is_file():
+            if cand and cand.stem.lower() in ("jobhunt", "legwork") and cand.is_file():
                 exe = str(cand)
                 break
     if exe:

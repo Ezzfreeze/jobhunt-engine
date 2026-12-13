@@ -1,10 +1,10 @@
-# The JobHunt user guide
+# The Legwork user guide
 
 This is the hub. It walks you through the whole journey, from installing to your first interview, and links to the detailed docs when you want more. You don't need to know how to code.
 
-## 1. What JobHunt does (and never does)
+## 1. What Legwork does (and never does)
 
-JobHunt is a job-search assistant that runs on your own computer. Every morning it collects fresh roles, reads each full advert with the AI you already use, and tells you how likely you are to land it. It then prepares a tailored CV, a cover letter and draft answers for the roles you choose, and keeps track of what happens next. It is a Python app with a dashboard in your browser.
+Legwork is a job-search assistant that runs on your own computer. Every morning it collects fresh roles, reads each full advert with the AI you already use, and tells you how likely you are to land it. It then prepares a tailored CV, a cover letter and draft answers for the roles you choose, and keeps track of what happens next. It is a Python app with a dashboard in your browser.
 
 What it will **never** do:
 
@@ -20,10 +20,10 @@ The full steps for Windows, macOS and Linux are in [GETTING_STARTED.md](GETTING_
 
 ```bash
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
-jobhunt doctor      # checks the install
-jobhunt demo        # try it first
-jobhunt setup       # set up your own search
-jobhunt serve       # open the dashboard
+legwork doctor      # checks the install (the `jobhunt` command works everywhere too)
+legwork demo        # try it first
+legwork setup       # set up your own search
+legwork serve       # open the dashboard
 ```
 
 - **`jobhunt demo`** builds a fictional candidate in its own folder (`~/.jobhunt-demo`) and opens the dashboard. It never touches your data. Look around, then press `Ctrl+C` in the terminal.
@@ -40,7 +40,7 @@ Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace anything marke
 
 Run `jobhunt setup`, then `jobhunt run` once to fetch your first roles (see "Sources" below if it finds nothing), then `jobhunt serve`. Your data lives in `~/.jobhunt`.
 
-If you use **Claude Code**, do one more thing: run `jobhunt open-ai` and answer **Yes** when it asks whether to trust your JobHunt folder. You only do this once. Without it, hand-offs can't start by themselves. The dashboard shows an **Open Claude here** banner until it's done.
+If you use **Claude Code**, do one more thing: run `jobhunt open-ai` and answer **Yes** when it asks whether to trust your Legwork folder. You only do this once. Without it, hand-offs can't start by themselves. The dashboard shows an **Open Claude here** banner until it's done.
 
 ### Every morning: the scan
 
@@ -74,7 +74,7 @@ Open **Discover**. This is the ranked board.
 2. **Not for me.** Press the ⊘ button on any role, pick a reason (wrong level, too far, pay too low and so on) and it leaves the board. Your AI sees your last 20 reasons and ranks similar roles lower next time. See [ADVERT_READING.md](ADVERT_READING.md).
 3. **Save** a role to your Pipeline, or **Queue to apply** (the star) to have it prepared.
 
-When you queue a role, JobHunt prepares in the background:
+When you queue a role, Legwork prepares in the background:
 
 - a tailored **CV** (PDF and DOCX);
 - a **cover letter**, drafted then checked against your CV ([COVER_LETTERS.md](COVER_LETTERS.md));
@@ -95,7 +95,7 @@ When you have really submitted, press **Mark applied**. That only records it. If
 
 - **Pipeline** shows your roles by stage: Saved, Applied, Interview, Offer. Move a role on when something happens.
 - **Log each reply with its evidence** (an email or message). In the terminal: `jobhunt outcome <app_id> interview --source gmail --ref <message id>`. The **Stats** page uses these to show what converts, and the scoring learns from it.
-- **Interview prep.** When an application reaches screening, assessment or interview, JobHunt builds a prep pack: a brief of the role, your "tell me about yourself", likely questions linked to your real examples, awkward points handled honestly, and questions to ask. Practise with `jobhunt mock <app_id>` or on the practice page. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
+- **Interview prep.** When an application reaches screening, assessment or interview, Legwork builds a prep pack: a brief of the role, your "tell me about yourself", likely questions linked to your real examples, awkward points handled honestly, and questions to ask. Practise with `jobhunt mock <app_id>` or on the practice page. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
 - **CV Studio** (More → CV Studio) lets you describe a look to your AI ("two columns, navy sidebar, serif headings") and save it as your own template. It designs the look only; your words never change. See [CV_STUDIO.md](CV_STUDIO.md) and [CV_TEMPLATES.md](CV_TEMPLATES.md).
 - **Profile changes are confirmed diffs.** On **Profile**, a new CV, a lower pay floor or a different commute is shown as a list of changes first. Nothing is saved until you tick and confirm, and every save can be undone from history. See [PROFILE.md](PROFILE.md).
 - **The chat panel.** The **Ask AI** button (or `Ctrl+/`) opens a side panel on every page that talks to the AI you already have. It can read your board and suggest changes, such as "lower my pay floor". It shows a card, and nothing changes until you press **Apply**. See [AI_ASSISTANTS.md](AI_ASSISTANTS.md#chat-panel).
@@ -179,7 +179,7 @@ The same page (**Download Gmail filters**, or `jobhunt alerts filters --out gmai
 
 **`jobhunt: command not found`.** Activate your virtual environment again (the `Activate.ps1` or `source` line in GETTING_STARTED).
 
-**It says my AI isn't detected.** Run `jobhunt ai`. It lists what it found and whether JobHunt is connected. The tool must be installed and on your PATH (type its name in a fresh terminal). Then run `jobhunt setup --connect all --dry-run` to preview connecting. Claude Desktop and Cursor can be connected but can't run the chat panel. With no AI, the panel offers help mode only.
+**It says my AI isn't detected.** Run `jobhunt ai`. It lists what it found and whether Legwork is connected. The tool must be installed and on your PATH (type its name in a fresh terminal). Then run `jobhunt setup --connect all --dry-run` to preview connecting. Claude Desktop and Cursor can be connected but can't run the chat panel. With no AI, the panel offers help mode only.
 
 **Adverts are stuck as "not read yet".**
 1. Run `jobhunt read --status`. It shows unread, needs-browser, read-today and failed counts.
@@ -203,11 +203,11 @@ The same page (**Download Gmail filters**, or `jobhunt alerts filters --out gmai
 - In the Ask AI panel, choose **⋯ → Report a problem**, or press **Report this** on a red error row.
 - Or in the terminal: `jobhunt bug-report "the Stats page is blank"`.
 
-JobHunt writes the report, removes your name, contact details, employers, town, file paths and keys, and shows you every word. **You** open the prefilled GitHub issue and press Submit. JobHunt never posts anything and has no GitHub token. Details: [BUG_REPORTS.md](BUG_REPORTS.md).
+Legwork writes the report, removes your name, contact details, employers, town, file paths and keys, and shows you every word. **You** open the prefilled GitHub issue and press Submit. Legwork never posts anything and has no GitHub token. Details: [BUG_REPORTS.md](BUG_REPORTS.md).
 
 ## 7. Privacy
 
-Everything is stored on your computer in `~/.jobhunt` (or the folder in `JOBHUNT_HOME`): your profile, CV facts, database, chat history and error log. There is no JobHunt server and no account. JobHunt sends no data to the developer.
+Everything is stored on your computer in `~/.jobhunt` (or the folder in `JOBHUNT_HOME`): your profile, CV facts, database, chat history and error log. There is no Legwork server and no account. Legwork sends no data to the developer.
 
 What leaves your computer is only what you send to **your own AI provider**:
 

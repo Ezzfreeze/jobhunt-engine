@@ -388,7 +388,7 @@ def prefs_lock(timeout: float = 10.0):
                 except OSError:
                     pass
                 if time.time() > deadline:
-                    raise TimeoutError("preferences are locked by another JobHunt process")
+                    raise TimeoutError("preferences are locked by another Legwork process")
                 time.sleep(0.05)
         try:
             yield

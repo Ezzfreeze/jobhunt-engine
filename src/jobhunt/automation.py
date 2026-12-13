@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automation registry + run log for the JobHunt control page (/automations).
+"""Automation registry + run log for the Legwork control page (/automations).
 
 Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `runs`.
 Two kinds of runner:
@@ -148,7 +148,7 @@ def backfill(c):
     if log_path.exists():
         with open(log_path, encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] JobHunt daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] JobHunt daily run start|\Z)", text, re.S):
+        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (?:Legwork|JobHunt) daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] (?:Legwork|JobHunt) daily run start|\Z)", text, re.S):
             started = m.group(1).replace(" ", "T"); body = m.group(2)
             sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", body)
             stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", body)

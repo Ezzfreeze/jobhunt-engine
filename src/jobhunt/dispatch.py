@@ -4,11 +4,11 @@ Clicking **Apply** on the board, or **Run** on an AI-run sweep (Gmail, Reed, Ind
 job-alert emails), queues an ``agent_tasks`` row *and* calls :func:`kick`, which starts the next
 queued task in the user's AI:
 
-* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "JobHunt: ..." <prompt>``,
+* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "Legwork: ..." <prompt>``,
   a background session the user can watch or join with ``claude attach <id>``. It can drive
   Chrome, so it can prepare an application in the browser (and stops before Submit).
 * **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
-  ``<home>/data/worker_logs/``. They work through the JobHunt MCP tools and the ``jobhunt`` CLI;
+  ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``jobhunt`` CLI;
   without a browser they prepare materials only (tailored CV + answers), never the form.
 
 One task at a time (they may share a browser). After a failed hand-off we back off for
@@ -16,7 +16,7 @@ One task at a time (they may share a browser). After a failed hand-off we back o
 row in the Automations run log. ``jobhunt dispatch status|kick|finish`` drives it by hand.
 
 The assistant must never submit anything: prompts carry the hard rules, and nothing in
-JobHunt can press a final Submit.
+Legwork can press a final Submit.
 """
 from __future__ import annotations
 
@@ -175,15 +175,15 @@ def _browser_batch() -> int:
 def name_for(c, task) -> str:
     if task["action"] == "apply":
         j = _job(c, task["job_id"])
-        return f"JobHunt: apply - {(j['company'] if j else task['job_id'])[:30]}"
-    return f"JobHunt: {task['action'].split(':', 1)[1]} sweep"
+        return f"Legwork: apply - {(j['company'] if j else task['job_id'])[:30]}"
+    return f"Legwork: {task['action'].split(':', 1)[1]} sweep"
 
 
 def prompt_for(c, task, key: str) -> str:
     tid, action = task["task_id"], task["action"]
     finish = (f"When finished (or if you must stop), run: jobhunt dispatch finish {tid} STATUS 'RESULT' [found] [new]"
               f" (or call the finish_task MCP tool) - STATUS is ok, warn or failed; RESULT is one line in single quotes.")
-    where = f"Work in the JobHunt home folder ({paths.home()}). Use the jobhunt CLI or the JobHunt MCP tools."
+    where = f"Work in the Legwork home folder ({paths.home()}). Use the jobhunt CLI or the Legwork MCP tools."
     if action == "apply":
         j = _job(c, task["job_id"])
         what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
@@ -207,12 +207,12 @@ def prompt_for(c, task, key: str) -> str:
                          "unverified - leave them out unless the person confirms them.")
         except Exception:
             cover = ""
-        return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
+        return f"Legwork task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
     sweep = action.split(":", 1)[1]
     body = SWEEP_PROMPTS.get(sweep, "Do the " + sweep + " sweep.")
     if sweep == "browser_read":
         body = body.replace("{batch}", str(_browser_batch()))
-    return (f"JobHunt task #{tid}: {body} {where} {rules()} {finish}"
+    return (f"Legwork task #{tid}: {body} {where} {rules()} {finish}"
             " (finishing also writes the run log).")
 
 
@@ -230,7 +230,7 @@ def command_for(key: str, exe: str, name: str, prompt: str) -> list[str]:
     return [_safe(x) for x in cmd] if _wrapper(exe) else cmd
 
 
-TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your JobHunt folder ({home}). Press 'Open Claude here' "
+TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your Legwork folder ({home}). Press 'Open Claude here' "
               "on the dashboard (or run `jobhunt open-ai`) and answer Yes to the trust question - queued tasks then start.")
 
 

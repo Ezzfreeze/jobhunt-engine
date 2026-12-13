@@ -1,6 +1,6 @@
-# CLAUDE.md
+# CLAUDE.md — Legwork
 
-Read [AGENTS.md](AGENTS.md). It holds the workflow and the hard rules: facts only, never auto-submit, harvest gently, evidence for every outcome.
+Read [AGENTS.md](AGENTS.md). It holds the workflow and the hard rules for **Legwork** (previously JobHunt Engine; both `legwork` and `jobhunt` commands work): facts only, never auto-submit, harvest gently, evidence for every outcome.
 
 Quick reference:
 - Install for development: `pip install -e ".[dev,mcp,import]"`, then run `pytest`.

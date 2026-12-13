@@ -188,7 +188,7 @@ def _interview_card(qa: list) -> str:
             f'<div class="pf-qa"><div class="q">{e(x["q"])}</div>'
             f'<textarea class="pf-ta" data-q="{e(x["q"])}" rows="1">{e(x["a"])}</textarea></div>' for x in qa)
     else:
-        items = ('<div class="pf-empty">You haven\'t answered the questions yet. They tell JobHunt what you want, '
+        items = ('<div class="pf-empty">You haven\'t answered the questions yet. They tell Legwork what you want, '
                  'what you won\'t do and your pay - things a CV can\'t.</div>')
     return (f'<section class="panel" id="want"><div class="ph"><h2>What you want</h2><span class="sub">your interview answers</span>'
             f'<div class="tools"><button class="btn sm" data-retake>Re-take the questions</button></div></div>'

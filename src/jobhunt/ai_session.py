@@ -1,8 +1,8 @@
-"""Open an interactive AI session in the JobHunt home, and the one-time workspace-trust step.
+"""Open an interactive AI session in the Legwork home, and the one-time workspace-trust step.
 
-Claude Code asks you to *trust* a folder before it will work there unattended. JobHunt's
-hand-offs (``jobhunt.dispatch``) run Claude in your JobHunt home, so that folder must be trusted
-once. JobHunt never accepts that prompt for you and never passes a flag that skips it: it opens a
+Claude Code asks you to *trust* a folder before it will work there unattended. Legwork's
+hand-offs (``jobhunt.dispatch``) run Claude in your Legwork home, so that folder must be trusted
+once. Legwork never accepts that prompt for you and never passes a flag that skips it: it opens a
 normal, visible terminal running ``claude`` in the right folder, and you answer the prompt yourself.
 
 The same launcher lets you start a session with your AI any time (dashboard button, ``jobhunt
@@ -75,11 +75,11 @@ def intro_lines(key: str, needs_trust: bool) -> list[str]:
     Plain words only - no characters cmd.exe treats specially (& | < > ^ % parentheses)."""
     name = CLI_NAMES.get(key, key)
     if needs_trust:
-        return ["JobHunt - one-time step",
+        return ["Legwork - one-time step",
                 f"1. {name} will ask if you trust this folder. Choose YES.",
                 "2. Then CLOSE this window - type /exit and press Enter, or click the X.",
-                "The JobHunt dashboard will turn green when it sees the change."]
-    return [f"JobHunt - {name} session in your JobHunt folder.",
+                "The Legwork dashboard will turn green when it sees the change."]
+    return [f"Legwork - {name} session in your Legwork folder.",
             "Ask it anything about your job search. Type /exit and press Enter to close this window."]
 
 
@@ -90,7 +90,7 @@ def launch_command(key: str, exe: str, home, platform: str | None = None, which=
     The window shows a short note first and closes itself when the AI exits."""
     platform = platform or sys.platform
     home = str(home)
-    title = f"JobHunt-{CLI_NAMES.get(key, key)}"   # no spaces: cmd would keep the quotes in the title
+    title = f"Legwork-{CLI_NAMES.get(key, key)}"   # no spaces: cmd would keep the quotes in the title
     lines = intro_lines(key, needs_trust)
     if platform.startswith("win"):
         argv = ["cmd.exe", "/c", "title", title]
@@ -161,4 +161,4 @@ def needs_trust_step() -> dict | None:
     if state is None and not last_trust_fail:
         return None
     return {"key": key, "reason": "last hand-off was refused (folder not trusted)" if last_trust_fail
-            else "Claude hasn't been allowed to work in your JobHunt folder yet"}
+            else "Claude hasn't been allowed to work in your Legwork folder yet"}

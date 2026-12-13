@@ -10,7 +10,7 @@
      community job boards (needs Bun), then JobSpy (scraping Indeed/LinkedIn) as a last, honest
      opt-in - off unless you say yes. Warns if no source ends up on.
   5. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
-  6. Connect JobHunt to the AI tools you tick (MCP), with a preview, a backup, and your OK.
+  6. Connect Legwork to the AI tools you tick (MCP), with a preview, a backup, and your OK.
   7. Summary and next steps.
 
 `--dry-run` writes nothing anywhere. `--yes` runs unattended (flags/defaults; no tool configs are
@@ -55,7 +55,7 @@ class Wizard:
 
     # -------------------------------------------------- steps
     def run(self) -> int:
-        self.out("JobHunt setup - everything stays on this computer unless you choose an online AI below.")
+        self.out("Legwork setup - everything stays on this computer unless you choose an online AI below.")
         if self.dry:
             self.out("(dry run: nothing will be written)")
         prefs_exist = paths.prefs_path().exists()
@@ -129,7 +129,7 @@ class Wizard:
         self.save(prefs, parsed)
 
         # 6. connect
-        self.section("6. Connect JobHunt to your AI tools (MCP)")
+        self.section("6. Connect Legwork to your AI tools (MCP)")
         self.connect()
 
         # 7. one-time Claude folder trust (hand-offs run Claude unattended in the JobHunt home)
@@ -188,7 +188,7 @@ class Wizard:
             else:
                 auth = base64.b64encode(f"{cfg['api_key']}:".encode()).decode()
                 data = sources._get_json("https://www.reed.co.uk/api/1.0/search?keywords=assistant&resultsToTake=1",
-                                         headers={"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"})
+                                         headers={"Authorization": f"Basic {auth}", "User-Agent": "Legwork/1.0"})
         except Exception as e:  # network, bad key, rate limit: all just "didn't work"
             return False, str(e)[:120]
         return True, f"{len(data.get('results', []))} result(s)"
@@ -219,7 +219,7 @@ class Wizard:
         return True
 
     def ask_sources(self, prefs):
-        self.out("  JobHunt can look in several places. Reed is a free official job-board API; Adzuna has a")
+        self.out("  Legwork can look in several places. Reed is a free official job-board API; Adzuna has a")
         self.out("  limited free/trial tier, and ongoing or heavier use may need a paid plan. Each key takes")
         self.out("  about two minutes. You can skip either and add it later.")
         on = []
@@ -364,14 +364,14 @@ class Wizard:
         from . import ai_session
         if not any(t.key == "claude" and t.found for t in getattr(self, "tools", [])):
             return
-        self.section("7. Allow Claude to work in your JobHunt folder (one time)")
+        self.section("7. Allow Claude to work in your Legwork folder (one time)")
         home = paths.home()
         if ai_session.trust_state("claude") is True:
             self.out(f"  ✓ Claude is already allowed to work in {home}.")
             return
-        self.out("  When you press Apply (or Run on an email/browser sweep), JobHunt hands the job to Claude Code,")
-        self.out("  which works in the background in your JobHunt folder. Claude Code asks you to trust a folder")
-        self.out("  once before it works there on its own. JobHunt never answers that question for you.")
+        self.out("  When you press Apply (or Run on an email/browser sweep), Legwork hands the job to Claude Code,")
+        self.out("  which works in the background in your Legwork folder. Claude Code asks you to trust a folder")
+        self.out("  once before it works there on its own. Legwork never answers that question for you.")
         self.out(f"  Folder: {home}")
         if self.dry or not self.interactive:
             self.out("  Later, run `jobhunt open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")

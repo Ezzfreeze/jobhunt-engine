@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stats tab for the JobHunt app (/stats). Server-rendered HTML, no external libs.
+"""Stats tab for the Legwork app (/stats). Server-rendered HTML, no external libs.
 
 Outcome colours (validated with the dataviz palette checker, light + dark, CVD-safe):
   progressed = blue (series-1), declined = orange (series-2), awaiting / ghosted = neutral greys.
@@ -171,10 +171,10 @@ def build(s, insights):
             + "".join(panels[3:]) + log)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JobHunt Stats</title><style>{reportmod._CSS}{CSS}</style></head>
+<title>Legwork Stats</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>{reportmod._CSS}{CSS}</style></head>
 <body><div class="wrap viz">
 <nav class="tabs"><a href="/">Jobs board</a><a class="on" href="/stats">Stats</a></nav>
-<header><div class="eyebrow">JobHunt · what's working</div><h1>Application outcomes</h1>
+<header><div class="eyebrow">Legwork · what's working</div><h1>Application outcomes</h1>
 <p class="lead">Since {html.escape(min((str(r.get('applied_at') or '')[:10] for r in s['rows'] if r.get('applied_at')), default='-'))} · as of {s['today']}. Goal: the best-paid remote role you can land.</p></header>
 {body}
 <div id="tip" role="tooltip"></div>

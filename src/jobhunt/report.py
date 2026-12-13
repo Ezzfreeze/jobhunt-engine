@@ -83,7 +83,7 @@ def build_markdown(scored, prefs, date_str):
     listed = [j for j in scored if not j["excluded"] and j["score"] >= prefs["report"]["min_score_to_list"]]
     top = listed[: prefs["report"]["top_n"]]
     rest = listed[prefs["report"]["top_n"]:]
-    lines = [f"# JobHunt — Top {len(top)} for {date_str}", ""]
+    lines = [f"# Legwork — Top {len(top)} for {date_str}", ""]
     lines.append(f"_Mission: £{prefs['salary']['target']:,}+ target, £{prefs['salary']['floor']:,} floor · "
                  f"remote/hybrid preferred · {len(listed)} roles cleared the bar today._")
     lines.append("")
@@ -255,7 +255,7 @@ _APP_JS = r"""
     .then(function(r){return r.json();})
     .then(function(d){btn.textContent='✓ queued';btn.classList.add('queued');setTimeout(refreshState,600);})
     .catch(function(){btn.textContent=old;btn.disabled=false;
-      alert('Could not queue — is the JobHunt app running? (jobhunt serve)');});
+      alert('Could not queue — is the Legwork app running? (jobhunt serve)');});
   }
   document.addEventListener('click',function(e){
     var b=e.target.closest('.draftcv,.applybtn');if(!b)return;
@@ -386,12 +386,13 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JobHunt {html.escape(date_str)}</title>
+<title>Legwork {html.escape(date_str)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>{_CSS}</style></head>
 <body><div class="wrap">
 {'<nav class="tabs"><a class="on" href="/">Jobs board</a><a href="/stats">Stats</a></nav>' if app_mode else ''}
 <header>
-  <div class="eyebrow">JobHunt · daily shortlist</div>
+  <div class="eyebrow">Legwork · daily shortlist</div>
   <h1>Top roles for {html.escape(date_str)}</h1>
   <p class="lead">Mission: £{prefs['salary']['target']:,}+ target · £{prefs['salary']['floor']:,} floor · remote/hybrid preferred · dream track weighted.</p>
   <div class="stats">

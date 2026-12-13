@@ -2,7 +2,7 @@
 
 All your settings live in **`~/.jobhunt/profile/preferences.json`**. `jobhunt init` writes it, and you can edit it in any text editor. Run `jobhunt where` to see the exact path, and set the `JOBHUNT_HOME` environment variable to keep everything in a different folder.
 
-After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, JobHunt uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
+After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, Legwork uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
 
 ## `candidate`
 
@@ -39,7 +39,7 @@ Hourly and day rates are converted to annual figures (37.5 h × 52 weeks; about 
 | `search_county` | Optional; appended to the search location (e.g. `"England"`) |
 | `search_radius_miles` | Radius for local searches |
 | `remote_ok`, `hybrid_ok` | Whether you'll consider these work styles |
-| `relocate` | Informational. JobHunt assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
+| `relocate` | Informational. Legwork assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
 | `country_indeed` | Indeed country for JobSpy (default `"UK"`) |
 | `remote_search_location` | Location used for remote searches (default `"United Kingdom"`) |
 | `commute_minutes_max` | Informational |
@@ -211,7 +211,7 @@ The **New strong matches today** card on the **Today** page. See [GUIDE.md](GUID
 
 ## `apply_queue` (optional): prepare queued roles
 
-When you star a role (**Queue to apply**), JobHunt prepares its CV, cover letter and grounded draft answers. See [GUIDE.md](GUIDE.md#day-2-choose-what-to-apply-for).
+When you star a role (**Queue to apply**), Legwork prepares its CV, cover letter and grounded draft answers. See [GUIDE.md](GUIDE.md#day-2-choose-what-to-apply-for).
 
 | Field | Default | Meaning |
 |---|---|---|
