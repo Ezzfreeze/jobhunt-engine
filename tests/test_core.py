@@ -10,6 +10,20 @@ def test_paths_follow_env(home):
     assert paths.prefs_file().name == "preferences.example.json"
 
 
+def test_same_url_under_a_new_id_refreshes_the_existing_row(home):
+    c = db.init_db()
+    j = score.score_job({"title": "Data Analyst", "company": "Acme", "location": "Bristol",
+                         "url": "https://example.com/same", "description": "sql"})
+    assert db.upsert_job(c, j) is True
+    c.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (j["job_id"],))
+    c.commit()
+    other = dict(j, job_id="reed-123", description="sql power bi")   # an API ids the same advert differently
+    assert db.upsert_job(c, other) is False                            # no UNIQUE(url) crash
+    assert other["job_id"] == j["job_id"]                              # caller sees the stored id
+    rows = c.execute("SELECT job_id, status, description FROM jobs").fetchall()
+    assert len(rows) == 1 and rows[0]["status"] == "applied" and rows[0]["description"] == "sql power bi"
+
+
 def test_db_roundtrip(home):
     c = db.init_db()
     j = score.score_job({"title": "Data Analyst", "company": "Acme", "location": "Bristol", "remote": "hybrid",

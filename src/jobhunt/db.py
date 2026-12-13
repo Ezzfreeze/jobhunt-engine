@@ -76,8 +76,12 @@ def init_db(conn=None):
 def upsert_job(conn, j):
     """Insert or refresh a scored job. Preserves status/first_seen on existing rows."""
     ts = now()
-    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=?",
-                       (j["job_id"], j.get("url"))).fetchone()
+    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
+                       "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], j.get("url"), j["job_id"])).fetchone()
+    if row and row["job_id"] != j["job_id"]:
+        # same advert URL already stored under another id (e.g. a board's API and its alert emails id the same
+        # job differently): refresh that row instead of tripping the UNIQUE(url) constraint
+        j["job_id"] = row["job_id"]
     first_seen = row["first_seen"] if row else ts
     status = row["status"] if row else "new"
     conn.execute("""
