@@ -65,15 +65,38 @@ def _short(reason: str, n: int = 140) -> str:
     return r if len(r) <= n else r[:n - 1].rstrip() + "…"
 
 
-def _filter_matches(rows: list[dict], applied: set, bar: int) -> list[dict]:
+def _calibrated(c, job_ids, prefs) -> dict:
+    """{job_id: likelihood shown on the board} - the Track-record-adjusted read when available,
+    so the digest/Today card and the board never show two different numbers for one role."""
+    if c is None or not job_ids:
+        return {}
+    try:
+        from . import score
+        q = "SELECT * FROM jobs WHERE job_id IN (%s)" % ",".join("?" * len(job_ids))
+        rows = [dict(r) for r in c.execute(q, list(job_ids)).fetchall()]
+        out = {}
+        for j in score.decorate_jobs(rows, prefs=prefs, conn=c, sort=False):
+            adj = j.get("display_likelihood")   # set only for real reads that Track record adjusted
+            if j.get("is_read") and adj is not None:
+                out[j["job_id"]] = int(adj)
+        return out
+    except Exception:
+        return {}
+
+
+def _filter_matches(rows: list[dict], applied: set, bar: int, c=None, prefs=None) -> list[dict]:
+    shown = _calibrated(c, [r["job_id"] for r in rows if r.get("likelihood") is not None], prefs)
     out = []
     for r in rows:
         if r["excluded"] or (r["status"] or "new") in HIDDEN or r["job_id"] in applied:
             continue
-        if r["likelihood"] is None or int(r["likelihood"]) < bar:
+        if r["likelihood"] is None:
+            continue
+        lk = int(shown.get(r["job_id"], r["likelihood"]))
+        if lk < bar:
             continue
         out.append({"job_id": r["job_id"], "title": r["title"], "company": r["company"], "location": r["location"],
-                    "url": r["url"], "likelihood": int(r["likelihood"]), "reason": _short(r["reason"]),
+                    "url": r["url"], "likelihood": lk, "reason": _short(r["reason"]),
                     "read_at": r["read_at"] or r["reviewed"]})
     from . import score
     for match in out:
@@ -93,7 +116,7 @@ def new_matches(since: dt.datetime | None = None, prefs=None, c=None) -> list[di
         advert_read.ensure_tables(c)
     try:
         applied = _applied_ids(c)
-        return _filter_matches(_read_rows(c, since), applied, bar)
+        return _filter_matches(_read_rows(c, since), applied, bar, c=c, prefs=prefs)
     finally:
         if own:
             c.close()
@@ -111,7 +134,7 @@ def summary(since: dt.datetime | None = None, prefs=None, c=None) -> dict:
     try:
         rows = _read_rows(c, since)
         applied = _applied_ids(c)
-        matches = _filter_matches(rows, applied, bar)
+        matches = _filter_matches(rows, applied, bar, c=c, prefs=prefs)
         harvested = c.execute("SELECT count(*) FROM jobs WHERE duplicate_of IS NULL AND substr(coalesce(first_seen,''),1,10)>=?",
                               (since.date().isoformat(),)).fetchone()[0]
         try:
