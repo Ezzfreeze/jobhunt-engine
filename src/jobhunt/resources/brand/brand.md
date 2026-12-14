@@ -22,18 +22,23 @@ All brand assets live in `src/jobhunt/resources/brand/` (mirrored in `docs/brand
 | File | Variant | Usage |
 |---|---|---|
 | `logo-mark.svg` | One-colour mark (`#155540`) | Standalone symbol on light backgrounds |
-| `logo-mark-mono.svg` | Monochrome mark (`currentColor`) | Single-ink contexts, dark surfaces, print |
-| `logo-wordmark.svg` | Badge mark + "Legwork" wordmark | README header, documentation, lockups |
+| `logo-mark-light.svg` | Light mark (`#e8f3dc`) | Standalone symbol on dark backgrounds |
+| `logo-mark-mono.svg` | Monochrome black mark (`#000000`) | Single-ink light surfaces and print |
+| `logo-mark-mono-white.svg` | Monochrome white mark (`#ffffff`) | Single-ink dark surfaces and knockouts |
+| `logo-wordmark.svg` | Badge mark (`#155540` + `#e8f3dc`) + `#20382e` "Legwork" wordmark | README header, documentation, lockups on light backgrounds |
+| `logo-wordmark-light.svg` | Light badge mark (`#e8f3dc` + `#155540`) + `#edf4eb` "Legwork" wordmark | Dashboard dark header, documentation, lockups on dark backgrounds |
 | `favicon.svg` | Rounded-square tile (`#155540` + `#e8f3dc`) | Browser tab favicon and app header badge (16 px upwards) |
 
-**Concept:** A geometric walking-boot profile that doubles as a capital **L**, built from three shapes — a sturdy boot upper, a heel lug and a forefoot tread separated by a crisp welt and arch gap — aligned to a `32×32` grid so horizontal and vertical edges land cleanly on integer pixels at 16 px.
+**Concept:** A trail of two staggered shoe sole prints (left foot lower-left, right foot stepping ahead upper-right, each composed of a contoured forefoot pad and rounded heel pad separated by a crisp 2-unit arch gap) rising diagonally inside a `6..26` live area on a `32×32` grid. It reads at a glance at both `16 px` and `96 px` as walking, footsteps and steady forward progress — doing the groundwork — while avoiding any side-on boot or ground bar silhouette that could be misread as a skate.
+
+**Options folder (`docs/brand/options/`):** Holds all three round-3 geometric mark candidates (`mark-a.svg` rising footsteps, currently live; `mark-b.svg` even-grid stepped staircase with a top-step marker; `mark-c.svg` geometric legs in brisk rightward mid-stride), each candidate's `-light.svg` variant (`#e8f3dc`) for dark backgrounds, and `sheet.png` comparing every candidate at `96 px`, `16 px` and in light/dark wordmark lockups. All three options use a single `<path d="..."/>` inside `<g fill="...">` on a `32×32` `viewBox`, so swapping another option into the live SVGs (and `MARK` in `src/jobhunt/ui.py`) is a one-line `<path>` replacement.
 
 ## Colour tokens
 
 | Role | Token | Light | Dark | Purpose |
 |---|---|---|---|---|
 | **Primary** | `--brand-primary` (`--blue-700`) | `#155540` | `#afe0b6` | Primary actions, active tabs, focus ring, brand emphasis |
-| **Primary badge** | `--brand-badge` / `--brand-on-badge` | `#155540` / `#e8f3dc` | `#155540` / `#e8f3dc` | Logo tile and mark foreground |
+| **Primary badge** | `--brand-badge` / `--brand-on-badge` | `#155540` / `#e8f3dc` | `#e8f3dc` / `#155540` | Logo tile and mark foreground |
 | **Accent** | `--brand-accent` (`--orange` / `--amber-700`) | `#b55221` / `#925908` | `#ffa86c` / `#f2bd68` | Human decision callouts, review flags, warnings |
 | **Success** | `--green-700` | `#197049` | `#87d9a6` | Healthy status, verified facts, progressed outcomes |
 | **Danger** | `--red-700` | `#b33838` | `#ff938b` | Failed runs, privacy leak alerts, hard blocks |
@@ -63,11 +68,11 @@ All brand assets live in `src/jobhunt/resources/brand/` (mirrored in `docs/brand
 - Pair automation claims with the human boundary (*"prepares the application and stops at the review page; you press Submit"*).
 - Keep every CV, cover letter and screening answer strictly grounded in the user's real profile facts, marking unknowns `CHECK` or `TODO`.
 - Render the mark at 16 px or larger with at least 25% of its width as clear space around it.
-- Use `logo-mark-mono.svg` (`currentColor`) when placing the mark on dark or single-ink backgrounds without the `#155540` badge tile.
+- Use `logo-mark-light.svg`, `logo-wordmark-light.svg`, or `logo-mark-mono-white.svg` on dark surfaces, and `logo-mark-mono.svg` (`#000000`) for single-ink print on light paper.
 
 ### Don't
 - Don't write *LegWork*, *LEGWORK*, or rename `jobhunt` package imports / `JOBHUNT_HOME` paths in code or docs.
 - Don't describe Legwork as an "auto-applier", "application bot", or tool that "applies while you sleep".
 - Don't use exclamation marks, urgency pressure, or inflated promises in UI copy.
 - Don't stretch, rotate, outline, or add drop shadows or gradients to the logo mark.
-- Don't place the `#155540` one-colour mark directly on a dark `#101916` / `#192620` surface without switching to the badge tile or a light monochrome fill (`#edf4eb` / `#afe0b6`).
+- Don't place `logo-mark.svg` (`#155540`), `logo-wordmark.svg`, or `logo-mark-mono.svg` (`#000000`) directly on a dark `#101916` / `#192620` surface; switch to `logo-mark-light.svg`, `logo-wordmark-light.svg`, or `logo-mark-mono-white.svg`.

@@ -242,8 +242,10 @@ class Handler(BaseHTTPRequestHandler):
         if route_only in ("/favicon.svg", "/favicon.ico"):
             self._send(200, paths.resource("brand/favicon.svg").read_bytes(), "image/svg+xml")
             return
-        if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-mono.svg",
-                          "/brand/logo-wordmark.svg", "/brand/favicon.svg"):
+        if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-light.svg",
+                          "/brand/logo-mark-mono.svg", "/brand/logo-mark-mono-white.svg",
+                          "/brand/logo-wordmark.svg", "/brand/logo-wordmark-light.svg",
+                          "/brand/favicon.svg"):
             self._send(200, paths.resource(route_only.lstrip("/")).read_bytes(), "image/svg+xml")
             return
         conn = dbmod.init_db()

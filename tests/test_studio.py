@@ -69,22 +69,34 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     assert scripts.get("legwork") == "jobhunt.cli:main"
     assert scripts.get("jobhunt") == "jobhunt.cli:main"
 
-    for name in ("logo-mark.svg", "logo-mark-mono.svg", "logo-wordmark.svg", "favicon.svg", "brand.md"):
+    brand_svgs = ("logo-mark.svg", "logo-mark-light.svg", "logo-mark-mono.svg", "logo-mark-mono-white.svg",
+                  "logo-wordmark.svg", "logo-wordmark-light.svg", "favicon.svg")
+    for name in (*brand_svgs, "brand.md"):
         pkg_copy = resource(f"brand/{name}").read_text(encoding="utf-8")
         doc_copy = (root / "docs" / "brand" / name).read_text(encoding="utf-8")
         assert pkg_copy == doc_copy and pkg_copy.strip()
 
     mark_path = re.search(r'<path d="([^"]+)"', resource("brand/logo-mark.svg").read_text(encoding="utf-8")).group(1)
+    for svg_name in brand_svgs:
+        assert mark_path in resource(f"brand/{svg_name}").read_text(encoding="utf-8")
+    assert 'fill="#000000"' in resource("brand/logo-mark-mono.svg").read_text(encoding="utf-8")
+    assert 'fill="#ffffff"' in resource("brand/logo-mark-mono-white.svg").read_text(encoding="utf-8")
+    assert 'fill="#e8f3dc"' in resource("brand/logo-mark-light.svg").read_text(encoding="utf-8")
+    assert 'fill="#edf4eb"' in resource("brand/logo-wordmark-light.svg").read_text(encoding="utf-8")
+
     client = chat_server(chat_on=False)
     status, raw = client.get("/")
     html = raw.decode("utf-8")
     assert status == 200
     assert "Legwork" in html and "· Legwork</title>" in html
     assert 'class="lw-mark"' in html and mark_path in html
+    assert "prefers-color-scheme:dark" in html and "html:not([data-theme=light])" in html
+    assert "html[data-theme=dark]" in html and ".lw-mark>rect{fill:var(--lw-bg)}" in html
     assert 'href="/favicon.svg"' in html
     assert "· JobHunt</title>" not in html and ">JobHunt</a>" not in html
 
     f_status, fav = client.get("/favicon.svg")
     assert f_status == 200 and mark_path.encode("utf-8") in fav
-    m_status, logo = client.get("/brand/logo-mark.svg")
-    assert m_status == 200 and mark_path.encode("utf-8") in logo
+    for svg_name in brand_svgs:
+        m_status, asset = client.get(f"/brand/{svg_name}")
+        assert m_status == 200 and mark_path.encode("utf-8") in asset
