@@ -8,7 +8,7 @@ from __future__ import annotations
 from . import apply_queue
 from .ui import e
 
-STAR = '<svg viewBox="0 0 16 16"><path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/></svg>'
+STAR = '<svg viewBox="0 0 16 16"><use href="#jh-i-star"/></svg>'
 
 CSS = """
 #aq-ready{margin-top:30px}
@@ -55,7 +55,7 @@ host.addEventListener('click',ev=>{
  post({action:'apply_queue_'+a,job_id:job}).then(r=>{if(!r.ok)throw Error(r.error||'Could not update');
   toast(a==='applied'?'Recorded as applied':a==='remove'?'Removed from the queue':'Preparing');window.dispatchEvent(new Event('aq-changed'));
   if(a==='applied')setTimeout(()=>location.reload(),600)}).catch(x=>{toast(x.message||'Could not reach the app');b.disabled=false})});
-load()})();
+if(host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
 """
 
 
@@ -101,19 +101,19 @@ def _item(it: dict) -> str:
     return "".join(out)
 
 
-def fragment() -> str:
+def fragment(c=None) -> str:
     """The inner list (also served at /apply-queue/section for live updates)."""
     try:
-        items = apply_queue.list_queue()
+        items = apply_queue.list_queue(c=c)
     except Exception:
         items = []
     inner = "".join(_item(i) for i in items)
     return f'<div class="aq-inner">{inner}</div>'
 
 
-def section() -> str:
+def section(c=None) -> str:
     """The whole 'Ready to apply' block for the Today page, with its own style and script."""
-    frag = fragment()
+    frag = fragment(c=c)
     empty = "<div class=\"aq-inner\"></div>" == frag
     return (f'<style>{CSS}</style><div id="aq-ready"{" hidden" if empty else ""}>'
             f'<div class="jh-line"><h2>Ready to apply</h2><span class="aq-meta">Check it, then press Submit yourself</span></div>'

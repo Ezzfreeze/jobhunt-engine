@@ -65,13 +65,9 @@ def _short(reason: str, n: int = 140) -> str:
     return r if len(r) <= n else r[:n - 1].rstrip() + "…"
 
 
-def new_matches(since: dt.datetime | None = None, prefs=None) -> list[dict]:
-    since = since or start_of_today()
-    bar = min_likelihood(prefs)
-    c = _conn()
-    applied = _applied_ids(c)
+def _filter_matches(rows: list[dict], applied: set, bar: int) -> list[dict]:
     out = []
-    for r in _read_rows(c, since):
+    for r in rows:
         if r["excluded"] or (r["status"] or "new") in HIDDEN or r["job_id"] in applied:
             continue
         if r["likelihood"] is None or int(r["likelihood"]) < bar:
@@ -83,16 +79,45 @@ def new_matches(since: dt.datetime | None = None, prefs=None) -> list[dict]:
     return out
 
 
-def summary(since: dt.datetime | None = None, prefs=None) -> dict:
+def new_matches(since: dt.datetime | None = None, prefs=None, c=None) -> list[dict]:
     since = since or start_of_today()
-    c = _conn()
-    matches = new_matches(since, prefs)
-    harvested = c.execute("SELECT count(*) FROM jobs WHERE duplicate_of IS NULL AND substr(coalesce(first_seen,''),1,10)>=?",
-                          (since.date().isoformat(),)).fetchone()[0]
-    try:
+    bar = min_likelihood(prefs)
+    own = c is None
+    if c is None:
+        c = _conn()
+    else:
         from . import advert_read
-        unread = advert_read.coverage(prefs)["unread"]
-    except Exception:
-        unread = 0
-    return {"matches": matches, "new_harvested": harvested, "newly_read": len(_read_rows(c, since)),
-            "strong": len(matches), "unread": unread, "since": since.isoformat()}
+        advert_read.ensure_tables(c)
+    try:
+        applied = _applied_ids(c)
+        return _filter_matches(_read_rows(c, since), applied, bar)
+    finally:
+        if own:
+            c.close()
+
+
+def summary(since: dt.datetime | None = None, prefs=None, c=None) -> dict:
+    since = since or start_of_today()
+    bar = min_likelihood(prefs)
+    own = c is None
+    if c is None:
+        c = _conn()
+    else:
+        from . import advert_read
+        advert_read.ensure_tables(c)
+    try:
+        rows = _read_rows(c, since)
+        applied = _applied_ids(c)
+        matches = _filter_matches(rows, applied, bar)
+        harvested = c.execute("SELECT count(*) FROM jobs WHERE duplicate_of IS NULL AND substr(coalesce(first_seen,''),1,10)>=?",
+                              (since.date().isoformat(),)).fetchone()[0]
+        try:
+            from . import advert_read
+            unread = advert_read.coverage(prefs, c=c)["unread"]
+        except Exception:
+            unread = 0
+        return {"matches": matches, "new_harvested": harvested, "newly_read": len(rows),
+                "strong": len(matches), "unread": unread, "since": since.isoformat()}
+    finally:
+        if own:
+            c.close()

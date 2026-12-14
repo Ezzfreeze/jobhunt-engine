@@ -84,7 +84,8 @@ def _check_key(key: str) -> str:
 
 def prep_dir():
     d = paths.data_dir() / "prep"
-    d.mkdir(parents=True, exist_ok=True)
+    if not os.path.isdir(d):
+        d.mkdir(parents=True, exist_ok=True)
     return d
 
 
@@ -94,7 +95,7 @@ def pack_path(key: str):
 
 def load_pack(key: str) -> dict | None:
     try:
-        return json.loads(pack_path(key).read_text(encoding="utf-8"))
+        return paths.read_json_cached(pack_path(key))
     except (OSError, ValueError):
         return None
 
@@ -105,6 +106,7 @@ def save_pack(pack: dict) -> dict:
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(pack, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
+    paths.invalidate_file_cache(p)
     return pack
 
 
@@ -121,11 +123,25 @@ def list_packs() -> list[dict]:
 
 def status_for_apps(app_ids) -> dict:
     """{app_id: {"status": ready|building|failed, "follow_up": date|None}} for the Jobs page."""
+    d = prep_dir()
+    try:
+        names = set(os.listdir(d))
+    except OSError:
+        return {}
+    if not names:
+        return {}
     out = {}
     for a in app_ids:
         try:
-            p = load_pack(key_for(app_id=a))
+            key = key_for(app_id=a)
         except ValueError:
+            continue
+        fname = f"{key}.json"
+        if fname not in names:
+            continue
+        try:
+            p = paths.read_json_cached(d / fname)
+        except (OSError, ValueError):
             p = None
         if p:
             out[int(a)] = {"status": p.get("status"), "follow_up": (p.get("after") or {}).get("follow_up")}

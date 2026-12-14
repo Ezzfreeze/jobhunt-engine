@@ -422,6 +422,7 @@ def write_prefs_atomic(data: dict, backup: bool = True, keep: int = 20):
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, p)
+    paths.invalidate_file_cache(p)
 
 
 def get_interview_prep(app_id: int | None = None, job_id: str | None = None) -> dict:

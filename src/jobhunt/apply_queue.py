@@ -42,10 +42,20 @@ _run_lock = threading.Lock()      # guards _worker_on
 _worker_on = False                # one background worker at a time: concurrent preparation is capped at 1
 
 
-def _conn():
-    c = dbmod.init_db()
+def ensure_tables(c, path=None):
+    if dbmod.schema_ready(c, "apply_queue", path):
+        return c
     c.executescript(SCHEMA)
+    c.commit()
+    dbmod.mark_schema_ready(c, "apply_queue", path)
     return c
+
+
+def _conn():
+    from . import paths
+    dbp = str(paths.db_path())
+    c = dbmod.init_db()
+    return ensure_tables(c, dbp)
 
 
 def cfg(prefs=None) -> dict:
@@ -107,31 +117,43 @@ def retry(job_id: str) -> dict:
     return {"ok": True}
 
 
-def states() -> dict:
+def states(c=None) -> dict:
     """{job_id: state} for everything still in play (drives the star on the board)."""
+    own = c is None
     try:
-        c = _conn()
+        c = ensure_tables(c) if c is not None else _conn()
         return {r["job_id"]: r["state"] for r in c.execute(
             "SELECT job_id, state FROM apply_queue WHERE state IN ('queued','preparing','ready','failed')")}
     except Exception:
         return {}
+    finally:
+        if own and c is not None:
+            try:
+                c.close()
+            except Exception:
+                pass
 
 
-def list_queue(states_=ACTIVE) -> list:
+def list_queue(states_=ACTIVE, c=None) -> list:
     """Queue rows joined with their job, oldest first. Each has answers decoded to a list."""
-    c = _conn()
-    marks = ",".join("?" for _ in states_)
-    out = []
-    for r in c.execute(f"SELECT q.*, j.title, j.company, j.url, j.location FROM apply_queue q "
-                       f"LEFT JOIN jobs j ON j.job_id=q.job_id WHERE q.state IN ({marks}) ORDER BY q.queued_at, q.rowid",
-                       tuple(states_)):
-        d = dict(r)
-        try:
-            d["answers"] = json.loads(d.get("answers_json") or "[]")
-        except ValueError:
-            d["answers"] = []
-        out.append(d)
-    return out
+    own = c is None
+    c = ensure_tables(c) if c is not None else _conn()
+    try:
+        marks = ",".join("?" for _ in states_)
+        out = []
+        for r in c.execute(f"SELECT q.*, j.title, j.company, j.url, j.location FROM apply_queue q "
+                           f"LEFT JOIN jobs j ON j.job_id=q.job_id WHERE q.state IN ({marks}) ORDER BY q.queued_at, q.rowid",
+                           tuple(states_)):
+            d = dict(r)
+            try:
+                d["answers"] = json.loads(d.get("answers_json") or "[]")
+            except ValueError:
+                d["answers"] = []
+            out.append(d)
+        return out
+    finally:
+        if own:
+            c.close()
 
 
 # ------------------------------------------------------------------ grounded answers

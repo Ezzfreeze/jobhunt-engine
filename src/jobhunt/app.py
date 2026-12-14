@@ -27,10 +27,11 @@ def _slug(s):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:40] or "role"
 
 
-def _cv_stem():
+def _cv_stem(prefs=None):
     """File stem from the profile name, e.g. "Alex_Morgan_CV"."""
     try:
-        name = scoremod.load_prefs().get("candidate", {}).get("name") or "Candidate"
+        p = prefs if prefs is not None else scoremod.load_prefs()
+        name = p.get("candidate", {}).get("name") or "Candidate"
     except Exception:
         name = "Candidate"
     return re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") + "_CV"
@@ -48,12 +49,18 @@ def hydrate(row):
     j = dict(row)
     for k in ("breakdown", "reasons", "flags"):
         raw = j.get(k + "_json")
-        try:
-            j[k] = json.loads(raw) if raw else None
-        except Exception:
-            j[k] = None
-        if j[k] is None:  # hand-logged rows store JSON 'null' -> keep the board rendering
+        if not raw or raw == "null":
             j[k] = {} if k == "breakdown" else []
+        elif raw == "[]" and k != "breakdown":
+            j[k] = []
+        elif raw == "{}" and k == "breakdown":
+            j[k] = {}
+        else:
+            try:
+                val = json.loads(raw)
+            except Exception:
+                val = None
+            j[k] = ({} if k == "breakdown" else []) if val is None else val
     j["workstyle"] = j.get("workstyle") or "unknown"
     j["track"] = j.get("track") or "dream"
     j["excluded"] = bool(j.get("excluded"))
@@ -68,6 +75,15 @@ def load_scored(conn, prefs):
     return [hydrate(r) for r in rows]
 
 
+def load_scored_light(conn, prefs):
+    """Minimal columns needed by /state (avoids fetching descriptions or JSON-parsing breakdowns)."""
+    rows = conn.execute(
+        "SELECT job_id, company, title FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+        (prefs["report"]["min_score_to_list"],)).fetchall()
+    return [{"job_id": r["job_id"], "company": r["company"], "title": r["title"]} for r in rows]
+
+
 def task_statuses(conn):
     out, rank = {}, {"queued": 1, "doing": 2, "failed": 1, "done": 3}
     for r in conn.execute("SELECT job_id, action, status FROM agent_tasks WHERE job_id IS NOT NULL ORDER BY task_id"):
@@ -78,23 +94,48 @@ def task_statuses(conn):
     return out
 
 
-def build_state(conn, scored):
+def build_state(conn, scored, prefs=None):
     ts = task_statuses(conn)
     cc = dbmod.applied_company_counts(conn)
     apps = {r["job_id"]: r["stage"] for r in conn.execute("SELECT job_id, stage FROM applications ORDER BY app_id")}
+    cv_dir = str(paths.cv_dir())
+    stem = _cv_stem(prefs)
+    case_fold = os.name == "nt"
+    try:
+        names = os.listdir(cv_dir)
+    except OSError:
+        names = []
+    existing = {n.lower() for n in names} if case_fold else set(names)
+    try:
+        from . import cover_letter
+        cover_stem = cover_letter._stem()
+    except Exception:
+        cover_letter = None
+        cover_stem = ""
     state = {}
     for j in scored:
         jid = j["job_id"]; t = ts.get(jid, {})
-        draft = "done" if os.path.exists(cv_path(j)) else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
+        slug_c = _slug(j.get("company"))
+        slug_t = _slug(j.get("title"))
+        base = f"{stem}_{slug_c}_{slug_t}"
+        docx_name = base + ".docx"
+        pdf_name = base + ".pdf"
+        has_docx = (docx_name.lower() if case_fold else docx_name) in existing
+        draft = "done" if has_docx else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
         apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
-        has_pdf = draft == "done" and os.path.exists(cv_pdf(j))
-        try:
-            from . import cover_letter
-            cover = cover_letter.state(j, t.get("cover_letter"))
-        except Exception:
+        has_pdf = draft == "done" and ((pdf_name.lower() if case_fold else pdf_name) in existing)
+        if cover_letter is not None:
+            try:
+                cover = cover_letter.state_fast(
+                    j, t.get("cover_letter"), cv_dir=cv_dir, stem=cover_stem,
+                    existing=existing, case_fold=case_fold,
+                )
+            except Exception:
+                cover = {"state": "none"}
+        else:
             cover = {"state": "none"}
         state[jid] = {"draft": draft, "apply": apply_s, "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
@@ -103,9 +144,9 @@ def build_state(conn, scored):
     return state
 
 
-def state_html(scored, state):
+def state_html(scored, state, c=None):
     from . import apply_queue, apply_queue_page, jobs_page
-    queued = apply_queue.states()
+    queued = apply_queue.states(c=c)
     return {j["job_id"]: {"cvslot": jobs_page.render_cvslot(j["job_id"], state.get(j["job_id"], {})),
                           "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {})),
                           "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {})),
@@ -113,11 +154,11 @@ def state_html(scored, state):
             for j in scored}
 
 
-def trust_banner() -> str:
+def trust_banner(conn=None) -> str:
     """One-time Claude folder-trust banner (Jobs + Automations), or ''."""
     from . import ai_session, ui
     try:
-        need = ai_session.needs_trust_step()
+        need = ai_session.needs_trust_step(c=conn)
     except Exception:
         need = None
     if not need:
@@ -160,20 +201,24 @@ def chat_opts(page_ctx=None):
     return {"token": web_guard.TOKEN, "read_only": READ_ONLY, "ai_name": name, **(page_ctx or {})}
 
 
-def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
+def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, prefs=None):
     """Sidebar counts + status footer + top-bar status shared by every page."""
     from . import automation, ui
-    snap = snap or automation.snapshot(automation.conn())
+    if snap is None:
+        automation.ensure_tables(conn)
+        snap = automation.snapshot(conn, include_coverage=False)
     bad = [i for i in snap["items"] if i["health"] == "failed"]
     warn = [i for i in snap["items"] if i["health"] in ("warn", "stale", "never")]
     sched = snap["sched"]
     n_issues = len(bad) + len(warn) + (1 if snap.get("late") and not snap["sched"].get("wake") else 0)
     label, dot = (("%d automation%s failing" % (len(bad), "s" if len(bad) > 1 else ""), "var(--red-700)") if bad else
                   ("%d issue%s need attention" % (n_issues, "s" if n_issues > 1 else ""), "var(--amber-700)") if warn else ("All automations healthy", "var(--green-700)"))
-    from . import score as _sc
+    if prefs is None:
+        from . import score as _sc
+        prefs = _sc.load_prefs()
     open_n = conn.execute("SELECT count(*) FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
                           "('applied','rejected','skipped','closed','dead','nolink')",
-                          (_sc.load_prefs()["report"]["min_score_to_list"],)).fetchone()[0]
+                          (prefs["report"]["min_score_to_list"],)).fetchone()[0]
     apps_n = conn.execute("SELECT count(*) FROM applications WHERE coalesce(stage,'') != 'skipped'").fetchone()[0]
     lh = snap["last_harvest"]
     names = {i["key"]: i["name"] for i in snap["items"]}
@@ -185,7 +230,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
     if not hide_run:
         top += ('<button class="btn" data-run="daily_scan" title="Re-score the board now">%sRun daily scan</button>' % ui.ICONS["refresh"])
     top = ai_button() + top
-    return {"banner": trust_banner() if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
+    return {"banner": trust_banner(conn) if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
             "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top,
             "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
@@ -195,12 +240,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="text/html; charset=utf-8", extra=None):
+    def _send(self, code, body, ctype="text/html; charset=utf-8", extra=None, cache_control="no-store"):
         b = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store")  # never show a stale board
+        self.send_header("Cache-Control", cache_control)
         for k, v in web_guard.SECURITY_HEADERS.items():
             self.send_header(k, v)
         for k, v in (extra or {}).items():
@@ -240,15 +285,48 @@ class Handler(BaseHTTPRequestHandler):
     def _get(self):
         route_only = self.path.split("?")[0]
         if route_only in ("/favicon.svg", "/favicon.ico"):
-            self._send(200, paths.resource("brand/favicon.svg").read_bytes(), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes("brand/favicon.svg"), "image/svg+xml",
+                       cache_control="public, max-age=86400")
             return
         if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-light.svg",
                           "/brand/logo-mark-mono.svg", "/brand/logo-mark-mono-white.svg",
                           "/brand/logo-wordmark.svg", "/brand/logo-wordmark-light.svg",
                           "/brand/favicon.svg"):
-            self._send(200, paths.resource(route_only.lstrip("/")).read_bytes(), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes(route_only.lstrip("/")), "image/svg+xml",
+                       cache_control="public, max-age=86400")
+            return
+        if route_only.startswith("/assets/"):
+            from . import ui
+            cc = "public, max-age=31536000, immutable" if "?" in self.path else "public, max-age=300"
+            if route_only == "/assets/app.css":
+                data, _ = ui.base_css_asset()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/chat.css":
+                data, _, _, _ = ui.chat_assets()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/chat.js":
+                _, _, data, _ = ui.chat_assets()
+                self._send(200, data, "application/javascript; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/studio.css":
+                data, _, _, _ = ui.studio_assets()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/studio.js":
+                _, _, data, _ = ui.studio_assets()
+                self._send(200, data, "application/javascript; charset=utf-8", cache_control=cc)
+                return
+            self._send(404, "Not found", "text/plain")
             return
         conn = dbmod.init_db()
+        try:
+            self._get_with_db(conn)
+        finally:
+            conn.close()
+
+    def _get_with_db(self, conn):
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
             jid = self.path[4:].split("?")[0]
@@ -279,9 +357,20 @@ class Handler(BaseHTTPRequestHandler):
             return cover_page.handle_get(self)
         if self.path.split("?")[0] == "/apply-queue/section":
             from . import apply_queue_page
-            return self._send(200, apply_queue_page.fragment())
+            return self._send(200, apply_queue_page.fragment(c=conn))
         if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
+        if self.path.startswith("/job-desc/"):
+            jid = self.path[len("/job-desc/"):].split("?")[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", jid):
+                self._json(400, {"error": "bad job_id"})
+                return
+            row = conn.execute("SELECT description FROM jobs WHERE job_id=?", (jid,)).fetchone()
+            if not row:
+                self._json(404, {"error": "not found"})
+                return
+            self._json(200, {"description": str(row["description"] or "")[:12000]})
+            return
         if self.path.startswith("/profile/job/"):
             from . import profile, profile_page
             jid = self.path[len("/profile/job/"):].split("?")[0]
@@ -314,18 +403,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split('?')[0].rstrip('/') == '/cv-studio':
             from . import cv_studio_page, ui
             body, script = cv_studio_page.build(prefs)
-            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/profile"):
             from . import profile_page, ui
             body, script = profile_page.build(prefs)
-            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.split("?")[0].rstrip("/") == "/track-record":
             from . import track_record, track_record_page, ui
             model = track_record.load_model(conn, prefs=prefs)
             body, script = track_record_page.build(model, prefs=prefs)
-            self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/commute"):
             from . import commute_page, ui
@@ -334,16 +423,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()
-            outcomes.enrich(oc)
-            st = outcomes.compute(oc)
+            try:
+                outcomes.enrich(oc)
+                st = outcomes.compute(oc)
+            finally:
+                oc.close()
             from . import ui
             body, script = stats_page.build_shell(st, outcomes.insights(st))
-            self._send(200, ui.shell("stats", "Stats", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("stats", "Stats", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/insights"):
             from . import insights_page, ui
-            body, script = insights_page.build()
-            self._send(200, ui.shell("insights", "What's holding you back", body, **shell_ctx(conn), script=script))
+            body, script = insights_page.build(prefs=prefs, c=conn)
+            self._send(200, ui.shell("insights", "What's holding you back", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/design"):
             from . import progress_page, ui
@@ -360,18 +452,19 @@ class Handler(BaseHTTPRequestHandler):
             from . import alert_setup_page, ui
             body, script = alert_setup_page.build(prefs)
             self._send(200, ui.shell("automations", "Email alerts", body,
-                                     crumbs=["Automations", "Email alerts"], **shell_ctx(conn), script=script))
+                                     crumbs=["Automations", "Email alerts"], **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/automations"):
             from . import automation, automations_page, ui
-            ac = automation.conn()
-            snap = automation.snapshot(ac)
+            automation.ensure_tables(conn)
+            snap = automation.snapshot(conn)
             body, script = automations_page.build(snap)
-            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True), script=script))
+            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs), script=script))
             return
         if self.path.startswith("/state"):
-            scored = load_scored(conn, prefs)
-            self._send(200, json.dumps(state_html(scored, build_state(conn, scored)), ensure_ascii=False),
+            scored = load_scored_light(conn, prefs)
+            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs), c=conn),
+                                       ensure_ascii=False, separators=(",", ":")),
                        "application/json")
             return
         if self.path.startswith("/trust"):
@@ -388,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps([dict(r) for r in rows], ensure_ascii=False), "application/json")
             return
         scored = load_scored(conn, prefs)
-        state = build_state(conn, scored)
+        state = build_state(conn, scored, prefs=prefs)
         apps = [dict(r) for r in conn.execute("SELECT app_id, job_id, title, company, url, stage, applied_at FROM applications")]
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep
@@ -400,7 +493,8 @@ class Handler(BaseHTTPRequestHandler):
         from . import jobs_page, ui
         try:
             from . import advert_read
-            reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
+            advert_read.ensure_tables(conn)
+            reads = advert_read.read_states(conn, [j["job_id"] for j in scored])
         except Exception:
             reads = None
         track_predictions = None
@@ -408,17 +502,14 @@ class Handler(BaseHTTPRequestHandler):
             from . import track_record
             if track_record.enabled(prefs):
                 model = track_record.load_model(conn, prefs=prefs)
-                track_predictions = {
-                    str(j.get("job_id") or ""): track_record.predict(j, model, prefs=prefs)
-                    for j in scored
-                }
+                track_predictions = track_record.predict_many(scored, model, prefs=prefs)
         except Exception:
             track_predictions = None
         from . import pipeline
         body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
-                                       saved=pipeline.saved_ids(conn), track_predictions=track_predictions)
+                                       saved=pipeline.saved_ids(conn), track_predictions=track_predictions, conn=conn)
         top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
-        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top})
+        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top}, prefs=prefs)
         ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
 

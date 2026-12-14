@@ -57,6 +57,7 @@ def _write_json(p: Path, data) -> None:
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
+    paths.invalidate_file_cache(p)
 
 
 # ------------------------------------------------------------------ history
@@ -135,7 +136,9 @@ def restore(ts: str) -> str:
     safety = snapshot(f"before restoring {ts}")
     for name in TRACKED:
         if (p / name).exists():
-            shutil.copyfile(p / name, paths.profile_dir() / name)
+            dst = paths.profile_dir() / name
+            shutil.copyfile(p / name, dst)
+            paths.invalidate_file_cache(dst)
     return safety
 
 
@@ -627,6 +630,7 @@ def nudges(prefs=None, content=None, stats=None, min_sent=5) -> list[dict]:
                             "fix them so tailored CVs are complete and true.",
                     "action": "edit", "action_label": "Review CV facts"})
     if stats is None:
+        oc = None
         try:
             from . import outcomes
             oc = outcomes.conn()
@@ -634,6 +638,12 @@ def nudges(prefs=None, content=None, stats=None, min_sent=5) -> list[dict]:
             stats = outcomes.compute(oc)
         except Exception:
             stats = None
+        finally:
+            if oc is not None:
+                try:
+                    oc.close()
+                except Exception:
+                    pass
     if stats and stats.get("dims"):
         prefs = prefs if prefs is not None else load_prefs()
         ws = {r["cat"]: r for r in stats["dims"]["workstyle"]["rows"]}

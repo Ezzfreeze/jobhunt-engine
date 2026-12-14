@@ -93,9 +93,10 @@ def now():
 
 
 # ------------------------------------------------------------------ storage
-def conn():
+def ensure_tables(c, path=None):
     from . import db
-    c = db.init_db()
+    if db.schema_ready(c, "advert_read", path):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS adverts (
         job_id TEXT PRIMARY KEY, text TEXT, origin TEXT, status TEXT, note TEXT,
         chars INTEGER, fetched_at TEXT)""")          # status: ok | thin | needs_browser | blocked | failed
@@ -107,41 +108,54 @@ def conn():
     c.execute("""CREATE TABLE IF NOT EXISTS reviews (
         job_id TEXT PRIMARY KEY, likelihood INTEGER, reason TEXT,
         haves_json TEXT, gaps_json TEXT, reviewed TEXT)""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_advert_reads_job_at ON advert_reads(job_id, read_at)")
     c.commit()
+    db.mark_schema_ready(c, "advert_read", path)
     return c
+
+
+def conn():
+    from . import db
+    dbp = str(paths.db_path())
+    c = db.init_db()
+    return ensure_tables(c, dbp)
 
 
 def _reviewed_ids(c) -> set:
     ids = {r[0] for r in c.execute("SELECT job_id FROM reviews")}
-    for r in c.execute("SELECT job_id, reasons_json FROM jobs"):   # older reads kept only in reasons
-        if "read full advert" in (r[1] or ""):
-            ids.add(r[0])
+    for r in c.execute("SELECT job_id FROM jobs WHERE reasons_json LIKE '%read full advert%'"):
+        ids.add(r[0])
     return ids
 
 
 def read_states(c=None, job_ids=None) -> dict:
     """{job_id: 'read' | 'needs_browser' | 'failed' | 'pending'} for the board chips."""
+    own = c is None
     c = c or conn()
     try:
-        conn_ok = c.execute("SELECT 1 FROM sqlite_master WHERE name='adverts'").fetchone()
-    except Exception:
-        conn_ok = None
-    reviewed = _reviewed_ids(c)
-    adv = {}
-    if conn_ok:
-        adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
-    ids = job_ids if job_ids is not None else [r[0] for r in c.execute("SELECT job_id FROM jobs")]
-    out = {}
-    for j in ids:
-        if j in reviewed:
-            out[j] = "read"
-        elif adv.get(j) in ("needs_browser", "blocked"):
-            out[j] = "needs_browser"
-        elif adv.get(j) == "failed":
-            out[j] = "failed"
-        else:
-            out[j] = "pending"
-    return out
+        try:
+            conn_ok = c.execute("SELECT 1 FROM sqlite_master WHERE name='adverts'").fetchone()
+        except Exception:
+            conn_ok = None
+        reviewed = _reviewed_ids(c)
+        adv = {}
+        if conn_ok:
+            adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
+        ids = job_ids if job_ids is not None else [r[0] for r in c.execute("SELECT job_id FROM jobs")]
+        out = {}
+        for j in ids:
+            if j in reviewed:
+                out[j] = "read"
+            elif adv.get(j) in ("needs_browser", "blocked"):
+                out[j] = "needs_browser"
+            elif adv.get(j) == "failed":
+                out[j] = "failed"
+            else:
+                out[j] = "pending"
+        return out
+    finally:
+        if own:
+            c.close()
 
 
 # ------------------------------------------------------------------ candidates
@@ -237,30 +251,35 @@ def coverage(prefs=None, c=None) -> dict:
     from . import score
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
-    c = c or conn()
-    reviewed = _reviewed_ids(c)
-    adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
-    pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
-                     % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
-    unread = nb = failed = 0
-    for r in rows:
-        jid = r["job_id"]
-        if jid in reviewed:
-            continue
-        if _too_far_to_commute(dict(r), prefs):
-            continue      # counted as skipped by the reader, not as an unread role waiting for a read
-        unread += 1
-        if adv.get(jid) in ("needs_browser", "blocked"):
-            nb += 1
-        elif adv.get(jid) == "failed":
-            failed += 1
-    today = dt.date.today().isoformat()
-    read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
-    read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
-                            "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
-                            (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
-    return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+    own = c is None
+    c = ensure_tables(c) if c is not None else conn()
+    try:
+        reviewed = _reviewed_ids(c)
+        adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
+        pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
+        rows = c.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+                         % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
+        unread = nb = failed = 0
+        for r in rows:
+            jid = r["job_id"]
+            if jid in reviewed:
+                continue
+            if _too_far_to_commute(dict(r), prefs):
+                continue      # counted as skipped by the reader, not as an unread role waiting for a read
+            unread += 1
+            if adv.get(jid) in ("needs_browser", "blocked"):
+                nb += 1
+            elif adv.get(jid) == "failed":
+                failed += 1
+        today = dt.date.today().isoformat()
+        read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
+        read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
+                                "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
+                                (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
+        return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+    finally:
+        if own:
+            c.close()
 
 
 def coverage_line(cov=None, prefs=None) -> str:

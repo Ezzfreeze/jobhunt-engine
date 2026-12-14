@@ -50,17 +50,24 @@ def _load_manual():
 
 
 def conn():
-    c = sqlite3.connect(str(paths.db_path()), timeout=10)
+    from . import db as dbmod
+    dbp = str(paths.db_path())
+    c = sqlite3.connect(dbp, timeout=10)
     c.row_factory = sqlite3.Row
+    if dbmod.schema_ready(c, "outcomes", dbp):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS app_events (
         event_id INTEGER PRIMARY KEY AUTOINCREMENT, app_id INTEGER NOT NULL, at TEXT NOT NULL,
         kind TEXT NOT NULL, source TEXT, ref TEXT, note TEXT,
         UNIQUE(app_id, kind, at))""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_app_events_app ON app_events(app_id)")
     have = {r[1] for r in c.execute("PRAGMA table_info(applications)")}
     for col, typ in (("role_family", "TEXT"), ("track", "TEXT"), ("workstyle", "TEXT"),
                      ("pay_min", "INTEGER"), ("channel", "TEXT"), ("predicted_like", "INTEGER")):
         if col not in have:
             c.execute(f"ALTER TABLE applications ADD COLUMN {col} {typ}")
+    c.commit()
+    dbmod.mark_schema_ready(c, "outcomes", dbp)
     return c
 
 
@@ -84,32 +91,43 @@ def channel(method):
 
 
 def enrich(c):
-    jobs = {r["job_id"]: dict(r) for r in c.execute("SELECT * FROM jobs")}
+    apps = [dict(r) for r in c.execute("SELECT * FROM applications")]
+    if not apps:
+        return 0
+    jobs = {r["job_id"]: dict(r) for r in c.execute(
+        "SELECT * FROM jobs WHERE job_id IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL)")}
     manual = _load_manual()
     n = 0
-    for a in [dict(r) for r in c.execute("SELECT * FROM applications")]:
+    changed = 0
+    for a in apps:
         j = jobs.get(a["job_id"]) or {}
         bd = {}
-        try:
-            bd = json.loads(j.get("breakdown_json") or "null") or {}
-        except Exception:
-            pass
+        raw_bd = j.get("breakdown_json")
+        if raw_bd:
+            try:
+                bd = json.loads(raw_bd) or {}
+            except Exception:
+                pass
         man = manual.get(a["title"]) or manual.get(f"{a['title']}|{(a['company'] or '').split()[0]}") or {}
         pay = j.get("salary_min") or man.get("pay_min")
         if not pay and j.get("salary_text"):
             from . import score
             pay = score.parse_salary(j["salary_text"])[0]
-        vals = dict(role_family=family(a["title"]),
-                    track=j.get("track") or ("dream" if family(a["title"]) in (
+        fam = family(a["title"])
+        vals = dict(role_family=fam,
+                    track=j.get("track") or ("dream" if fam in (
                         "Process & transformation", "PMO & project", "Analyst & systems",
                         "Document control & quality") else "stopgap"),
                     workstyle={"field": "onsite"}.get(j.get("workstyle"), j.get("workstyle")) or man.get("workstyle") or "unknown",
                     pay_min=pay, channel=channel(a["method"]),
                     predicted_like=a.get("predicted_like") or bd.get("likelihood"))
-        c.execute("UPDATE applications SET role_family=?, track=?, workstyle=?, pay_min=?, channel=?, "
-                  "predicted_like=? WHERE app_id=?", (*vals.values(), a["app_id"]))
+        if any(a.get(k) != v for k, v in vals.items()):
+            c.execute("UPDATE applications SET role_family=?, track=?, workstyle=?, pay_min=?, channel=?, "
+                      "predicted_like=? WHERE app_id=?", (*vals.values(), a["app_id"]))
+            changed += 1
         n += 1
-    c.commit()
+    if changed:
+        c.commit()
     return n
 
 
