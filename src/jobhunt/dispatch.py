@@ -51,6 +51,28 @@ def notes_path() -> Path:
     return paths.profile_dir() / "notes.md"
 
 
+def cli_hint() -> str:
+    """Where the jobhunt CLI lives. Hand-off sessions often start without the app's venv on PATH and
+    used to spend minutes searching the disk for it, so the prompt names it outright."""
+    import sys
+    exe = Path(sys.executable)
+    for name in ("jobhunt.exe", "jobhunt"):
+        cand = exe.parent / name
+        if cand.exists():
+            return (f"The jobhunt CLI is {cand.as_posix()} - it may not be on PATH, so call it by that full "
+                    "path (or use the Legwork MCP tools); do not search the disk for it.")
+    return (f"The jobhunt CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m jobhunt <command> "
+            "(or use the Legwork MCP tools); do not search the disk for it.")
+
+
+def child_env() -> dict:
+    """Environment for hand-off workers: the app's own Scripts/bin folder first on PATH."""
+    import sys
+    env = dict(os.environ)
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    return env
+
+
 def rules() -> str:
     n = notes_path()
     return RULES.format(notes=(f"FIRST read {n} - the person's own rules and context; they override defaults."
@@ -202,7 +224,7 @@ def prompt_for(c, task, key: str) -> str:
     tid, action = task["task_id"], task["action"]
     finish = (f"When finished (or if you must stop), run: jobhunt dispatch finish {tid} STATUS 'RESULT' [found] [new]"
               f" (or call the finish_task MCP tool) - STATUS is ok, warn or failed; RESULT is one line in single quotes.")
-    where = f"Work in the Legwork home folder ({paths.home()}). Use the jobhunt CLI or the Legwork MCP tools."
+    where = f"Work in the Legwork home folder ({paths.home()}). Use the jobhunt CLI or the Legwork MCP tools. {cli_hint()}"
     if action == "apply":
         j = _job(c, task["job_id"])
         what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
@@ -290,7 +312,7 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
             if key == "claude":
                 run = runner or subprocess.run
                 p = run(cmd, cwd=str(paths.home()), capture_output=True, text=True, encoding="utf-8",
-                        errors="replace", timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                        errors="replace", timeout=90, env=child_env(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 out = f"{p.stdout or ''}\n{p.stderr or ''}"
                 m = re.search(r"\b([0-9a-f]{8})\b", out)
                 if p.returncode != 0 or not m:
@@ -302,7 +324,7 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 log = logdir / f"task_{task['task_id']}_{key}.log"
                 fh = open(log, "w", encoding="utf-8")
                 proc = subprocess.Popen(cmd, cwd=str(paths.home()), stdout=fh, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, env=child_env(),
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 _popen[task["task_id"]] = proc
                 ref, hint = f"pid {proc.pid}", f"log: {log}"

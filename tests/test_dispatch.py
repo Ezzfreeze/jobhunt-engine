@@ -334,3 +334,15 @@ def test_trust_endpoint_and_kick_action(tmp_path, monkeypatch):
         assert json.loads(urllib.request.urlopen(req).read())["ok"] is True and kicked
     finally:
         srv.shutdown()
+
+
+def test_prompt_names_the_cli_path_and_env_puts_it_on_path(demo):
+    """Hand-off sessions used to search the disk for `jobhunt`; the prompt now names it and PATH has it."""
+    import os
+    import sys
+    from pathlib import Path
+    hint = dispatch.cli_hint()
+    assert "do not search the disk" in hint
+    assert Path(sys.executable).parent.as_posix() in hint
+    env = dispatch.child_env()
+    assert env["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
