@@ -7,19 +7,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
 
 | Route | Kind | Median (ms) | p90 (ms) | Payload (bytes) | SQL queries/req |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/` | html | 131.22 | 138.77 | 1,399,743 | 49 |
-| `/jobs` | html | 90.06 | 96.62 | 1,399,743 | 49 |
-| `/pipeline` | html | 99.33 | 110.65 | 1,399,743 | 49 |
-| `/automations` | html | 46.98 | 51.84 | 87,195 | 20 |
-| `/insights` | html | 14.94 | 19.38 | 31,250 | 14 |
-| `/track-record` | html | 14.89 | 18.80 | 33,479 | 12 |
-| `/profile` | html | 23.72 | 25.71 | 62,797 | 15 |
-| `/alerts-setup` | html | 14.26 | 29.09 | 50,900 | 10 |
-| `/state` | json | 17.67 | 19.94 | 370,541 | 8 |
-| `/apply-queue/section` | html | 4.46 | 4.98 | 28 | 4 |
-| `/tasks` | json | 4.07 | 5.86 | 2 | 2 |
-| `/trust` | json | 8.66 | 20.79 | 18 | 1 |
-| `/profile/job/001977b53bcfa368` | json | 4.53 | 5.18 | 54 | 1 |
+| `/` | html | 91.12 | 95.20 | 1,357,126 | 50 |
+| `/jobs` | html | 68.76 | 89.90 | 1,357,126 | 50 |
+| `/pipeline` | html | 71.60 | 81.90 | 1,357,126 | 50 |
+| `/automations` | html | 27.37 | 30.32 | 69,647 | 21 |
+| `/insights` | html | 14.32 | 16.46 | 13,702 | 14 |
+| `/track-record` | html | 14.84 | 20.19 | 15,931 | 12 |
+| `/profile` | html | 20.58 | 37.84 | 45,249 | 15 |
+| `/alerts-setup` | html | 14.26 | 21.92 | 33,352 | 10 |
+| `/state` | json | 18.96 | 21.49 | 370,541 | 8 |
+| `/apply-queue/section` | html | 4.44 | 5.24 | 28 | 4 |
+| `/tasks` | json | 4.63 | 13.21 | 2 | 2 |
+| `/trust` | json | 5.06 | 5.59 | 18 | 1 |
+| `/profile/job/001977b53bcfa368` | json | 4.04 | 4.22 | 54 | 1 |
 <!-- BENCH_TABLE_END -->
 
 ## Iteration Log
@@ -95,3 +95,40 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
   - `/profile`: `39.76 ms` (65 SQL) -> `23.72 ms` (15 SQL)
   - `/state`: `36.35 ms` (429 KB) -> `17.67 ms` (371 KB, -98.5% vs baseline)
 - **Tests**: full pytest suite `543 passed`.
+
+### Iteration 5 — ai_session caching, versioned static CSS/JS assets, front-end feel wins, and cache invalidation tests
+
+- **Profile**: `perf/profile_today_5.txt`
+- **Changes**:
+  - `ai_session.py`, `app.py`: cache `claude_config()` reads via `paths.read_json_cached()`; short-circuit `needs_trust_step()` when already trusted before querying SQLite, and reuse the request DB connection.
+  - `ui.py`, `app.py`, `studio.py`: extract shared `ui.CSS + studio_theme.CSS`, `chat_panel.CSS`/`JS`, and `studio.css`/`studio.js` into content-hashed `/assets/*?v=<sha8>` endpoints (`Cache-Control: public, max-age=31536000, immutable`), removing 17.6–42 KB of repeated inline CSS/JS per page load and deferring non-critical JS (`defer` on `/assets/chat.js` and `/assets/studio.js`); compress CSS safely without altering selectors or `calc()`.
+  - `resources/studio.css`, `apply_queue_page.py`, `profile_page.py`: reserve `min-height` on Today's hydrated/async cards (`.coastal`, `#jh-date`, `#jh-summary`, `#top-roles`, `#next-actions`, `#totals`, `#aq-ready`) to prevent CLS; skip redundant immediate `/apply-queue/section` fetch on Today when nothing is busy; add `loading="lazy"` to the below-the-fold template preview `<iframe>`.
+  - `tests/test_perf_caches.py`: 12 tests proving cache hits, mutation isolation, and immediate invalidation across all added caches (`paths`, `score`/`profile`/`tools`, `cover_letter`, `db.schema_ready` + 4 indexes, `track_record`, `holdback`, `ai_session`, `interview_prep`, `automation.scheduler`, `outcomes.enrich`, `/assets/*`, `/job-desc/<id>`).
+- **Before -> After (median ms / bytes)**:
+  - `/`: `131.22 ms` (`1,400 KB`) -> `91.12 ms` (`1,357 KB`)
+  - `/jobs`: `90.06 ms` -> `68.76 ms`
+  - `/pipeline`: `99.33 ms` -> `71.60 ms`
+  - `/automations`: `46.98 ms` (`87.2 KB`) -> `27.37 ms` (`69.6 KB`)
+  - `/insights`: `14.94 ms` (`31.3 KB`) -> `14.32 ms` (`13.7 KB`)
+  - `/track-record`: `14.89 ms` (`33.5 KB`) -> `14.84 ms` (`15.9 KB`)
+  - `/profile`: `23.72 ms` (`62.8 KB`) -> `20.58 ms` (`45.2 KB`)
+  - `/alerts-setup`: `14.26 ms` (`50.9 KB`) -> `14.26 ms` (`33.4 KB`)
+- **Tests**: full pytest suite `555 passed` (including 12 new cache invalidation tests).
+
+## Overall Before vs After Summary
+
+| Route | Baseline Median (ms) | Final Median (ms) | Final p90 (ms) | Speedup | Baseline Bytes | Final Bytes | Baseline SQL | Final SQL |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/` | 1,397.31 | 91.12 | 95.20 | 15.3x | 1,568,273 | 1,357,126 | 159 | 50 |
+| `/jobs` | 1,193.35 | 68.76 | 89.90 | 17.4x | 1,568,273 | 1,357,126 | 159 | 50 |
+| `/pipeline` | 1,201.18 | 71.60 | 81.90 | 16.8x | 1,568,273 | 1,357,126 | 159 | 50 |
+| `/automations` | 47.32 | 27.37 | 30.32 | 1.7x | 87,195 | 69,647 | 41 | 21 |
+| `/insights` | 41.84 | 14.32 | 16.46 | 2.9x | 31,250 | 13,702 | 50 | 14 |
+| `/track-record` | 64.45 | 14.84 | 20.19 | 4.3x | 33,479 | 15,931 | 52 | 12 |
+| `/profile` | 59.69 | 20.58 | 37.84 | 2.9x | 62,797 | 45,249 | 93 | 15 |
+| `/alerts-setup` | 31.99 | 14.26 | 21.92 | 2.2x | 50,900 | 33,352 | 37 | 10 |
+| `/state` | 1,145.50 | 18.96 | 21.49 | 60.4x | 428,986 | 370,541 | 24 | 8 |
+| `/apply-queue/section` | 11.27 | 4.44 | 5.24 | 2.5x | 28 | 28 | 20 | 4 |
+| `/tasks` | 6.64 | 4.63 | 13.21 | 1.4x | 2 | 2 | 10 | 2 |
+| `/trust` | 10.39 | 5.06 | 5.59 | 2.1x | 18 | 18 | 9 | 1 |
+| `/profile/job/<id>` | 7.81 | 4.04 | 4.22 | 1.9x | 54 | 54 | 9 | 1 |

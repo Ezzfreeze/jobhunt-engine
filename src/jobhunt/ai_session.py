@@ -40,7 +40,7 @@ def trust_state(key: str = "claude", home=None, probe: bool = False) -> bool | N
         return None
     home = _norm(home or paths.home())
     try:
-        projects = json.loads(claude_config().read_text(encoding="utf-8")).get("projects", {})
+        projects = paths.read_json_cached(claude_config()).get("projects", {})
         for k, v in projects.items():
             if _norm(k) == home:
                 return bool(v.get("hasTrustDialogAccepted"))
@@ -142,22 +142,26 @@ def open_session(key: str | None = None, dry_run: bool = False, popen=None) -> d
             "needs_trust": needs_trust}
 
 
-def needs_trust_step() -> dict | None:
+def needs_trust_step(c=None) -> dict | None:
     """For the dashboard banner: why the one-time step is needed, or None."""
     from . import dispatch, automation
     key = dispatch.worker_key()
     if key != "claude":
         return None
     state = trust_state("claude")
-    last = automation.conn().execute(
-        "SELECT status, note FROM runs WHERE automation IN ('apply_prep','gmail','reed','indeed','linkedin','alerts') "
-        "AND trigger LIKE 'dashboard%' ORDER BY started_at DESC, run_id DESC LIMIT 1").fetchone()
+    if state is True:
+        return None   # trusted (even after an earlier failure, the dispatcher clears its backoff on next poll)
+    own = c is None
+    conn = automation.ensure_tables(c) if c is not None else automation.conn()
+    try:
+        last = conn.execute(
+            "SELECT status, note FROM runs WHERE automation IN ('apply_prep','gmail','reed','indeed','linkedin','alerts') "
+            "AND trigger LIKE 'dashboard%' ORDER BY started_at DESC, run_id DESC LIMIT 1").fetchone()
+    finally:
+        if own:
+            conn.close()
     import re
     last_trust_fail = bool(last and last["status"] == "failed" and re.search(r"trust", last["note"] or "", re.I))
-    if state is True and not last_trust_fail:
-        return None
-    if state is True and last_trust_fail:
-        return None   # trusted since the failure - the dispatcher clears its backoff on the next poll
     if state is None and not last_trust_fail:
         return None
     return {"key": key, "reason": "last hand-off was refused (folder not trusted)" if last_trust_fail

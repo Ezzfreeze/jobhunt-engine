@@ -55,7 +55,7 @@ host.addEventListener('click',ev=>{
  post({action:'apply_queue_'+a,job_id:job}).then(r=>{if(!r.ok)throw Error(r.error||'Could not update');
   toast(a==='applied'?'Recorded as applied':a==='remove'?'Removed from the queue':'Preparing');window.dispatchEvent(new Event('aq-changed'));
   if(a==='applied')setTimeout(()=>location.reload(),600)}).catch(x=>{toast(x.message||'Could not reach the app');b.disabled=false})});
-load()})();
+if(host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
 """
 
 

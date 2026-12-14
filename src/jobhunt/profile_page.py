@@ -298,7 +298,7 @@ def build_studio(prefs=None) -> tuple[str, str]:
             '<section class="panel canvas"><div class="ph"><h2>Preview</h2>'
             '<span class="sub" id="tplheading" aria-live="polite"></span></div>'
             '<p id="tplhint">Select a layout to see your CV.</p>'
-            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>'
+            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" loading="lazy" hidden></iframe>'
             '</section></div>'
             f'<script type="application/json" id="pfdata">{blob}</script>')
     return body, COMMON_JS + SETTINGS_JS + STUDIO_JS

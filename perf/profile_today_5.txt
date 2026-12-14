@@ -1,0 +1,33 @@
+         201173 function calls (192861 primitive calls) in 0.151 seconds
+
+   Ordered by: cumulative time
+   List reduced from 374 to 25 due to restriction <25>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.015    0.015    0.069    0.069 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\jobs_page.py:139(build)
+        1    0.001    0.001    0.029    0.029 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1534(predict_many)
+      382    0.006    0.000    0.028    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1430(_predict_one)
+     8239    0.003    0.000    0.016    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\ui.py:198(e)
+        1    0.003    0.003    0.015    0.015 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:97(build_state)
+        1    0.000    0.000    0.014    0.014 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:70(load_scored)
+     9003    0.007    0.000    0.014    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\html\__init__.py:12(escape)
+        1    0.000    0.000    0.012    0.012 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:204(shell_ctx)
+    46534    0.011    0.000    0.011    0.000 {method 'get' of 'dict' objects}
+        1    0.002    0.002    0.011    0.011 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:83(dashboard)
+      382    0.004    0.000    0.010    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1374(_job_factor_keys)
+       50    0.000    0.000    0.009    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\tools\bench.py:65(execute)
+       50    0.009    0.000    0.009    0.000 {function QueryCounter.execute at 0x0000023594F30D60}
+      382    0.003    0.000    0.009    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:48(hydrate)
+     2726    0.006    0.000    0.008    0.000 {method 'join' of 'str' objects}
+    45202    0.007    0.000    0.007    0.000 {method 'replace' of 'str' objects}
+        3    0.005    0.002    0.005    0.002 {method 'fetchall' of 'sqlite3.Cursor' objects}
+        1    0.000    0.000    0.005    0.005 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:157(trust_banner)
+        1    0.000    0.000    0.005    0.005 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\ai_session.py:145(needs_trust_step)
+     1920    0.005    0.000    0.005    0.000 {method 'sub' of 're.Pattern' objects}
+      764    0.001    0.000    0.005    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\__init__.py:299(loads)
+        6    0.000    0.000    0.005    0.001 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\paths.py:63(read_json_cached)
+     1530    0.001    0.000    0.005    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\re\__init__.py:179(sub)
+        1    0.001    0.001    0.005    0.005 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\automation.py:364(snapshot)
+        1    0.000    0.000    0.004    0.004 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:22(_digest_card)
+
+

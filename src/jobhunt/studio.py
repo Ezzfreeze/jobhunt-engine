@@ -105,7 +105,9 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
     first = (str(candidate or '').strip().split() or [''])[0]
     data = json.dumps({'roles': roles, 'records': records, 'first': first}, default=str,
                       separators=(',', ':')).replace('<', r'\u003c')
-    body = f'''<style>{load('studio.css')}</style>
+    from . import ui
+    _, css_v, _, js_v = ui.studio_assets()
+    body = f'''<link rel="stylesheet" href="/assets/studio.css?v={css_v}">
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>
       <div id="jh-today">
@@ -125,5 +127,5 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
       <div id="jh-pipeline" hidden><div class="jh-line"><h1>My pipeline</h1><a class="jh-primary" href="#discover">+ Discover roles</a></div>
       <p>Move cards to record progress. Nothing is sent to an employer.</p><div id="lanes"></div></div>
       <dialog id="stage-editor"><form method="dialog"><button class="btn" aria-label="Close" style="float:right">×</button></form><div id="stage-body"></div></dialog>
-      </div>'''
-    return body, load('studio.js')
+      </div><script src="/assets/studio.js?v={js_v}" defer></script>'''
+    return body, ''

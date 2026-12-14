@@ -154,11 +154,11 @@ def state_html(scored, state, c=None):
             for j in scored}
 
 
-def trust_banner() -> str:
+def trust_banner(conn=None) -> str:
     """One-time Claude folder-trust banner (Jobs + Automations), or ''."""
     from . import ai_session, ui
     try:
-        need = ai_session.needs_trust_step()
+        need = ai_session.needs_trust_step(c=conn)
     except Exception:
         need = None
     if not need:
@@ -230,7 +230,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, pref
     if not hide_run:
         top += ('<button class="btn" data-run="daily_scan" title="Re-score the board now">%sRun daily scan</button>' % ui.ICONS["refresh"])
     top = ai_button() + top
-    return {"banner": trust_banner() if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
+    return {"banner": trust_banner(conn) if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
             "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top,
             "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
@@ -240,12 +240,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="text/html; charset=utf-8", extra=None):
+    def _send(self, code, body, ctype="text/html; charset=utf-8", extra=None, cache_control="no-store"):
         b = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store")  # never show a stale board
+        self.send_header("Cache-Control", cache_control)
         for k, v in web_guard.SECURITY_HEADERS.items():
             self.send_header(k, v)
         for k, v in (extra or {}).items():
@@ -285,11 +285,38 @@ class Handler(BaseHTTPRequestHandler):
     def _get(self):
         route_only = self.path.split("?")[0]
         if route_only in ("/favicon.svg", "/favicon.ico"):
-            self._send(200, paths.read_resource_bytes("brand/favicon.svg"), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes("brand/favicon.svg"), "image/svg+xml",
+                       cache_control="public, max-age=86400")
             return
         if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-mono.svg",
                           "/brand/logo-wordmark.svg", "/brand/favicon.svg"):
-            self._send(200, paths.read_resource_bytes(route_only.lstrip("/")), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes(route_only.lstrip("/")), "image/svg+xml",
+                       cache_control="public, max-age=86400")
+            return
+        if route_only.startswith("/assets/"):
+            from . import ui
+            cc = "public, max-age=31536000, immutable" if "?" in self.path else "public, max-age=300"
+            if route_only == "/assets/app.css":
+                data, _ = ui.base_css_asset()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/chat.css":
+                data, _, _, _ = ui.chat_assets()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/chat.js":
+                _, _, data, _ = ui.chat_assets()
+                self._send(200, data, "application/javascript; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/studio.css":
+                data, _, _, _ = ui.studio_assets()
+                self._send(200, data, "text/css; charset=utf-8", cache_control=cc)
+                return
+            if route_only == "/assets/studio.js":
+                _, _, data, _ = ui.studio_assets()
+                self._send(200, data, "application/javascript; charset=utf-8", cache_control=cc)
+                return
+            self._send(404, "Not found", "text/plain")
             return
         conn = dbmod.init_db()
         try:
@@ -374,18 +401,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split('?')[0].rstrip('/') == '/cv-studio':
             from . import cv_studio_page, ui
             body, script = cv_studio_page.build(prefs)
-            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell('studio', 'CV Studio', body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/profile"):
             from . import profile_page, ui
             body, script = profile_page.build(prefs)
-            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("profile", "Profile", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.split("?")[0].rstrip("/") == "/track-record":
             from . import track_record, track_record_page, ui
             model = track_record.load_model(conn, prefs=prefs)
             body, script = track_record_page.build(model, prefs=prefs)
-            self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("track-record", "Track record", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
@@ -419,7 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import alert_setup_page, ui
             body, script = alert_setup_page.build(prefs)
             self._send(200, ui.shell("automations", "Email alerts", body,
-                                     crumbs=["Automations", "Email alerts"], **shell_ctx(conn), script=script))
+                                     crumbs=["Automations", "Email alerts"], **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/automations"):
             from . import automation, automations_page, ui

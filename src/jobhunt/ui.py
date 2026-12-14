@@ -1,6 +1,8 @@
 """Shared responsive Legwork navigation, page actions and UI primitives."""
 import datetime as dt
+import hashlib
 import html
+import re
 
 from . import studio_theme
 
@@ -225,19 +227,67 @@ def when(iso):
     return f"{day} {t:%H:%M}"
 
 
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_CSS_WS_RE = re.compile(r"\s+")
+_CSS_BRACES_RE = re.compile(r"\s*([{};])\s*")
+_CSS_COMMA_RE = re.compile(r",\s+")
+_ASSET_CACHE: dict[str, tuple[str, bytes, str]] = {}
+
+
+def compress_css(css: str) -> str:
+    """Strip CSS comments and collapse redundant whitespace without altering selectors or calc()."""
+    out = _CSS_COMMENT_RE.sub("", css)
+    out = _CSS_WS_RE.sub(" ", out)
+    out = _CSS_BRACES_RE.sub(r"\1", out)
+    out = _CSS_COMMA_RE.sub(",", out)
+    return out.replace(";}", "}").strip()
+
+
+def _versioned_bytes(key: str, text: str) -> tuple[bytes, str]:
+    hit = _ASSET_CACHE.get(key)
+    if hit is not None and hit[0] == text:
+        return hit[1], hit[2]
+    data = text.encode("utf-8")
+    ver = hashlib.sha256(data).hexdigest()[:8]
+    _ASSET_CACHE[key] = (text, data, ver)
+    return data, ver
+
+
+def base_css_asset() -> tuple[bytes, str]:
+    return _versioned_bytes("app.css", compress_css(CSS + "\n" + studio_theme.CSS))
+
+
+def chat_assets() -> tuple[bytes, str, bytes, str]:
+    from . import chat_panel
+    css_b, css_v = _versioned_bytes("chat.css", compress_css(chat_panel.CSS))
+    js_txt = chat_panel.CLIENTLOG + "\n" + chat_panel.JS.replace("__SEND__", chat_panel.SEND).replace("__STOP__", chat_panel.STOP)
+    js_b, js_v = _versioned_bytes("chat.js", js_txt)
+    return css_b, css_v, js_b, js_v
+
+
+def studio_assets() -> tuple[bytes, str, bytes, str]:
+    from . import paths
+    css_b, css_v = _versioned_bytes("studio.css", compress_css(paths.read_resource_text("studio.css")))
+    js_b, js_v = _versioned_bytes("studio.js", paths.read_resource_text("studio.js"))
+    return css_b, css_v, js_b, js_v
+
+
 def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner="",
           chat=None):
     """`chat` = None (no panel) or {"token", "read_only", "ai_name", ...page context} for the Ask AI side panel."""
     status = status or {}
-    chat_html = chat_css = chat_js = ask = ""
+    _, app_css_v = base_css_asset()
+    styles = f'<link rel="stylesheet" href="/assets/app.css?v={app_css_v}">'
+    chat_html = chat_tag = ask = ""
     if chat is not None:
         from . import chat_panel
-        chat_html, chat_css, chat_js = chat_panel.render(active or "", chat)
+        chat_html, _, _ = chat_panel.render(active or "", chat)
+        _, chat_css_v, _, chat_js_v = chat_assets()
+        styles += f'<link rel="stylesheet" href="/assets/chat.css?v={chat_css_v}">'
         extra_head = (f'<meta name="jh-token" content="{e(chat.get("token", ""))}">' + chat_panel.PREPAINT + extra_head)
         ask = ('<button class="btn" data-askai aria-controls="jhchat-panel" aria-expanded="false" '
                'title="Ask your AI (Ctrl+/)">Ask AI <span class="kbd">Ctrl /</span></button>')
-        chat_js = chat_panel.CLIENTLOG + chat_js
-    chat_tag = f"<script>{chat_js}</script>" if chat_js else ""
+        chat_tag = f'<script src="/assets/chat.js?v={chat_js_v}" defer></script>'
     counts = counts or {}
     nav = ""
     for key, href, label, ic in NAV:
@@ -256,7 +306,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Legwork</title>{FAVICON}
-{studio_theme.HEAD}{FONTS}<style>{CSS}{studio_theme.CSS}{chat_css}</style>{extra_head}</head><body>
+{studio_theme.HEAD}{FONTS}{styles}{extra_head}</head><body>
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
 <a class="jh-brand" href="/#today">{MARK}Legwork</a>
 <nav class="jh-tabs" aria-label="Workspace">
