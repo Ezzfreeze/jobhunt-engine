@@ -340,7 +340,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.appl
 document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if(!b)return;b.disabled=true;const on=b.dataset.queued!=='1';
  fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'apply_queue',on})})
  .then(r=>r.json()).then(d=>{b.disabled=false;if(!d.ok){toast(d.error||'Could not queue');return}
- toast(on?'Queued - your CV, letter and answers are prepared in the background; you press Submit':'Removed from the queue');
+ toast(on?'Queued - your CV, letter and answers are prepared; a browser AI fills the form for you to submit':'Removed from the queue');
  window.dispatchEvent(new Event('aq-changed'));setTimeout(refresh,300)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
@@ -349,7 +349,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if
  toast('Writing your letter - your AI drafts it, then checks every claim');setTimeout(refresh,500)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
- if(on.some(j=>!(j in m))){location.reload();return}
+ const live=Object.keys(m).filter(j=>m[j]&&m[j].cvslot);
+ if(on.length!==live.length||on.some(j=>!live.includes(j))){location.reload();return}
  // Compare server strings; the browser expands self-closing SVG tags during serialization.
  for(const row of rows){const state=m[row.dataset.job];if(!row.isConnected||!state)continue;
   for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover'],['qslot','queue']]){

@@ -140,6 +140,8 @@
     if (!matches.length) top.append(link('Check your job sources →', '/automations'));
     const tasks = $('next-actions');
     tasks.replaceChildren();
+    const ready = document.querySelector('#ready-submit .rs-item');
+    if (ready) tasks.append(link('Review filled form · ' + (ready.querySelector('strong')?.textContent || 'Ready to submit') + ' →', '#today'));
     for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
     if (records.some(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id)) tasks.append(link('All interview prep →', '/prep'));
     tasks.append(link('Review your saved roles →', '#pipeline'), link('Design your CV →', '/cv-studio'));

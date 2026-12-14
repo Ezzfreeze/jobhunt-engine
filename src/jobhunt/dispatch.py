@@ -197,6 +197,64 @@ def next_task(c):
                      "ORDER BY CASE WHEN action='apply' THEN 0 ELSE 1 END, task_id LIMIT 1").fetchone()
 
 
+def next_sweep(c):
+    return c.execute("SELECT * FROM agent_tasks WHERE status='queued' AND action LIKE 'sweep:%' "
+                     "ORDER BY task_id LIMIT 1").fetchone()
+
+
+def apply_cfg(prefs=None) -> dict:
+    out = {"auto_handoff": True, "max_waiting": 3}
+    try:
+        if prefs is None:
+            from . import score
+            prefs = score.load_prefs()
+        raw = (prefs or {}).get("apply") or {}
+        if raw.get("auto_handoff") is not None:
+            out["auto_handoff"] = bool(raw["auto_handoff"])
+        if raw.get("max_waiting") is not None:
+            out["max_waiting"] = max(0, int(raw["max_waiting"]))
+    except (TypeError, ValueError):
+        pass
+    except Exception:
+        pass
+    return out
+
+
+def browser_worker_available(prefs=None) -> bool:
+    """Whether configured hand-offs use Claude Code's Chrome-capable runner."""
+    try:
+        key = worker_key(prefs=prefs)
+        return key == "claude" and bool(worker_exe(key))
+    except Exception:
+        return False
+
+
+def waiting_status(c=None, prefs=None) -> dict:
+    """Current 24-hour prepared-form cap and the message shown while another Apply waits."""
+    own = c is None
+    if own:
+        c = conn()
+    try:
+        limit = apply_cfg(prefs).get("max_waiting", 3)
+        cutoff = (dt.datetime.now() - dt.timedelta(hours=24)).replace(microsecond=0).isoformat()
+        count = c.execute("SELECT count(*) FROM applications WHERE stage='prepared' AND applied_at>=?",
+                          (cutoff,)).fetchone()[0]
+        queued = c.execute("SELECT count(*) FROM agent_tasks WHERE action='apply' AND status='queued'").fetchone()[0]
+        blocked = count >= limit and queued > 0
+        message = (f"{count} filled forms are waiting for you to submit - the next starts when you submit one"
+                   if blocked else "")
+        return {"count": count, "max_waiting": limit, "blocked": blocked, "message": message,
+                "queued_apply": queued}
+    finally:
+        if own:
+            c.close()
+
+
+def on_application_moved(app_id):
+    """Resume queued hand-offs as soon as a prepared application becomes applied."""
+    kick_async()
+
+
 def run_key(task) -> str:
     return "apply_prep" if task["action"] == "apply" else task["action"].split(":", 1)[1]
 
@@ -229,15 +287,30 @@ def prompt_for(c, task, key: str) -> str:
         j = _job(c, task["job_id"])
         what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
                 if j else f"job {task['job_id']}")
+        prepared = {}
+        try:
+            from . import apply_queue
+            prepared = apply_queue.prepared_files(task["job_id"])
+        except Exception:
+            pass
+        paths_note = ""
+        if prepared:
+            paths_note = (f" Reuse these already-prepared files: CV {prepared['cv']}; cover letter "
+                          f"{prepared['cover']}; factual draft answers {prepared['answers']}. "
+                          "Do not regenerate or change the person's materials; use the answers as written and flag CHECK items.")
         if key == "claude":
-            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). Make sure a tailored CV exists "
-                     f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
-                     "factual answers, and stop at the final review page. Then record it with "
-                     f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.")
+            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). "
+                     + ("Open the listing in Chrome, fill the form with the prepared CV and factual answers, and stop at "
+                        "the final review page. Then record it with "
+                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`." if prepared else
+                        "Make sure a tailored CV exists "
+                        f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
+                        "factual answers, and stop at the final review page. Then record it with "
+                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.") + paths_note)
         else:
             steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
                      f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
-                     f"application questions in data/answers_{task['job_id']}.md for the person to paste.")
+                     f"application questions in data/answers_{task['job_id']}.md for the person to paste." + paths_note)
         cover = ""
         try:
             from . import cover_letter
@@ -290,6 +363,15 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
         if busy(c):
             return {"ok": True, "state": "busy"}
         task = next_task(c)
+        waiting = None
+        if task and task["action"] == "apply":
+            task_waiting = waiting_status(c)
+            if task_waiting["count"] >= task_waiting["max_waiting"]:
+                waiting = task_waiting
+                task = next_sweep(c)
+                if task is None:
+                    return {"ok": True, "state": "waiting_for_you", "message": waiting["message"],
+                            "prepared_count": waiting["count"], "max_waiting": waiting["max_waiting"]}
         if not task:
             return {"ok": True, "state": "idle"}
         if _fail["at"] and re.search("trust", _fail["msg"] or "", re.I):
@@ -336,8 +418,11 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
             automation.log_run(c, rk, None, None, f"Handed to {key} ({ref}) - task #{task['task_id']}",
                                "ok", "dashboard -> ai")
             _fail.update(msg=None, at=None)
-            return {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
-                    "task_id": task["task_id"]}
+            result = {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
+                      "task_id": task["task_id"]}
+            if waiting and waiting["blocked"]:
+                result["waiting_for_you"] = waiting["message"]
+            return result
         except Exception as e:
             return _failed(c, rk, f"Hand-off to {key} failed: {e}")
 

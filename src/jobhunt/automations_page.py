@@ -201,6 +201,13 @@ def every(i, sched):
 def build(snap):
     items, runs, sched = snap["items"], snap["runs"], snap["sched"]
     now = dt.datetime.now()
+    try:
+        from . import dispatch
+        waiting = dispatch.waiting_status()
+    except Exception:
+        waiting = {"message": "", "count": 0}
+    waiting_banner = (f'<div class="alert" role="status"><b>{e(waiting["message"])}</b></div>'
+                      if waiting.get("queued_apply") and waiting.get("count", 0) >= waiting.get("max_waiting", 3) else "")
     healthy = sum(1 for i in items if i["health"] == "healthy")
     lh, ls = snap["last_harvest"], snap["last_scan"]
     names = {i["key"]: i["name"] for i in items}
@@ -337,7 +344,7 @@ def build(snap):
 
     body = f"""<style>{CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
-{strip}{alert_panel}{table}{panel}
+{waiting_banner}{strip}{alert_panel}{table}{panel}
 <div class="auto-panels">{log}{connections}</div></div>"""
     script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});

@@ -213,6 +213,11 @@
    "example-former-employer-ltd"
   ]
  },
+ "apply": {
+  "_note": "Apply flow: automatically hand prepared jobs to Claude Code with Chrome; the person always presses Submit. Older prepared forms do not block the waiting cap.",
+  "auto_handoff": true,
+  "max_waiting": 3
+ },
  "chat": {
   "_note": "Ask AI side panel. History is kept on this computer for retention_days. provider: null = your hand-off AI.",
   "retention_days": 30,

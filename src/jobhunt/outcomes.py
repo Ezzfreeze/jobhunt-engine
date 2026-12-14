@@ -136,7 +136,7 @@ def log(c, app_id, kind, at, source, ref="", note=""):
     c.execute("INSERT OR IGNORE INTO app_events (app_id, at, kind, source, ref, note) VALUES (?,?,?,?,?,?)",
               (int(app_id), at, kind, source, ref, note))
     a = c.execute("SELECT stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
-    if a and kind not in ("applied", "ack"):
+    if a and (kind not in ("applied", "ack") or (kind == "ack" and (a["stage"] or "").lower() == "prepared")):
         cur = (a["stage"] or "applied").lower()
         if cur in ("skipped",):
             pass
