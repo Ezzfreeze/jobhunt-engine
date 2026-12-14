@@ -17,8 +17,14 @@ chooses a theme or a count. The only optional AI use is re-wording the suggestio
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
+import os
 import re
+import threading
+import time
+
+from . import paths
 
 DEFAULT_DAYS = 30
 MIN_READS = 10                       # below this the page shows an empty state, not thin themes
@@ -70,6 +76,28 @@ RULES = [
      "match": r"\bsector\b", "cv": None, "type": "Search change", "course": None},
 ]
 RULE_BY_KEY = {r["key"]: r for r in RULES}
+_COMPILED_RULES = [(r, re.compile(r["match"])) for r in RULES]
+_CV_RE_CACHE: dict[str, re.Pattern] = {}
+_INSIGHTS_LOCK = threading.Lock()
+_INSIGHTS_CACHE: dict[tuple, tuple[float, dict]] = {}
+_INSIGHTS_TTL_S = 300.0
+_RACY_NS = 50_000_000
+
+
+def invalidate_cache() -> None:
+    """Clear the cached holdback insights results."""
+    with _INSIGHTS_LOCK:
+        _INSIGHTS_CACHE.clear()
+
+
+def _cv_file_sig() -> tuple[tuple | None, bool]:
+    p = paths.cv_content_path()
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None, False
+    racy = 0 <= (time.time_ns() - st.st_mtime_ns) < _RACY_NS
+    return (os.path.abspath(str(p)), st.st_mtime_ns, st.st_size, st.st_ino), racy
 
 _ACRONYMS = {"sql", "sas", "sc", "dv", "pmo", "bi", "pl", "apm", "prince2", "iosh", "nebosh", "acca",
              "cima", "aca", "rics", "ceng", "nmc", "hcpc", "gmc", "gphc", "cv", "kpi", "erp", "wms"}
@@ -125,32 +153,41 @@ def reads(days=DEFAULT_DAYS, c=None) -> list[dict]:
     Real means the advert was actually read (an AI/browser read), never the no-AI keyword guess.
     Only open roles are counted: applied, skipped, closed and duplicate rows are left out.
     """
-    c = c or _conn()
-    days = max(1, int(days or DEFAULT_DAYS))
-    since = (dt.datetime.now() - dt.timedelta(days=days)).replace(microsecond=0).isoformat()
-    placeholders = ",".join("?" * len(HIDDEN_STATUS))
-    sql = ("SELECT a.job_id, a.likelihood, a.reason, a.essential_missing_json, a.red_flags_json, "
-           "a.method, a.read_at, j.title, j.company, j.location, j.track, r.gaps_json "
-           "FROM advert_reads a JOIN jobs j ON j.job_id=a.job_id "
-           "LEFT JOIN reviews r ON r.job_id=a.job_id "
-           "WHERE a.read_at>=? AND a.method!=? AND j.excluded=0 AND j.duplicate_of IS NULL "
-           "AND coalesce(j.status,'new') NOT IN (" + placeholders + ") "
-           "ORDER BY a.read_at DESC, a.job_id")
-    rows = c.execute(sql, (since, RULES_METHOD, *HIDDEN_STATUS)).fetchall()
-    out = []
-    for r in rows:
-        d = dict(r)
-        ess = _json_list(d.get("essential_missing_json"))
-        stored = _json_list(d.get("gaps_json"))
-        gaps = list(stored) if stored else list(ess)
-        for g in ess:
-            if g not in gaps:
-                gaps.append(g)
-        d["gaps"] = gaps
-        d["red_flags"] = _json_list(d.get("red_flags_json"))
-        d["likelihood"] = _int(d.get("likelihood"))
-        out.append(d)
-    return out
+    own = c is None
+    if c is None:
+        c = _conn()
+    else:
+        from . import advert_read
+        advert_read.ensure_tables(c)
+    try:
+        days = max(1, int(days or DEFAULT_DAYS))
+        since = (dt.datetime.now() - dt.timedelta(days=days)).replace(microsecond=0).isoformat()
+        placeholders = ",".join("?" * len(HIDDEN_STATUS))
+        sql = ("SELECT a.job_id, a.likelihood, a.reason, a.essential_missing_json, a.red_flags_json, "
+               "a.method, a.read_at, j.title, j.company, j.location, j.track, r.gaps_json "
+               "FROM advert_reads a JOIN jobs j ON j.job_id=a.job_id "
+               "LEFT JOIN reviews r ON r.job_id=a.job_id "
+               "WHERE a.read_at>=? AND a.method!=? AND j.excluded=0 AND j.duplicate_of IS NULL "
+               "AND coalesce(j.status,'new') NOT IN (" + placeholders + ") "
+               "ORDER BY a.read_at DESC, a.job_id")
+        rows = c.execute(sql, (since, RULES_METHOD, *HIDDEN_STATUS)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            ess = _json_list(d.get("essential_missing_json"))
+            stored = _json_list(d.get("gaps_json"))
+            gaps = list(stored) if stored else list(ess)
+            for g in ess:
+                if g not in gaps:
+                    gaps.append(g)
+            d["gaps"] = gaps
+            d["red_flags"] = _json_list(d.get("red_flags_json"))
+            d["likelihood"] = _int(d.get("likelihood"))
+            out.append(d)
+        return out
+    finally:
+        if own:
+            c.close()
 
 
 # ------------------------------------------------------------------ themes
@@ -190,8 +227,8 @@ def classify(text):
     sec = _sector(s)
     if sec:
         return ("sector:" + sec, "Sector experience (" + sec + ")", RULE_BY_KEY["sector"])
-    for rule in RULES:
-        if re.search(rule["match"], s):
+    for rule, pat in _COMPILED_RULES:
+        if pat.search(s):
             return (rule["key"], rule["label"], rule)
     return ("other:" + s, _display(s), None)
 
@@ -290,7 +327,9 @@ def cv_evidence(theme, lines=None):
     rx = (theme or {}).get("cv")
     if not rx:
         return None
-    cre = re.compile(rx, re.I)
+    cre = _CV_RE_CACHE.get(rx)
+    if cre is None:
+        cre = _CV_RE_CACHE[rx] = re.compile(rx, re.I)
     for line in (cv_lines() if lines is None else lines):
         if cre.search(str(line)):
             return str(line)[:160]
@@ -403,7 +442,7 @@ def polish_next_steps(themes_, prefs=None, provider=None):
 
 
 # ------------------------------------------------------------------ the answer
-def insights(days=DEFAULT_DAYS, prefs=None, provider=None) -> dict:
+def insights(days=DEFAULT_DAYS, prefs=None, provider=None, c=None) -> dict:
     """The whole page/CLI answer: reads, ranked themes and one next step each.
 
     Below MIN_READS real reads it returns an empty result - better to say "not yet" than to build
@@ -411,28 +450,60 @@ def insights(days=DEFAULT_DAYS, prefs=None, provider=None) -> dict:
     """
     prefs = _prefs(prefs)
     days = max(1, int(days or DEFAULT_DAYS))
-    rows = reads(days)
-    out = {"days": days, "reads": len(rows),
-           "min_reads": MIN_READS, "empty": False, "themes": [],
-           "generated_at": dt.datetime.now().replace(microsecond=0).isoformat()}
-    if len(rows) < MIN_READS:
-        out["empty"] = True
-        out["note"] = ("Only " + str(len(rows)) + " real advert read(s) in the last " + str(days)
-                       + " days. Read " + str(MIN_READS) + " full adverts and this fills in.")
+    use_cache = provider is None and not ai_wording_enabled(prefs)
+    own = c is None
+    if c is None:
+        c = _conn()
+    else:
+        from . import advert_read
+        advert_read.ensure_tables(c)
+    try:
+        cache_key = None
+        if use_cache and not c.total_changes:
+            from . import db as dbmod
+            db_sig = dbmod.db_stat_sig(c)
+            cv_sig, cv_racy = _cv_file_sig()
+            if db_sig is not None and not db_sig[2] and not cv_racy:
+                prefs_sig = hashlib.sha256(
+                    json.dumps(prefs or {}, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+                ).hexdigest()
+                cache_key = (db_sig[0], db_sig[1], cv_sig, prefs_sig, days, dt.date.today().isoformat())
+                with _INSIGHTS_LOCK:
+                    hit = _INSIGHTS_CACHE.get(cache_key)
+                if hit is not None and (time.monotonic() - hit[0]) < _INSIGHTS_TTL_S:
+                    return paths._clone_json(hit[1])
+
+        rows = reads(days, c=c)
+        out = {"days": days, "reads": len(rows),
+               "min_reads": MIN_READS, "empty": False, "themes": [],
+               "generated_at": dt.datetime.now().replace(microsecond=0).isoformat()}
+        if len(rows) < MIN_READS:
+            out["empty"] = True
+            out["note"] = ("Only " + str(len(rows)) + " real advert read(s) in the last " + str(days)
+                           + " days. Read " + str(MIN_READS) + " full adverts and this fills in.")
+        else:
+            ranked = themes(rows)
+            lines = cv_lines()
+            for t in ranked:
+                t["next_step"] = next_steps(t, prefs=prefs, lines=lines)
+            polish_next_steps(ranked[:MAX_THEMES], prefs=prefs, provider=provider)
+            out["themes"] = ranked
+        if cache_key is not None:
+            with _INSIGHTS_LOCK:
+                if len(_INSIGHTS_CACHE) > 32:
+                    _INSIGHTS_CACHE.clear()
+                _INSIGHTS_CACHE[cache_key] = (time.monotonic(), paths._clone_json(out))
         return out
-    ranked = themes(rows)
-    for t in ranked:
-        t["next_step"] = next_steps(t, prefs=prefs)
-    polish_next_steps(ranked[:MAX_THEMES], prefs=prefs, provider=provider)
-    out["themes"] = ranked
-    return out
+    finally:
+        if own:
+            c.close()
 
 
-def teaser(days=DEFAULT_DAYS, prefs=None) -> str:
+def teaser(days=DEFAULT_DAYS, prefs=None, c=None) -> str:
     """One line for the Today page: the top theme + a link to Insights. '' when there is nothing
     worth saying (too few reads, or no theme yet). Never raises."""
     try:
-        res = insights(days=days, prefs=prefs)
+        res = insights(days=days, prefs=prefs, c=c)
         if res.get("empty") or not res.get("themes"):
             return ""
         top = res["themes"][0]

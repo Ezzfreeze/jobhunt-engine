@@ -121,7 +121,7 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None, track_predictions=None):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None, track_predictions=None, conn=None):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
     if track_predictions is not None:
         from . import track_record
@@ -145,7 +145,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     rows = []
     try:
         from . import apply_queue
-        qstates = apply_queue.states()
+        qstates = apply_queue.states(c=conn)
     except Exception:
         qstates = {}
     for j in listed:
@@ -334,5 +334,6 @@ const so=document.getElementById('showolder');if(so)so.addEventListener('click',
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""
     from .studio import dashboard
-    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'))
+    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'),
+                               prefs=prefs, conn=conn)
     return studio + '<div id="classic">' + body + '</div>', script + '\n' + client

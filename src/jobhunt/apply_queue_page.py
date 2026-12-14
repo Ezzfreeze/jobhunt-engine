@@ -101,19 +101,19 @@ def _item(it: dict) -> str:
     return "".join(out)
 
 
-def fragment() -> str:
+def fragment(c=None) -> str:
     """The inner list (also served at /apply-queue/section for live updates)."""
     try:
-        items = apply_queue.list_queue()
+        items = apply_queue.list_queue(c=c)
     except Exception:
         items = []
     inner = "".join(_item(i) for i in items)
     return f'<div class="aq-inner">{inner}</div>'
 
 
-def section() -> str:
+def section(c=None) -> str:
     """The whole 'Ready to apply' block for the Today page, with its own style and script."""
-    frag = fragment()
+    frag = fragment(c=c)
     empty = "<div class=\"aq-inner\"></div>" == frag
     return (f'<style>{CSS}</style><div id="aq-ready"{" hidden" if empty else ""}>'
             f'<div class="jh-line"><h2>Ready to apply</h2><span class="aq-meta">Check it, then press Submit yourself</span></div>'

@@ -50,17 +50,24 @@ def _load_manual():
 
 
 def conn():
-    c = sqlite3.connect(str(paths.db_path()), timeout=10)
+    from . import db as dbmod
+    dbp = str(paths.db_path())
+    c = sqlite3.connect(dbp, timeout=10)
     c.row_factory = sqlite3.Row
+    if dbmod.schema_ready(c, "outcomes", dbp):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS app_events (
         event_id INTEGER PRIMARY KEY AUTOINCREMENT, app_id INTEGER NOT NULL, at TEXT NOT NULL,
         kind TEXT NOT NULL, source TEXT, ref TEXT, note TEXT,
         UNIQUE(app_id, kind, at))""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_app_events_app ON app_events(app_id)")
     have = {r[1] for r in c.execute("PRAGMA table_info(applications)")}
     for col, typ in (("role_family", "TEXT"), ("track", "TEXT"), ("workstyle", "TEXT"),
                      ("pay_min", "INTEGER"), ("channel", "TEXT"), ("predicted_like", "INTEGER")):
         if col not in have:
             c.execute(f"ALTER TABLE applications ADD COLUMN {col} {typ}")
+    c.commit()
+    dbmod.mark_schema_ready(c, "outcomes", dbp)
     return c
 
 

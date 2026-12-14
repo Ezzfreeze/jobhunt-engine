@@ -7,19 +7,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
 
 | Route | Kind | Median (ms) | p90 (ms) | Payload (bytes) | SQL queries/req |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/` | html | 178.85 | 217.26 | 1,568,273 | 146 |
-| `/jobs` | html | 162.41 | 177.24 | 1,568,273 | 146 |
-| `/pipeline` | html | 167.41 | 170.52 | 1,568,273 | 146 |
-| `/automations` | html | 40.72 | 45.16 | 87,195 | 41 |
-| `/insights` | html | 40.56 | 48.42 | 31,250 | 50 |
-| `/track-record` | html | 24.66 | 33.68 | 33,479 | 39 |
-| `/profile` | html | 47.97 | 52.57 | 62,797 | 93 |
-| `/alerts-setup` | html | 26.57 | 48.56 | 50,900 | 37 |
-| `/state` | json | 42.94 | 47.20 | 428,986 | 24 |
-| `/apply-queue/section` | html | 7.72 | 9.27 | 28 | 20 |
-| `/tasks` | json | 5.29 | 5.66 | 2 | 10 |
-| `/trust` | json | 9.45 | 26.61 | 18 | 9 |
-| `/profile/job/001977b53bcfa368` | json | 5.52 | 5.70 | 54 | 9 |
+| `/` | html | 153.59 | 184.82 | 1,568,273 | 49 |
+| `/jobs` | html | 153.05 | 201.19 | 1,568,273 | 49 |
+| `/pipeline` | html | 152.87 | 171.64 | 1,568,273 | 49 |
+| `/automations` | html | 45.15 | 71.16 | 87,195 | 20 |
+| `/insights` | html | 15.67 | 21.46 | 31,250 | 14 |
+| `/track-record` | html | 14.42 | 14.53 | 33,479 | 12 |
+| `/profile` | html | 39.76 | 42.02 | 62,797 | 65 |
+| `/alerts-setup` | html | 18.20 | 30.10 | 50,900 | 10 |
+| `/state` | json | 36.35 | 47.92 | 428,986 | 8 |
+| `/apply-queue/section` | html | 6.72 | 9.12 | 28 | 4 |
+| `/tasks` | json | 8.26 | 24.04 | 2 | 2 |
+| `/trust` | json | 7.53 | 9.52 | 18 | 1 |
+| `/profile/job/001977b53bcfa368` | json | 5.23 | 6.19 | 54 | 1 |
 <!-- BENCH_TABLE_END -->
 
 ## Iteration Log
@@ -60,3 +60,22 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
   - `/pipeline`: `366.22` -> `167.41` (-54.3%; -86.1% vs baseline)
   - `/track-record`: `63.14` -> `24.66` (-60.9%; -61.7% vs baseline)
 - **Tests**: full pytest suite `543 passed`.
+
+### Iteration 3 — SQLite indexes, schema-init caching, holdback/digest/scheduler caching & connection reuse
+
+- **Profile**: `perf/profile_today_3.txt`
+- **Changes**:
+  - `db.py`, `advert_read.py`, `outcomes.py`, `automation.py`, `apply_queue.py`, `track_record.py`: add missing indexes `idx_jobs_board(status, excluded, duplicate_of, score)`, `idx_advert_reads_job_at(job_id, read_at)`, `idx_app_events_app(app_id)`, and `idx_runs_auto_at(automation, started_at)`; guard repeat DDL with `db.schema_ready()` keyed on `(tag, abs_path, st_ino, st_ctime_ns, PRAGMA schema_version)` (always bypassed for `:memory:` DBs); add shared `db.db_stat_sig()` helper.
+  - `app.py`, `jobs_page.py`, `studio.py`, `insights_page.py`, `apply_queue_page.py`: reuse and close the per-request SQLite connection cleanly in `finally:`; skip redundant `advert_read.coverage()` in `shell_ctx` via `automation.snapshot(conn, include_coverage=False)`.
+  - `advert_read.py`, `digest.py`: filter legacy reviewed rows in SQL (`WHERE reasons_json LIKE '%read full advert%'`); deduplicate `_read_rows()` and share one connection in `digest.summary()`.
+  - `holdback.py`: pre-compile theme regexes, compute `cv_lines()` once per `insights()` call, and add racy-safe (50 ms guard) DB-stat + CV-stat + prefs-digest + TTL cache (bypassed for AI wording or custom providers).
+  - `automation.py`: group runs in O(N), call `scheduler()` once per snapshot, fix `.seconds` -> `.total_seconds()`, and make `scheduler()` stale-while-revalidate (5 min TTL, async refresh thread) so page loads never stall on `schtasks`/`powershell`.
+  - `tests/test_dupes.py`: drop `idx_jobs_board` before simulating a pre-migration DB with `DROP COLUMN duplicate_of`, and assert `idx_jobs_board` is recreated on migration.
+- **Before -> After (median ms / SQL queries)**:
+  - `/`: `178.85 ms` (146 SQL) -> `153.59 ms` (49 SQL)
+  - `/jobs`: `162.41 ms` (146 SQL) -> `153.05 ms` (49 SQL)
+  - `/pipeline`: `167.41 ms` (146 SQL) -> `152.87 ms` (49 SQL)
+  - `/insights`: `40.56 ms` (50 SQL) -> `15.67 ms` (14 SQL)
+  - `/track-record`: `24.66 ms` (39 SQL) -> `14.42 ms` (12 SQL)
+  - `/state`: `42.94 ms` (24 SQL) -> `36.35 ms` (8 SQL)
+- **Tests**: full pytest suite `543 passed` (after `test_dupes.py` index drop fix).

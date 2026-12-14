@@ -129,9 +129,9 @@ def build_state(conn, scored, prefs=None):
     return state
 
 
-def state_html(scored, state):
+def state_html(scored, state, c=None):
     from . import apply_queue, apply_queue_page, jobs_page
-    queued = apply_queue.states()
+    queued = apply_queue.states(c=c)
     return {j["job_id"]: {"cvslot": jobs_page.render_cvslot(j["job_id"], state.get(j["job_id"], {})),
                           "apply": jobs_page.render_apply(j["job_id"], state.get(j["job_id"], {})),
                           "cover": jobs_page.render_coverslot(j["job_id"], state.get(j["job_id"], {})),
@@ -186,20 +186,24 @@ def chat_opts(page_ctx=None):
     return {"token": web_guard.TOKEN, "read_only": READ_ONLY, "ai_name": name, **(page_ctx or {})}
 
 
-def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None):
+def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, prefs=None):
     """Sidebar counts + status footer + top-bar status shared by every page."""
     from . import automation, ui
-    snap = snap or automation.snapshot(automation.conn())
+    if snap is None:
+        automation.ensure_tables(conn)
+        snap = automation.snapshot(conn, include_coverage=False)
     bad = [i for i in snap["items"] if i["health"] == "failed"]
     warn = [i for i in snap["items"] if i["health"] in ("warn", "stale", "never")]
     sched = snap["sched"]
     n_issues = len(bad) + len(warn) + (1 if snap.get("late") and not snap["sched"].get("wake") else 0)
     label, dot = (("%d automation%s failing" % (len(bad), "s" if len(bad) > 1 else ""), "var(--red-700)") if bad else
                   ("%d issue%s need attention" % (n_issues, "s" if n_issues > 1 else ""), "var(--amber-700)") if warn else ("All automations healthy", "var(--green-700)"))
-    from . import score as _sc
+    if prefs is None:
+        from . import score as _sc
+        prefs = _sc.load_prefs()
     open_n = conn.execute("SELECT count(*) FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
                           "('applied','rejected','skipped','closed','dead','nolink')",
-                          (_sc.load_prefs()["report"]["min_score_to_list"],)).fetchone()[0]
+                          (prefs["report"]["min_score_to_list"],)).fetchone()[0]
     apps_n = conn.execute("SELECT count(*) FROM applications WHERE coalesce(stage,'') != 'skipped'").fetchone()[0]
     lh = snap["last_harvest"]
     names = {i["key"]: i["name"] for i in snap["items"]}
@@ -273,6 +277,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, paths.read_resource_bytes(route_only.lstrip("/")), "image/svg+xml")
             return
         conn = dbmod.init_db()
+        try:
+            self._get_with_db(conn)
+        finally:
+            conn.close()
+
+    def _get_with_db(self, conn):
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
             jid = self.path[4:].split("?")[0]
@@ -303,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             return cover_page.handle_get(self)
         if self.path.split("?")[0] == "/apply-queue/section":
             from . import apply_queue_page
-            return self._send(200, apply_queue_page.fragment())
+            return self._send(200, apply_queue_page.fragment(c=conn))
         if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
         if self.path.startswith("/profile/job/"):
@@ -362,8 +372,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/insights"):
             from . import insights_page, ui
-            body, script = insights_page.build()
-            self._send(200, ui.shell("insights", "What's holding you back", body, **shell_ctx(conn), script=script))
+            body, script = insights_page.build(prefs=prefs, c=conn)
+            self._send(200, ui.shell("insights", "What's holding you back", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/design"):
             from . import progress_page, ui
@@ -384,14 +394,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/automations"):
             from . import automation, automations_page, ui
-            ac = automation.conn()
-            snap = automation.snapshot(ac)
+            automation.ensure_tables(conn)
+            snap = automation.snapshot(conn)
             body, script = automations_page.build(snap)
-            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True), script=script))
+            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs), script=script))
             return
         if self.path.startswith("/state"):
             scored = load_scored(conn, prefs)
-            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs)), ensure_ascii=False),
+            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs), c=conn), ensure_ascii=False),
                        "application/json")
             return
         if self.path.startswith("/trust"):
@@ -420,7 +430,8 @@ class Handler(BaseHTTPRequestHandler):
         from . import jobs_page, ui
         try:
             from . import advert_read
-            reads = advert_read.read_states(advert_read.conn(), [j["job_id"] for j in scored])
+            advert_read.ensure_tables(conn)
+            reads = advert_read.read_states(conn, [j["job_id"] for j in scored])
         except Exception:
             reads = None
         track_predictions = None
@@ -433,9 +444,9 @@ class Handler(BaseHTTPRequestHandler):
             track_predictions = None
         from . import pipeline
         body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
-                                       saved=pipeline.saved_ids(conn), track_predictions=track_predictions)
+                                       saved=pipeline.saved_ids(conn), track_predictions=track_predictions, conn=conn)
         top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
-        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top})
+        ctx = shell_ctx(conn, banner=True, page_ctx={"top": top}, prefs=prefs)
         ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
 

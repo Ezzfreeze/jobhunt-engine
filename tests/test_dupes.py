@@ -151,7 +151,11 @@ def test_cli_dedupe_dry_run(conn, capsys):
 def test_old_database_is_migrated(home):
     from jobhunt import db
     c = db.init_db()
+    c.execute("DROP INDEX IF EXISTS idx_jobs_board")
     c.execute("ALTER TABLE jobs DROP COLUMN duplicate_of"); c.execute("ALTER TABLE jobs DROP COLUMN also_json")
     c.commit(); c.close()
-    cols = {r[1] for r in db.init_db().execute("PRAGMA table_info(jobs)")}
+    c2 = db.init_db()
+    cols = {r[1] for r in c2.execute("PRAGMA table_info(jobs)")}
+    idxs = {r[1] for r in c2.execute("PRAGMA index_list(jobs)")}
     assert {"duplicate_of", "also_json"} <= cols
+    assert "idx_jobs_board" in idxs

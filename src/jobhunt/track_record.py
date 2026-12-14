@@ -177,6 +177,9 @@ def _loads(raw, default):
 
 
 def ensure_tables(c: sqlite3.Connection) -> sqlite3.Connection:
+    from . import db as dbmod
+    if dbmod.schema_ready(c, "track_record"):
+        return c
     c.execute(
         """CREATE TABLE IF NOT EXISTS track_model (
             key TEXT PRIMARY KEY,
@@ -189,6 +192,7 @@ def ensure_tables(c: sqlite3.Connection) -> sqlite3.Connection:
         if "track_snapshot_json" not in cols:
             c.execute("ALTER TABLE applications ADD COLUMN track_snapshot_json TEXT")
     c.commit()
+    dbmod.mark_schema_ready(c, "track_record")
     return c
 
 
@@ -1142,31 +1146,8 @@ def factors(
 # ------------------------------------------------------------------ model & cache
 def _db_file_sig(c: sqlite3.Connection) -> tuple[str, tuple, bool] | None:
     """Return (db_path, stat_sig, is_racy) for file-backed SQLite DBs, else None."""
-    try:
-        db_file = ""
-        for row in c.execute("PRAGMA database_list"):
-            if row[1] == "main":
-                db_file = row[2] or ""
-                break
-        if not db_file:
-            return None
-        abs_path = os.path.abspath(db_file)
-        st = os.stat(abs_path)
-        now_ns = time.time_ns()
-        racy = 0 <= (now_ns - st.st_mtime_ns) < _RACY_NS
-        wal_sig = None
-        wal_path = abs_path + "-wal"
-        try:
-            wst = os.stat(wal_path)
-            wal_sig = (wst.st_mtime_ns, wst.st_size)
-            if 0 <= (now_ns - wst.st_mtime_ns) < _RACY_NS:
-                racy = True
-        except OSError:
-            pass
-        dv = c.execute("PRAGMA data_version").fetchone()[0]
-        return abs_path, (st.st_mtime_ns, st.st_size, st.st_ino, wal_sig, dv), racy
-    except Exception:
-        return None
+    from . import db as dbmod
+    return dbmod.db_stat_sig(c)
 
 
 def _prefs_digest(prefs=None) -> str:

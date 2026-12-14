@@ -19,12 +19,12 @@ _DIGEST_CSS = """
 """
 
 
-def _digest_card():
+def _digest_card(prefs=None, c=None):
     """Compact 'new strong matches today' card for the top of Today. Never raises: a digest problem
     must not break the dashboard."""
     try:
         from . import digest
-        d = digest.summary()
+        d = digest.summary(prefs=prefs, c=c)
     except Exception:
         return ''
     n = d['strong']
@@ -58,26 +58,26 @@ def _read_all_btn(d):
             f'block a plain fetch go to Claude in Chrome in batches until none are left.">Read all unread ({left})</button>')
 
 
-def _ready_to_apply_section():
+def _ready_to_apply_section(c=None):
     """Today's "Ready to apply" block (apply queue): CV, letter and drafted answers to check, then the person submits."""
     try:
         from . import apply_queue_page
-        return apply_queue_page.section()
+        return apply_queue_page.section(c=c)
     except Exception:
         return ''
 
 
-def _holdback_teaser():
+def _holdback_teaser(prefs=None, c=None):
     """One line pointing at the Insights tab: the top gap across the real advert reads.
     '' when there is nothing to say; never raises, so a data problem cannot break Today."""
     try:
         from . import holdback
-        return holdback.teaser()
+        return holdback.teaser(prefs=prefs, c=c)
     except Exception:
         return ''
 
 
-def dashboard(listed, apps, saved, compact_pay, candidate=''):
+def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=None):
     def load(name):
         return read_resource_text(name)
 
@@ -93,8 +93,8 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>
       <div id="jh-today">
-        {_digest_card()}
-        {_holdback_teaser()}
+        {_digest_card(prefs=prefs, c=conn)}
+        {_holdback_teaser(prefs=prefs, c=conn)}
         <div class="coastal">{load('coast.svg')}<div><small id="jh-date"></small>
         <h1 id="greeting">Today</h1><p id="jh-summary"></p>
         <a class="jh-primary" href="#discover">Review matches →</a></div></div>
@@ -102,7 +102,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate=''):
         <div class="jh-box" id="top-roles"></div></div>
         <div><div class="jh-line"><h2>Today’s list</h2><a href="/stories">Story bank →</a></div>
         <div class="jh-box" id="next-actions"></div><div class="jh-box mini"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div></div></div>
-      {_ready_to_apply_section()}
+      {_ready_to_apply_section(c=conn)}
       </div>
       <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact">Table view</button></div>
       <div id="filter-host"></div><div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>

@@ -53,9 +53,9 @@ def _card(i: int, t: dict) -> str:
             + '<div class="next">' + next_html + "</div></section>")
 
 
-def build(days=None) -> tuple:
+def build(days=None, prefs=None, c=None) -> tuple:
     """(body, script) for ui.shell. Server-rendered; the script is empty."""
-    res = holdback.insights(days=days or holdback.DEFAULT_DAYS)
+    res = holdback.insights(days=days or holdback.DEFAULT_DAYS, prefs=prefs, c=c)
     n, d = res.get("reads", 0), res.get("days", holdback.DEFAULT_DAYS)
     basis = "Based on " + str(n) + " advert read" + ("" if n == 1 else "s") + " in the last " + str(d) + " days."
     head = ('<div class="head"><div><h1>What&rsquo;s holding you back</h1>'
