@@ -276,7 +276,14 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
                     f'title="Interview prep pack: likely questions, your stories, questions to ask">{lbl}</a>')
         if pr.get("follow_up") and kind != "closed":
             prep += f' <span class="dimmer" style="font-size:12px" title="From your post-interview notes">follow up {e(pr["follow_up"][5:])}</span>'
-        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}</td>'
+        detail = ""
+        if stg == "prepared":
+            detail = '<div class="dimmer" style="font-size:12px">Waiting for you to submit - Legwork marks it applied when the confirmation email arrives</div>'
+        elif stg == "applied" and a.get("confirmation_at"):
+            proof = (str(a.get("confirmation_source") or "email") + " message " + str(a.get("confirmation_ref") or ""))
+            detail = (f'<div class="dimmer" style="font-size:12px" title="{e(proof)}">'
+                      f'Applied · confirmed by email {e(str(a["confirmation_at"])[:10])}</div>')
+        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}{detail}</td>'
                      f'<td class="r mono dimmer">{e(str(a.get("applied_at") or "")[:10])}</td>'
                      f'<td class="r mono dimmer">{f"{d}d" if d is not None else "—"}</td></tr>')
     apps_panel = f"""<section class="panel">

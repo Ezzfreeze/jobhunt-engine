@@ -140,6 +140,22 @@
     if (!matches.length) top.append(link('Check your job sources →', '/automations'));
     const tasks = $('next-actions');
     tasks.replaceChildren();
+    for (const a of records.filter(a => a.stage === 'prepared').slice(0, 2)) {
+      const card = el('div', 'jh-card');
+      const hint = el('span', 'jh-meta', 'Waiting for you to submit - Legwork marks it applied when the confirmation email arrives');
+      const submitted = button('I submitted it', async () => {
+        if (!confirm('Confirm you have already submitted this application. This only updates your records.')) return;
+        if (await post({action: 'pipeline_stage', app_id: a.app_id, job_id: a.job_id,
+                        stage: 'applied', from_stage: 'prepared'}, submitted)) location.reload();
+      });
+      card.append(el('b', '', a.title || 'Role'), el('span', 'jh-meta', a.company || ''), hint, submitted);
+      tasks.append(card);
+    }
+    for (const a of records.filter(a => a.stage === 'applied' && a.confirmation_at).slice(0, 2)) {
+      const evidence = el('span', 'jh-meta', 'Applied · confirmed by email ' + a.confirmation_at.slice(0, 10));
+      evidence.title = (a.confirmation_source || 'email') + ' message ' + (a.confirmation_ref || '');
+      tasks.append(evidence);
+    }
     for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
     if (records.some(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id)) tasks.append(link('All interview prep →', '/prep'));
     tasks.append(link('Review your saved roles →', '#pipeline'), link('Design your CV →', '/cv-studio'));
@@ -239,11 +255,11 @@
     if (j.app_id) body.append(link('Interview prep →', '/prep/' + j.app_id));
     for (const next of transitions(j)) {
       if (target && next !== target) continue;
-      const b = button('Record ' + next, async () => {
+      const b = button(next === 'applied' ? 'I submitted it' : 'Record ' + next, async () => {
         if (!confirm(next === 'applied' ? 'Confirm you have already submitted this application. This only updates your records.' : 'Record ' + next + ' for ' + j.company + '? This advances the application.')) return;
         if (await post({
             action: 'pipeline_stage',
-            job_id: j.id,
+            job_id: j.job_id || j.id,
             app_id: j.app_id,
             stage: next,
             from_stage: j.stage
@@ -281,6 +297,12 @@
       for (const j of group) {
         const b = button('', () => manage(j), 'jh-card');
         b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title), el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        if (j.stage === 'prepared') b.append(el('span', 'jh-meta', 'Waiting for you to submit - Legwork marks it applied when the confirmation email arrives'));
+        if (j.stage === 'applied' && j.confirmation_at) {
+          const evidence = el('span', 'jh-meta', 'Applied · confirmed by email ' + j.confirmation_at.slice(0, 10));
+          evidence.title = (j.confirmation_source || 'email') + ' message ' + (j.confirmation_ref || '');
+          b.append(evidence)
+        }
         b.draggable = !!transitions(j).length;
         b.ondragstart = e => {
           dragging = j;

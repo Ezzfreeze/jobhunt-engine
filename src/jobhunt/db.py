@@ -199,7 +199,8 @@ def log_application(conn, job, method="", cv_variant="", cover_letter_path="", n
         VALUES (?,?,?,?,?,?,?,?,?,?,?)
     """, (job.get("job_id"), job.get("title"), job.get("company"), job.get("url"),
           ts, method, cv_variant, cover_letter_path, stage, notes, ts))
-    conn.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job.get("job_id"),))
+    if stage == "applied":
+        conn.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job.get("job_id"),))
     conn.commit()
     if stage == "applied":
         try:

@@ -84,6 +84,28 @@ def imap_alerts_inbox(prefs, trigger="schedule"):
         return None
 
 
+def detect_application_confirmations(prefs, trigger="schedule"):
+    """Run the read-only confirmation sweep when IMAP is configured. Never breaks the daily run."""
+    try:
+        from . import imap_alerts, confirmations
+        cfg = imap_alerts.config(prefs)
+        if not (cfg.get("enabled") and cfg.get("imap_user") and imap_alerts.password_from_env()):
+            return None
+        res = confirmations.scan_imap(days=14, prefs=prefs, trigger=trigger)
+        print(f"  application confirmations: {res.get('found', 0)} found, {res.get('new', 0)} applied"
+              + (f" - {res.get('note')}" if res.get("note") else ""))
+        return res
+    except Exception as exc:
+        print(f"  application confirmations: skipped ({exc})")
+        try:
+            from . import automation
+            automation.log_run(automation.conn(), "apply_detect", None, None,
+                               f"failed: {exc}"[:160], status="warn", trigger=trigger)
+        except Exception:
+            pass
+        return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="jobhunt run")
     ap.add_argument("--seed", help="extra jobs JSON to merge with source pulls")
@@ -103,6 +125,7 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
 
     prefs = scoremod.load_prefs()
     conn = dbmod.init_db()
+    detect_application_confirmations(prefs, trigger=trigger)
 
     raw = []
     if args.seed_only:

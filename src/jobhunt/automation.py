@@ -22,6 +22,7 @@ AUTOMATIONS = [
     ("daily_scan", "Daily scan & score", "pipeline", "scheduler", "jobhunt run (scheduled)", 24, "local"),
     ("jobspy", "JobSpy harvest", "source", "scraper", "Indeed + LinkedIn (python-jobspy)", 24, "local"),
     ("gmail", "Gmail outcome sweep", "inbox", "gmail", "your inbox", 24, "claude"),
+    ("apply_detect", "Application confirmation detection", "inbox", "imap", "INBOX · application confirmations", 24, "local"),
     ("reed", "Reed harvest", "source", "browser", "reed.co.uk", 24, "claude"),
     ("indeed", "Indeed harvest", "source", "browser", "uk.indeed.com", 24, "claude"),
     ("linkedin", "LinkedIn harvest", "source", "browser", "linkedin.com/jobs", 48, "claude"),
@@ -322,6 +323,10 @@ def cancel(key):
 def _run_local(key):
     started = now()
     try:
+        if key == "apply_detect":
+            from . import confirmations
+            confirmations.scan_imap(days=14, trigger="dashboard")
+            return
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
         cmd = [sys.executable, "-m", "jobhunt", "run"]

@@ -482,7 +482,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         scored = load_scored(conn, prefs)
         state = build_state(conn, scored, prefs=prefs)
-        apps = [dict(r) for r in conn.execute("SELECT app_id, job_id, title, company, url, stage, applied_at FROM applications")]
+        from . import outcomes
+        outcomes.conn().close()  # ensure app_events exists before querying confirmation evidence
+        apps = [dict(r) for r in conn.execute(
+            "SELECT a.app_id, a.job_id, a.title, a.company, a.url, a.stage, a.applied_at, "
+            "(SELECT e.at FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
+            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_at, "
+            "(SELECT e.source FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
+            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_source, "
+            "(SELECT e.ref FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
+            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref "
+            "FROM applications a")]
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep
             pst = interview_prep.status_for_apps([a["app_id"] for a in apps])

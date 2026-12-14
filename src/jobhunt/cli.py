@@ -445,6 +445,26 @@ def cmd_outcome(a):
     return 0
 
 
+def cmd_confirm_applied(a):
+    from . import tools
+    res = tools.confirm_applied(a.app_id, a.source, a.ref, a.date, a.note)
+    if "error" in res:
+        return _err(res["error"])
+    print(f"#{res['app_id']} recorded as {res['stage']} from {res['source']} evidence {res['ref']}")
+    if res.get("duplicate"):
+        print("  already recorded (duplicate message id)")
+    return 0
+
+
+def cmd_detect_applied(a):
+    from . import confirmations
+    res = confirmations.scan_imap(days=a.days, dry_run=a.dry_run, trigger="cli")
+    print(res.get("note", ""))
+    if res.get("moved"):
+        print("Moved: " + "; ".join(f"#{r['app_id']} {r['title']} @ {r['company']}" for r in res["moved"]))
+    return 0 if res.get("status") == "ok" else 1
+
+
 def cmd_applications(a):
     from . import tools
     rows = tools.list_applications(a.limit)
@@ -900,6 +920,14 @@ def build_parser():
     p.add_argument("app_id", type=int); p.add_argument("stage")
     p.add_argument("--date"); p.add_argument("--source", default="", help='where it came from, e.g. "gmail"')
     p.add_argument("--ref", default="", help="message id or other evidence"); p.add_argument("--note", default="")
+
+    p = add("confirm-applied", cmd_confirm_applied, "Record evidence that a prepared application was submitted")
+    p.add_argument("app_id", type=int); p.add_argument("--source", required=True, choices=("gmail", "imap"))
+    p.add_argument("--ref", required=True, help="confirmation email message ID")
+    p.add_argument("--date", help="email date (YYYY-MM-DD)"); p.add_argument("--note", default="")
+
+    p = add("detect-applied", cmd_detect_applied, "Detect application confirmations from your inbox over IMAP")
+    p.add_argument("--days", type=int, default=14); p.add_argument("--dry-run", action="store_true")
 
     p = add("applications", cmd_applications, "List your applications and their stage")
     p.add_argument("--limit", type=int, default=50); p.add_argument("--json", action="store_true")

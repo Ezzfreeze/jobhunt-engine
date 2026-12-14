@@ -101,7 +101,8 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         elif desc:
             entry['has_desc'] = 1
         roles.append(entry)
-    records = [{k: a.get(k) for k in ('app_id', 'stage', 'company', 'title', 'applied_at', 'job_id')} for a in apps]
+    records = [{k: a.get(k) for k in ('app_id', 'stage', 'company', 'title', 'applied_at', 'job_id',
+                                         'confirmation_at', 'confirmation_source', 'confirmation_ref')} for a in apps]
     first = (str(candidate or '').strip().split() or [''])[0]
     data = json.dumps({'roles': roles, 'records': records, 'first': first}, default=str,
                       separators=(',', ':')).replace('<', r'\u003c')

@@ -79,10 +79,13 @@ def rules() -> str:
                                if n.exists() else ""))
 
 SWEEP_PROMPTS = {
-    "gmail": "Do ONLY the email outcome sweep: search the person's inbox for replies to their applications "
-             "(rejections, acknowledgements, screenings, interviews, offers) since the last gmail run, and log each "
-             "with `jobhunt outcome <app_id> <stage> --source gmail --ref <message id>`. "
-             "List applications with `jobhunt applications`.",
+    "gmail": "Do ONLY the email sweep: search the person's inbox for application confirmation emails and replies "
+             "since the last gmail run. For a clear confirmation that an application was sent/received, match the "
+             "company or role against Legwork's prepared/applied applications and record it with "
+             "`jobhunt confirm-applied <app_id> --source gmail --ref <message id> --date YYYY-MM-DD --note <subject>`. "
+             "For rejections, screenings, interviews or offers, use `jobhunt outcome <app_id> <stage> "
+             "--source gmail --ref <message id>`. Do not treat job alerts or interview invitations as application "
+             "confirmations. List applications with `jobhunt applications`.",
     "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails, and alerts from Civil Service Jobs "
               "(civilservicejobs.service.gov.uk), Totaljobs, CV-Library, CharityJob and jobs.ac.uk, since the last alerts run. "
               "Set each role's `source` by sender: civilservice-alert, totaljobs-alert, cvlibrary-alert, charityjob-alert, "

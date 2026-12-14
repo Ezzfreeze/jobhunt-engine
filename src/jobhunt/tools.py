@@ -297,24 +297,51 @@ def log_application(job_id: str | None = None, title: str | None = None, company
         return {"error": "give a job_id from the board, or title + company"}
     job.update({"job_id": job.get("job_id"), "title": title or job.get("title"), "company": company or job.get("company"),
                 "url": url or job.get("url")})
-    app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes)
+    when = applied_on or dt.date.today().isoformat()
+
+    if stage == "applied":
+        if job.get("job_id"):
+            prepared = c.execute("SELECT app_id FROM applications WHERE job_id=? AND stage='prepared' ORDER BY app_id DESC",
+                                 (job["job_id"],)).fetchall()
+            existing = prepared[0] if prepared else None
+        else:
+            prepared = c.execute("SELECT app_id FROM applications WHERE stage='prepared' AND title=? AND company=? "
+                                 "ORDER BY app_id DESC", (job["title"], job["company"])).fetchall()
+            existing = prepared[0] if len(prepared) == 1 else None
+        if existing:
+            app_id = int(existing["app_id"])
+            applied_at = (when + "T09:00:00") if applied_on else dbmod.now()
+            c.execute("UPDATE applications SET stage='applied', applied_at=?, updated_at=? WHERE app_id=?",
+                      (applied_at, dbmod.now(), app_id))
+            if job.get("job_id"):
+                c.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job["job_id"],))
+            c.commit()
+            from . import outcomes
+            oc = outcomes.conn()
+            outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])
+        else:
+            app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes)
+            if applied_on:
+                c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
+                c.commit()
+            try:
+                from . import outcomes
+                oc = outcomes.conn()
+                outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])
+            except Exception:
+                pass
+    else:
+        app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes, stage="prepared")
+        c.execute("UPDATE applications SET stage='prepared' WHERE app_id=?", (app_id,))
+        c.commit()
+        return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "prepared"}
+
     try:
         from . import track_record
         track_record.record_application_snapshot(c, app_id, job, method=method, prefs=scoremod.load_prefs())
         c.commit()
     except Exception:
         pass
-    when = applied_on or dt.date.today().isoformat()
-    if applied_on:
-        c.execute("UPDATE applications SET applied_at=? WHERE app_id=?", (applied_on + "T09:00:00", app_id))
-        c.commit()
-    if stage == "prepared":   # not sent yet - no 'applied' event until the person submits
-        c.execute("UPDATE applications SET stage='prepared' WHERE app_id=?", (app_id,))
-        c.commit()
-        return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "prepared"}
-    from . import outcomes
-    oc = outcomes.conn()
-    outcomes.log(oc, app_id, "applied", when, "applications log", (method or "").split(" ")[0])
     return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "applied"}
 
 
@@ -324,14 +351,53 @@ def log_outcome(app_id: int, stage: str, date: str | None = None, source: str = 
     return _log_outcome(app_id, stage, date, source, ref, note, auto_prep=True)
 
 
+def confirm_applied(app_id: int, source: str, ref: str, date: str | None = None, note: str = "") -> dict:
+    """Record an application confirmation email by message ID; this never submits anything."""
+    source = str(source or "").strip().lower()
+    ref = str(ref or "").strip()
+    if source not in ("gmail", "imap"):
+        return {"error": "source must be gmail or imap"}
+    if not ref:
+        return {"error": "message id is required as evidence"}
+    if date:
+        try:
+            dt.date.fromisoformat(str(date))
+        except ValueError:
+            return {"error": "date must be YYYY-MM-DD"}
+    from . import confirmations, outcomes
+    oc = outcomes.conn()
+    return confirmations.apply(oc, app_id, {"source": source, "message_id": ref, "received_at": date,
+                                             "date": date, "note": note})
+
+
 def _log_outcome(app_id, stage, date=None, source="", ref="", note="", auto_prep=True) -> dict:
     stage = stage.lower()
     if stage not in STAGES:
         return {"error": f"stage must be one of {', '.join(STAGES)}"}
     from . import outcomes
     oc = outcomes.conn()
-    if not oc.execute("SELECT 1 FROM applications WHERE app_id=?", (int(app_id),)).fetchone():
+    app = oc.execute("SELECT job_id, stage, title FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
+    if not app:
         return {"error": f"no application #{app_id}"}
+    reply_kinds = ("ack", "screening", "assessment", "interview", "offer", "rejected")
+    if stage in reply_kinds and str(app["stage"] or "").lower() == "prepared":
+        reply_date = date or dt.date.today().isoformat()
+        oc.execute("UPDATE applications SET stage='applied', applied_at=?, updated_at=? WHERE app_id=?",
+                   (reply_date + "T09:00:00", dbmod.now(), int(app_id)))
+        if app["job_id"]:
+            oc.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (app["job_id"],))
+        outcomes.log(oc, app_id, "applied", reply_date, "inferred from " + stage + " reply", ref,
+                     "Application inferred as submitted from " + stage + " reply" + (": " + note if note else ""))
+        try:
+            if app["job_id"]:
+                from . import score, track_record
+                job = oc.execute("SELECT * FROM jobs WHERE job_id=?", (app["job_id"],)).fetchone()
+                if job:
+                    track_record.record_application_snapshot(oc, int(app_id), dict(job), method="inferred from reply",
+                                                             prefs=scoremod.load_prefs())
+                    oc.commit()
+        except Exception:
+            pass
     if stage == "withdrawn":
         oc.execute("UPDATE applications SET stage='withdrawn', updated_at=? WHERE app_id=?", (dbmod.now(), int(app_id)))
         oc.commit()

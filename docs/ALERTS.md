@@ -78,6 +78,26 @@ from `JOBHUNT_IMAP_PASSWORD`, and it is scrubbed from logs, run notes and bug re
 
 See [Privacy](PRIVACY.md) for the full picture.
 
+## Detect application confirmations
+
+Legwork can also scan **INBOX** (separately from the job-alert folder) for clear application confirmation
+emails and link them to a recent prepared application. It never submits anything. A unique match changes
+`prepared` to `applied` and records the confirmation as an evidence-linked acknowledgement; ambiguous
+same-company matches are left for you to resolve. Rejections, interview invitations and job alerts are not
+counted as confirmations.
+
+It uses the same `alerts.enabled`, `alerts.imap_host`, `alerts.imap_user` and
+`JOBHUNT_IMAP_PASSWORD` settings above. `jobhunt detect-applied --days 14 --dry-run` previews matches;
+`jobhunt detect-applied` records unique matches during the last 14 days. `jobhunt run` runs the sweep
+when IMAP is configured. If you do not use IMAP, your Gmail AI sweep can record a confirmation with
+`jobhunt confirm-applied <app_id> --source gmail --ref <message-id> --date YYYY-MM-DD --note <subject>`.
+Every recorded confirmation keeps the source and message ID as evidence.
+
+The scan selects INBOX read-only and fetches only message headers and the opening 2 KiB of message text
+using `BODY.PEEK`; it never changes flags, moves, deletes or sends mail. The date window only narrows the
+initial inbox search; each candidate is then matched against application dates from 0 through 14 days
+before the email.
+
 ## Settings
 
 | Key | Meaning |

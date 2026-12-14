@@ -18,7 +18,8 @@ INSTRUCTIONS = """Legwork is the user's local job-search assistant. Work with th
 - draft_cover_letter returns 'flags' (unverified sentences): show them to the person; never present them as fact.
 - You must never submit applications or contact employers. Prepare, then let the person decide and submit.
 - Only call log_application after the person confirms THEY submitted it; log_outcome needs evidence
-  (e.g. source='gmail', ref=<message id>).
+  (e.g. source='gmail', ref=<message id>). A confirmation email can be recorded with confirm_applied
+  using its message ID; this records evidence and never submits anything.
 - Harvest gently: search_jobs at most a few times a day."""
 
 
@@ -86,7 +87,7 @@ def build_server(profile: str = "full"):
         return mcp
     mcp = Server("Legwork", instructions=INSTRUCTIONS)
     for fn in (tools.get_profile, tools.list_board, tools.get_job, tools.record_review, tools.search_jobs,
-               tools.draft_cv, tools.log_application, tools.log_outcome, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job,
+               tools.draft_cv, tools.log_application, tools.log_outcome, tools.confirm_applied, tools.list_applications, tools.get_insights, tools.read_adverts, tools.skip_job,
                tools.draft_cover_letter, tools.get_interview_prep, tools.build_story_bank,
                tools.design_cv_template):
         mcp.tool()(_logged(fn.__name__, fn))
