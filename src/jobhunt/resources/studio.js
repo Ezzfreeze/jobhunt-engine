@@ -131,8 +131,9 @@
     $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
     if (first) $('greeting').textContent += ', ' + first + '.';
     const live = roles.filter((j, i) => rows[i].isConnected);
-    // Read state does not outrank likelihood; read roles and estimates share one ranking.
-    const matches = [...live].sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) ||
+    // Same bands as score.likelihood_sort_key: strong reads, then unread estimates, then weak reads.
+    const band = j => j.is_read ? ((j.likelihood ?? -1) >= 40 ? 0 : 2) : 1;
+    const matches = [...live].sort((a, b) => band(a) - band(b) || (b.likelihood ?? -1) - (a.likelihood ?? -1) ||
       Number(rows[roles.indexOf(b)].dataset.rank || 0) - Number(rows[roles.indexOf(a)].dataset.rank || 0));
     const badge = document.querySelector('.jh-total');
     if (badge) badge.textContent = matches.length;

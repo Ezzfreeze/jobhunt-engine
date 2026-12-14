@@ -404,15 +404,26 @@ def ranking_factors(job):
     return factors
 
 
+READ_STRONG_MIN = 40   # a real read at or above this outranks every unread estimate
+
+
 def likelihood_sort_key(job):
-    """Sort roles by displayed likelihood, then by the existing composite ranking score."""
+    """Rank in three bands, then by the number shown, then by the composite ranking score:
+    1. adverts actually read with likelihood >= READ_STRONG_MIN (evidence beats a guess),
+    2. unread estimates (all capped, so many tie - the composite score orders them),
+    3. adverts read and found weak (< READ_STRONG_MIN)."""
     likelihood = likelihood_of(job)
     try:
         points = job.get("_ranking_score", job.get("score"))
         points = int(points or 0)
     except (TypeError, ValueError):
         points = 0
-    return (-(likelihood if likelihood is not None else -1), -points)
+    read = job.get("is_read")
+    if read is None:
+        read = advert_is_read(job)
+    lk = likelihood if likelihood is not None else -1
+    band = (0 if lk >= READ_STRONG_MIN else 2) if read else 1
+    return (band, -lk, -points)
 
 
 def sort_by_likelihood(jobs):

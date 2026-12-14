@@ -109,6 +109,9 @@ def short_why(reasons):
     return out
 
 
+_DAY_RE = re.compile(r"per\s+day|/\s*day|a\s+day|daily", re.I)
+
+
 def compact_pay(j):
     """£28–35k / £16.15/h / £35k - one format so the column scans."""
     t = (j.get("salary_text") or "")
@@ -122,6 +125,16 @@ def compact_pay(j):
             lo, hi = parse_salary(t)
         except Exception:
             lo = hi = None
+    per_day = bool(t) and bool(_DAY_RE.search(t))
+    nums = [float(v) for v in (lo, hi) if v]
+    if per_day:   # the salary parser annualises day rates; show the rate the advert gave
+        raw_nums = [float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d+)?)", t)]
+        nums = [n for n in raw_nums if 0 < n < 5000] or nums
+    if nums and (per_day or max(nums) < 2000):
+        # day rates (£450-520) and hourly rates (£36-47) are not annual salaries in thousands
+        unit = "/day" if per_day or max(nums) >= 100 else "/h"
+        a_, b_ = int(round(min(nums))), int(round(max(nums)))
+        return f"£{a_}{unit}" if a_ == b_ else f"£{a_}–{b_}{unit}"
     if lo and hi and int(lo) != int(hi):
         return f"£{lo / 1000:.0f}–{hi / 1000:.0f}k"
     if lo or hi:
