@@ -64,7 +64,11 @@ def _fake(monkeypatch, why="I want this role because it uses my Power BI dashboa
             return {"answer": why}
         return {"likelihood": 70, "reason": "fake read", "haves": ["Power BI"], "gaps": []}
     prov = ai_runner.FakeProvider(fn=fn)
-    monkeypatch.setattr(ai_runner, "get", lambda key, tools=None, model=None: prov)
+    monkeypatch.setattr(ai_runner, "get", lambda key, tools=None, model=None, **_: prov)
+    # Routing falls back to auto-detection; CI machines have no AI installed, so pin one
+    # (otherwise cover letters resolve to "rules" and the fake is never called).
+    from jobhunt import ai_routing
+    monkeypatch.setattr(ai_routing, "first_detected", lambda *a, **k: "claude")
     return prov
 
 
