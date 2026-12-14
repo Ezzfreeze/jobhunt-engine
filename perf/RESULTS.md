@@ -7,19 +7,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
 
 | Route | Kind | Median (ms) | p90 (ms) | Payload (bytes) | SQL queries/req |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/` | html | 367.51 | 392.77 | 1,568,273 | 159 |
-| `/jobs` | html | 428.10 | 442.49 | 1,568,273 | 159 |
-| `/pipeline` | html | 366.22 | 397.30 | 1,568,273 | 159 |
-| `/automations` | html | 51.84 | 61.16 | 87,195 | 41 |
-| `/insights` | html | 49.08 | 56.71 | 31,250 | 50 |
-| `/track-record` | html | 63.14 | 91.57 | 33,479 | 52 |
-| `/profile` | html | 48.23 | 59.42 | 62,797 | 93 |
-| `/alerts-setup` | html | 22.19 | 36.33 | 50,900 | 37 |
-| `/state` | json | 36.88 | 48.29 | 428,986 | 24 |
-| `/apply-queue/section` | html | 9.12 | 10.03 | 28 | 20 |
-| `/tasks` | json | 5.64 | 26.28 | 2 | 10 |
-| `/trust` | json | 11.42 | 12.58 | 18 | 9 |
-| `/profile/job/001977b53bcfa368` | json | 7.22 | 30.21 | 54 | 9 |
+| `/` | html | 178.85 | 217.26 | 1,568,273 | 146 |
+| `/jobs` | html | 162.41 | 177.24 | 1,568,273 | 146 |
+| `/pipeline` | html | 167.41 | 170.52 | 1,568,273 | 146 |
+| `/automations` | html | 40.72 | 45.16 | 87,195 | 41 |
+| `/insights` | html | 40.56 | 48.42 | 31,250 | 50 |
+| `/track-record` | html | 24.66 | 33.68 | 33,479 | 39 |
+| `/profile` | html | 47.97 | 52.57 | 62,797 | 93 |
+| `/alerts-setup` | html | 26.57 | 48.56 | 50,900 | 37 |
+| `/state` | json | 42.94 | 47.20 | 428,986 | 24 |
+| `/apply-queue/section` | html | 7.72 | 9.27 | 28 | 20 |
+| `/tasks` | json | 5.29 | 5.66 | 2 | 10 |
+| `/trust` | json | 9.45 | 26.61 | 18 | 9 |
+| `/profile/job/001977b53bcfa368` | json | 5.52 | 5.70 | 54 | 9 |
 <!-- BENCH_TABLE_END -->
 
 ## Iteration Log
@@ -44,4 +44,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
   - `/jobs`: `1,193.35` -> `428.10` (-64.1%)
   - `/pipeline`: `1,201.18` -> `366.22` (-69.5%)
   - `/state`: `1,145.50` -> `36.88` (-96.8%)
+- **Tests**: full pytest suite `543 passed`.
+
+### Iteration 2 — Optimize track_record predictions/cache & interview_prep scan
+
+- **Profile**: `perf/profile_today_2.txt`
+- **Changes**:
+  - `track_record.py`: cache optional sibling module probes (`commute`, `holdback`) while still honouring `sys.modules` overrides, eliminating 382 failed `importlib.find_spec` filesystem searches per request; add `predict_many()` sharing calibration setup and skipping unused feature groups (or skipping `extract_features()` entirely when no factors are active).
+  - `track_record.py`: scope `_collect_records()` and `_data_signature()` queries on `jobs`/`reviews`/`advert_reads` to `job_id IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL)`; add a racy-safe (50 ms guard) DB-stat+`data_version`+prefs-keyed in-memory cache in `load_model()` (bypassed for `:memory:`, `force=True`, or uncommitted changes on `c`; cleared on `save_model()`).
+  - `app.py`: switch `/` to `track_record.predict_many()`.
+  - `interview_prep.py`: guard `prep_dir()` with `os.path.isdir`, scan `prep_dir()` once in `status_for_apps()`, and read existing packs via `paths.read_json_cached` (invalidated in `save_pack()`).
+- **Before -> After (median ms)**:
+  - `/`: `367.51` -> `178.85` (-51.3%; -87.2% vs baseline)
+  - `/jobs`: `428.10` -> `162.41` (-62.1%; -86.4% vs baseline)
+  - `/pipeline`: `366.22` -> `167.41` (-54.3%; -86.1% vs baseline)
+  - `/track-record`: `63.14` -> `24.66` (-60.9%; -61.7% vs baseline)
 - **Tests**: full pytest suite `543 passed`.

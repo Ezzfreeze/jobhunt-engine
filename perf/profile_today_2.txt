@@ -1,0 +1,33 @@
+         297816 function calls (294423 primitive calls) in 0.332 seconds
+
+   Ordered by: cumulative time
+   List reduced from 424 to 25 due to restriction <25>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.024    0.024    0.178    0.178 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\jobs_page.py:124(build)
+        1    0.003    0.003    0.069    0.069 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:80(dashboard)
+        1    0.001    0.001    0.068    0.068 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1491(predict_many)
+      382    0.008    0.000    0.067    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1384(_predict_one)
+      382    0.005    0.000    0.037    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:504(extract_features)
+        1    0.000    0.000    0.037    0.037 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:189(shell_ctx)
+        9    0.000    0.000    0.030    0.003 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\db.py:68(init_db)
+        1    0.000    0.000    0.028    0.028 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:22(_digest_card)
+        1    0.000    0.000    0.028    0.028 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\digest.py:86(summary)
+     2405    0.003    0.000    0.027    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\__init__.py:299(loads)
+        2    0.001    0.000    0.026    0.013 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\advert_read.py:203(coverage)
+    10913    0.006    0.000    0.025    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\ui.py:193(<lambda>)
+        1    0.000    0.000    0.025    0.025 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:70(_holdback_teaser)
+        1    0.000    0.000    0.025    0.025 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\holdback.py:431(teaser)
+        1    0.000    0.000    0.025    0.025 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\holdback.py:406(insights)
+       72    0.001    0.000    0.023    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\tools\bench.py:65(execute)
+     2405    0.005    0.000    0.023    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py:333(decode)
+        6    0.000    0.000    0.023    0.004 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\advert_read.py:96(conn)
+       72    0.022    0.000    0.022    0.000 {function QueryCounter.execute at 0x0000024F43E60D60}
+    11677    0.011    0.000    0.021    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\html\__init__.py:12(escape)
+        1    0.001    0.001    0.020    0.020 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:64(load_scored)
+    63878    0.019    0.000    0.019    0.000 {method 'get' of 'dict' objects}
+        1    0.002    0.002    0.019    0.019 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\automation.py:326(snapshot)
+       11    0.000    0.000    0.016    0.001 C:\Users\danie\Desktop\jobhunt-engine-perf\tools\bench.py:75(executescript)
+       11    0.015    0.001    0.015    0.001 {function QueryCounter.executescript at 0x0000024F43E60EA0}
+
+

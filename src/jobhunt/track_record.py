@@ -18,13 +18,45 @@ from __future__ import annotations
 import datetime as dt
 import html
 import hashlib
+import importlib
 import json
 import math
+import os
 import re
 import sqlite3
+import sys
+import threading
+import time
 from collections import Counter
 
 from . import paths
+
+_OPTIONAL_MODS: dict[str, object | None] = {}
+_MODEL_MEM_LOCK = threading.Lock()
+_MODEL_MEM_CACHE: dict[str, tuple[tuple, float, dict]] = {}
+_RACY_NS = 50_000_000
+
+
+def _get_optional_module(name: str):
+    """Import an optional sibling module once, avoiding repeated failed sys.path probes."""
+    full = f"{__package__}.{name}" if __package__ else name
+    if full in sys.modules:
+        return sys.modules[full]
+    if name in _OPTIONAL_MODS:
+        return _OPTIONAL_MODS[name]
+    try:
+        mod = importlib.import_module(f".{name}", __package__)
+    except ImportError:
+        _OPTIONAL_MODS[name] = None
+        return None
+    _OPTIONAL_MODS[name] = mod
+    return mod
+
+
+def invalidate_model_cache() -> None:
+    """Clear the in-memory track-record model cache."""
+    with _MODEL_MEM_LOCK:
+        _MODEL_MEM_CACHE.clear()
 
 NO_REPLY_DAYS = 21
 DEFAULT_PRIOR_STRENGTH = 8.0
@@ -379,9 +411,8 @@ def _commute_verdict(job: dict, prefs=None) -> str | None:
     explicit = job.get("commute_verdict")
     if explicit not in (None, ""):
         return str(explicit).strip().lower()
-    try:
-        from . import commute  # optional module (parallel branch)
-    except ImportError:
+    commute = _get_optional_module("commute")
+    if commute is None:
         return None
     for fn_name in ("verdict", "check_job", "check", "assess", "evaluate"):
         fn = getattr(commute, fn_name, None)
@@ -410,9 +441,8 @@ def _gap_themes(job: dict, gaps: list[str] | None = None) -> list[str]:
     raw = job.get("gap_themes")
     if isinstance(raw, (list, tuple, set)):
         themes.extend(str(x).strip().lower() for x in raw if str(x).strip())
-    try:
-        from . import holdback  # optional module (parallel branch)
-    except ImportError:
+    holdback = _get_optional_module("holdback")
+    if holdback is None:
         return sorted(set(themes))
     gap_list = list(gaps) if gaps is not None else list(job.get("gaps") or job.get("likelihood_gaps") or [])
     for fn_name in ("gap_themes", "themes_for_job", "classify_gaps", "themes", "tag_gaps"):
@@ -477,10 +507,13 @@ def extract_features(
     review: dict | None = None,
     adread: dict | None = None,
     prefs=None,
+    *,
+    include_commute: bool = True,
+    include_gaps: bool = True,
 ) -> dict:
     """Extract a uniform feature dict used by both dataset(c) and predict(job, model)."""
-    j = dict(job or {})
-    a = dict(app or {})
+    j = job if isinstance(job, dict) else dict(job or {})
+    a = app if isinstance(app, dict) else dict(app or {})
     red_flags = _loads((adread or {}).get("red_flags_json"), [])
     gaps = _loads((review or {}).get("gaps_json"), None)
     if gaps is None:
@@ -514,8 +547,8 @@ def extract_features(
             pass
     workstyle = normalise_workstyle(j, a)
     method = normalise_method(a.get("method") or j.get("apply_method") or j.get("method"))
-    commute = _commute_verdict(j, prefs=prefs)
-    themes = _gap_themes(j, gaps=gaps)
+    commute = _commute_verdict(j, prefs=prefs) if include_commute else None
+    themes = _gap_themes(j, gaps=gaps) if include_gaps else []
     return {
         "read_likelihood": read_like,
         "pre_score": pre_score,
@@ -623,11 +656,12 @@ def _collect_records(c: sqlite3.Connection, today: dt.date | None = None, prefs=
         return [], empty_summary
 
     apps = [dict(r) for r in c.execute("SELECT * FROM applications ORDER BY app_id")]
-    jobs = ({r["job_id"]: dict(r) for r in c.execute("SELECT * FROM jobs")}
+    app_job_sub = "SELECT job_id FROM applications WHERE job_id IS NOT NULL"
+    jobs = ({r["job_id"]: dict(r) for r in c.execute(f"SELECT * FROM jobs WHERE job_id IN ({app_job_sub})")}
             if "jobs" in tables else {})
-    reviews = ({r["job_id"]: dict(r) for r in c.execute("SELECT * FROM reviews")}
+    reviews = ({r["job_id"]: dict(r) for r in c.execute(f"SELECT * FROM reviews WHERE job_id IN ({app_job_sub})")}
                if "reviews" in tables else {})
-    adreads = ({r["job_id"]: dict(r) for r in c.execute("SELECT * FROM advert_reads")}
+    adreads = ({r["job_id"]: dict(r) for r in c.execute(f"SELECT * FROM advert_reads WHERE job_id IN ({app_job_sub})")}
                if "advert_reads" in tables else {})
     events_by_app: dict[int, list[dict]] = {}
     if "app_events" in tables:
@@ -1106,10 +1140,52 @@ def factors(
 
 
 # ------------------------------------------------------------------ model & cache
+def _db_file_sig(c: sqlite3.Connection) -> tuple[str, tuple, bool] | None:
+    """Return (db_path, stat_sig, is_racy) for file-backed SQLite DBs, else None."""
+    try:
+        db_file = ""
+        for row in c.execute("PRAGMA database_list"):
+            if row[1] == "main":
+                db_file = row[2] or ""
+                break
+        if not db_file:
+            return None
+        abs_path = os.path.abspath(db_file)
+        st = os.stat(abs_path)
+        now_ns = time.time_ns()
+        racy = 0 <= (now_ns - st.st_mtime_ns) < _RACY_NS
+        wal_sig = None
+        wal_path = abs_path + "-wal"
+        try:
+            wst = os.stat(wal_path)
+            wal_sig = (wst.st_mtime_ns, wst.st_size)
+            if 0 <= (now_ns - wst.st_mtime_ns) < _RACY_NS:
+                racy = True
+        except OSError:
+            pass
+        dv = c.execute("PRAGMA data_version").fetchone()[0]
+        return abs_path, (st.st_mtime_ns, st.st_size, st.st_ino, wal_sig, dv), racy
+    except Exception:
+        return None
+
+
+def _prefs_digest(prefs=None) -> str:
+    if prefs is None:
+        try:
+            from . import score
+            prefs = score.load_prefs()
+        except Exception:
+            prefs = {}
+    return hashlib.sha256(
+        json.dumps(prefs or {}, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
+
+
 def _data_signature(c: sqlite3.Connection, prefs=None) -> str:
     """Hash every mutable input used to build training rows, not just outcome timestamps."""
     tables = _existing_tables(c)
     digest = hashlib.sha256()
+    has_apps = "applications" in tables
     for table in ("applications", "app_events", "jobs", "reviews", "advert_reads"):
         if table not in tables:
             continue
@@ -1117,16 +1193,16 @@ def _data_signature(c: sqlite3.Connection, prefs=None) -> str:
         if not cols:
             continue
         order = cols[0]
-        for row in c.execute(f'SELECT * FROM "{table}" ORDER BY "{order}"'):
+        if table in ("jobs", "reviews", "advert_reads") and has_apps and "job_id" in cols:
+            sql = (f'SELECT * FROM "{table}" '
+                   f'WHERE job_id IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL) '
+                   f'ORDER BY "{order}"')
+        else:
+            sql = f'SELECT * FROM "{table}" ORDER BY "{order}"'
+        for row in c.execute(sql):
             digest.update(json.dumps(tuple(row), ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8"))
-            digest.update(b"\\n")
-    if prefs is None:
-        try:
-            from . import score
-            prefs = score.load_prefs()
-        except Exception:
-            prefs = {}
-    digest.update(json.dumps(prefs or {}, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8"))
+            digest.update(b"\n")
+    digest.update(_prefs_digest(prefs).encode("ascii"))
     return digest.hexdigest()
 
 
@@ -1167,6 +1243,7 @@ def save_model(c: sqlite3.Connection, model: dict, key: str = "default") -> dict
         (key, json.dumps(model, ensure_ascii=False), computed),
     )
     c.commit()
+    invalidate_model_cache()
     return model
 
 
@@ -1220,6 +1297,19 @@ def load_model(
     own = c is None
     c = c or conn()
     try:
+        db_sig = None if force or c.total_changes else _db_file_sig(c)
+        today_key = today.isoformat() if today is not None else dt.date.today().isoformat()
+        prefs_sig = _prefs_digest(prefs) if db_sig is not None else None
+        if db_sig is not None and not db_sig[2]:
+            db_path, stat_sig, _ = db_sig
+            cache_key = (stat_sig, prefs_sig, today_key, float(max_age_hours))
+            with _MODEL_MEM_LOCK:
+                hit = _MODEL_MEM_CACHE.get(db_path)
+            if hit is not None and hit[0] == cache_key:
+                cached_at, cached_model = hit[1], hit[2]
+                if (time.time() - cached_at) <= max_age_hours * 3600.0:
+                    return paths._clone_json(cached_model)
+
         ensure_tables(c)
         if not force:
             row = c.execute("SELECT model_json, computed_at FROM track_model WHERE key='default'").fetchone()
@@ -1229,6 +1319,15 @@ def load_model(
                 except ValueError:
                     cached = None
                 if isinstance(cached, dict) and _is_fresh(row["computed_at"], cached, c, max_age_hours, today, prefs=prefs):
+                    if db_sig is not None and not db_sig[2] and not c.total_changes:
+                        db_path, stat_sig, _ = db_sig
+                        cache_key = (stat_sig, prefs_sig, today_key, float(max_age_hours))
+                        try:
+                            computed_ts = dt.datetime.fromisoformat(row["computed_at"][:19]).timestamp()
+                        except ValueError:
+                            computed_ts = time.time()
+                        with _MODEL_MEM_LOCK:
+                            _MODEL_MEM_CACHE[db_path] = (cache_key, computed_ts, paths._clone_json(cached))
                     return cached
         model = fit_model(c, today=today, prefs=prefs)
         return save_model(c, model)
@@ -1271,15 +1370,31 @@ def _job_base_likelihood(job: dict) -> int | None:
     return None
 
 
-def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=None) -> dict:
-    """Calibrate and adjust a job's likelihood using the user's track record.
+def _active_factors(fac_map: dict | None) -> dict[str, tuple[float, dict]]:
+    out: dict[str, tuple[float, dict]] = {}
+    for k, info in (fac_map or {}).items():
+        if not info or not info.get("active"):
+            continue
+        off = float(info.get("offset") or 0.0)
+        if abs(off) > 0.0:
+            out[k] = (off, info)
+    return out
 
-    Returns {"read", "calibrated", "adjusted", "because", "confidence", "n"}.
-    Never lets adjusted exceed 65% for unread roles.
-    """
-    m = model or {}
-    n = int(m.get("n") or 0)
-    conf = str(m.get("confidence") or confidence_level(n))
+
+def _predict_one(
+    job: dict,
+    *,
+    n: int,
+    conf: str,
+    curve: dict | None,
+    cal_fn,
+    bins: list,
+    active_facs: dict[str, tuple[float, dict]],
+    need_commute: bool,
+    need_gaps: bool,
+    is_read: bool | None = None,
+    prefs=None,
+) -> dict:
     read_flag = _infer_is_read(job) if is_read is None else bool(is_read)
     stored_p = _job_base_likelihood(job)
     if stored_p is None:
@@ -1288,23 +1403,18 @@ def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=No
     # Keep the model's read value aligned with the displayed likelihood. For an unread
     # estimate, both the input and learned result remain under the existing 65% cap.
     p = stored_p if read_flag else min(stored_p, UNREAD_CAP)
-    curve = m.get("calibration")
-    cal_fn = calibrator_from_curve(curve)
     p_cal_f = cal_fn(float(p))
 
-    feat = extract_features(job, prefs=prefs)
-    job_keys = active_factor_keys(feat)
-    fac_map = m.get("factors") or {}
-    matched: list[tuple[str, dict]] = []
+    matched: list[tuple[str, float, dict]] = []
     total_offset = 0.0
-    for k in job_keys:
-        info = fac_map.get(k)
-        if not info or not info.get("active"):
-            continue
-        off = float(info.get("offset") or 0.0)
-        if abs(off) > 0.0:
-            total_offset += off
-            matched.append((k, info))
+    if active_facs:
+        feat = extract_features(job, prefs=prefs, include_commute=need_commute, include_gaps=need_gaps)
+        for k in active_factor_keys(feat):
+            hit = active_facs.get(k)
+            if hit is not None:
+                off, info = hit
+                total_offset += off
+                matched.append((k, off, info))
 
     if abs(total_offset) > 0.0:
         eta = _logit(p_cal_f / 100.0) + total_offset
@@ -1320,8 +1430,7 @@ def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=No
 
     # Build top 2 human-readable reasons ranked by log-odds impact
     reason_candidates: list[tuple[float, str]] = []
-    for _k, info in matched:
-        off = float(info.get("offset") or 0.0)
+    for _k, off, info in matched:
         if abs(off) < 0.04:
             continue
         pos = int(info.get("positives") or 0)
@@ -1331,7 +1440,6 @@ def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=No
         reason_candidates.append((abs(off), f"{label}: {pos} {word} in {cnt} for you"))
 
     # Include calibration bin reason if calibration shifted significantly with data in that bin
-    bins = (curve or {}).get("bins") or []
     bidx = _decile_index(float(p))
     if 0 <= bidx < len(bins):
         binfo = bins[bidx]
@@ -1355,6 +1463,49 @@ def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=No
         "because": because,
         "confidence": conf,
         "n": n,
+    }
+
+
+def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=None) -> dict:
+    """Calibrate and adjust a job's likelihood using the user's track record.
+
+    Returns {"read", "calibrated", "adjusted", "because", "confidence", "n"}.
+    Never lets adjusted exceed 65% for unread roles.
+    """
+    m = model or {}
+    n = int(m.get("n") or 0)
+    conf = str(m.get("confidence") or confidence_level(n))
+    curve = m.get("calibration")
+    cal_fn = calibrator_from_curve(curve)
+    bins = (curve or {}).get("bins") or []
+    active_facs = _active_factors(m.get("factors"))
+    need_commute = any(k.startswith("commute:") for k in active_facs)
+    need_gaps = any(k.startswith("gap:") for k in active_facs)
+    return _predict_one(
+        job, n=n, conf=conf, curve=curve, cal_fn=cal_fn, bins=bins,
+        active_facs=active_facs, need_commute=need_commute, need_gaps=need_gaps,
+        is_read=is_read, prefs=prefs,
+    )
+
+
+def predict_many(jobs: list[dict], model: dict | None, prefs=None) -> dict[str, dict]:
+    """Batch predict for a list of jobs, sharing calibration and active-factor setup."""
+    m = model or {}
+    n = int(m.get("n") or 0)
+    conf = str(m.get("confidence") or confidence_level(n))
+    curve = m.get("calibration")
+    cal_fn = calibrator_from_curve(curve)
+    bins = (curve or {}).get("bins") or []
+    active_facs = _active_factors(m.get("factors"))
+    need_commute = any(k.startswith("commute:") for k in active_facs)
+    need_gaps = any(k.startswith("gap:") for k in active_facs)
+    return {
+        str(j.get("job_id") or ""): _predict_one(
+            j, n=n, conf=conf, curve=curve, cal_fn=cal_fn, bins=bins,
+            active_facs=active_facs, need_commute=need_commute, need_gaps=need_gaps,
+            prefs=prefs,
+        )
+        for j in jobs
     }
 
 

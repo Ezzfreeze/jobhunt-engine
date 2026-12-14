@@ -428,10 +428,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import track_record
             if track_record.enabled(prefs):
                 model = track_record.load_model(conn, prefs=prefs)
-                track_predictions = {
-                    str(j.get("job_id") or ""): track_record.predict(j, model, prefs=prefs)
-                    for j in scored
-                }
+                track_predictions = track_record.predict_many(scored, model, prefs=prefs)
         except Exception:
             track_predictions = None
         from . import pipeline
