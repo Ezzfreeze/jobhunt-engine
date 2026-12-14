@@ -232,3 +232,15 @@ def test_confirm_applied_tool_requires_message_reference(home):
 def test_automation_registry_includes_apply_detection(home):
     from jobhunt import automation
     assert any(row[0] == "apply_detect" for row in automation.all_automations())
+
+
+def test_cli_confirm_applied_twice_is_a_quiet_no_op(monkeypatch, capsys):
+    """A repeat confirm-applied for the same message id used to crash the CLI (KeyError 'source')."""
+    from jobhunt import cli, tools
+    monkeypatch.setattr(tools, "confirm_applied",
+                        lambda *a, **k: {"ok": True, "app_id": 7, "stage": "applied", "changed": False, "duplicate": True})
+
+    class A:
+        app_id, source, ref, date, note = 7, "gmail", "m1", None, ""
+    assert cli.cmd_confirm_applied(A()) == 0
+    assert "already recorded" in capsys.readouterr().out

@@ -450,9 +450,10 @@ def cmd_confirm_applied(a):
     res = tools.confirm_applied(a.app_id, a.source, a.ref, a.date, a.note)
     if "error" in res:
         return _err(res["error"])
-    print(f"#{res['app_id']} recorded as {res['stage']} from {res['source']} evidence {res['ref']}")
     if res.get("duplicate"):
-        print("  already recorded (duplicate message id)")
+        print(f"#{res['app_id']} already recorded from that message ({res.get('stage')}) - nothing changed")
+        return 0
+    print(f"#{res['app_id']} recorded as {res['stage']} from {res.get('source', a.source)} evidence {res.get('ref', a.ref)}")
     return 0
 
 

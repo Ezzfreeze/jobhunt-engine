@@ -14,7 +14,7 @@
   const rows = [...table.querySelectorAll('tr[data-job]')],
     filters = open.querySelector('.ph'),
     modes = ['today', 'discover', 'pipeline'],
-    stages = ['Saved', 'Applied', 'Interview', 'Offer'];
+    stages = ['Saved · to submit', 'Applied', 'Interview', 'Offer'];
   let selected = roles.findIndex(j => j.id === new URLSearchParams(location.search).get('job')),
     compact = false,
     dragging = null;
