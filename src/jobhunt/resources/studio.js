@@ -151,10 +151,16 @@
       card.append(el('b', '', a.title || 'Role'), el('span', 'jh-meta', a.company || ''), hint, submitted);
       tasks.append(card);
     }
-    for (const a of records.filter(a => a.stage === 'applied' && a.confirmation_at).slice(0, 2)) {
-      const evidence = el('span', 'jh-meta', 'Applied · confirmed by email ' + a.confirmation_at.slice(0, 10));
-      evidence.title = (a.confirmation_source || 'email') + ' message ' + (a.confirmation_ref || '');
-      tasks.append(evidence);
+    // One line for recent email confirmations, naming the companies (not one bare line per application).
+    const since = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    const confirmed = records.filter(a => a.stage === 'applied' && a.confirmation_at && a.confirmation_at.slice(0, 10) >= since);
+    if (confirmed.length) {
+      const names = [...new Set(confirmed.map(a => a.company || a.title || 'Role'))];
+      const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
+      const line = link('Applied · ' + shown + ' (confirmed by email) →', '#pipeline');
+      line.title = confirmed.map(a => (a.company || a.title) + ' - ' + (a.confirmation_source || 'email') + ' ' +
+                                     a.confirmation_at.slice(0, 10)).join(' · ');
+      tasks.append(line);
     }
     for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
     if (records.some(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id)) tasks.append(link('All interview prep →', '/prep'));
