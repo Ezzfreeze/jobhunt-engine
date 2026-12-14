@@ -99,13 +99,14 @@
     const b = button('', () => pick(i), 'choose');
     const text = el('span', 'jh-info');
     text.append(el('b', '', j.title || 'Role'), el('span', 'jh-meta', [j.company, j.workstyle, j.pay].filter(Boolean).join(' · ')));
-    const score = el('span', 'score-badge', j.score + ' pts');
-    score.title = rows[i].cells[0].title;
+    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
+    const score = el('span', 'score-badge', likelihood);
+    score.title = j.is_read ? 'Likelihood from the full advert read' : 'Estimated likelihood — advert not read yet';
     b.append(mark(j), text, score);
-    if (!isRead(i)) {      // title-only score: say so, like the table's chip
+    if (!isRead(i)) {      // keyword matches are estimates until a person or AI reads the advert
       const chip = rows[i].querySelector('.tg.unread');
-      const u = el('span', 'jh-unread', chip ? chip.textContent : 'not read yet');
-      u.title = chip ? chip.title : "Score is from the title only - the full advert hasn't been read yet";
+      const u = el('span', 'jh-unread', 'not read yet');
+      u.title = chip ? chip.title : "Estimated from keywords — the advert hasn't been read yet";
       text.append(u)
     }
     wrap.append(b);
@@ -130,8 +131,9 @@
     $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
     if (first) $('greeting').textContent += ', ' + first + '.';
     const live = roles.filter((j, i) => rows[i].isConnected);
-    // read adverts first: a title-only score is a guess until the advert has been read
-    const matches = [...live.filter(j => isRead(roles.indexOf(j))), ...live.filter(j => !isRead(roles.indexOf(j)))];
+    // Read state does not outrank likelihood; read roles and estimates share one ranking.
+    const matches = [...live].sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) ||
+      Number(rows[roles.indexOf(b)].dataset.rank || 0) - Number(rows[roles.indexOf(a)].dataset.rank || 0));
     const badge = document.querySelector('.jh-total');
     if (badge) badge.textContent = matches.length;
     $('jh-summary').textContent = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
@@ -168,7 +170,13 @@
     head.append(mark(j), save(j));
     const info = el('p', '', [j.company, j.location, j.workstyle, j.pay].filter(Boolean).join(' · '));
     const fit = el('div', 'jh-fit');
-    fit.append(el('strong', '', j.score + ' pts'), el('span', '', j.why || row.cells[0].title));
+    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
+    const headline = el('strong', '', likelihood);
+    if (!j.is_read) headline.title = 'Estimated likelihood — advert not read yet';
+    else headline.title = 'Likelihood based on the read advert' + (j.track_record_adjusted != null ? ' and your track record' : '');
+    const factors = j.ranking_factors || {};
+    const factorText = `Ranking factors: fit ${factors.fit || 0} · pay ${factors.money || 0} · location ${factors.location || 0} · speed ${factors.speed || 0} · track ${factors.track_bonus || 0} · freshness ${factors.fresh || 0}`;
+    fit.append(headline, el('span', '', [j.why, factorText].filter(Boolean).join(' · ')));
     r.append(head, el('h2', '', j.title), info, fit);
     const actions = el('div', 'jh-tools');
     for (const [selector, label] of [
@@ -208,7 +216,6 @@
         if (r.dataset.selected === j.id && descEl.isConnected) descEl.textContent = 'Open the advert for the full description.'
       })
     }
-    if (row.cells[2].innerText.trim() !== '—') r.append(el('p', '', `Estimated interview chance: ${row.cells[2].textContent}`))
   }
 
   function transitions(j) {
@@ -270,6 +277,7 @@
       if (['closed', 'rejected', 'skipped', 'withdrawn', 'hired'].includes(j.stage)) continue;
       groups[j.stage === 'offer' ? 3 : j.stage === 'interview' ? 2 : ['prepared', 'saved'].includes(j.stage) ? 0 : 1].push(j)
     }
+    groups.forEach(group => group.sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) || (b._ranking_score ?? 0) - (a._ranking_score ?? 0)));
     groups.forEach((group, i) => {
       const lane = el('div', 'jh-lane');
       const heading = el('div', 'jh-line');
@@ -280,7 +288,14 @@
       totals.append(chip);
       for (const j of group) {
         const b = button('', () => manage(j), 'jh-card');
-        b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title), el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title));
+        if (j.likelihood_label) {
+          const likelihood = el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay, j.likelihood_label].filter(Boolean).join(' · '));
+          if (!j.is_read) likelihood.title = 'Estimated likelihood — advert not read yet';
+          b.append(likelihood);
+        } else {
+          b.append(el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        }
         b.draggable = !!transitions(j).length;
         b.ondragstart = e => {
           dragging = j;

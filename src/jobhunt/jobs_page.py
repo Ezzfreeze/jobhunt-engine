@@ -40,7 +40,8 @@ _LIKE_PREFIX_RE = re.compile(r"^Likelihood \d+% [—-] ")
 _HOURLY_RE = re.compile(r"£\s?(\d+(?:\.\d+)?)\s*(?:an|per|/)\s*h", re.I)
 _ANNUAL_RE = re.compile(r"\s*(a year|per annum|p\.?a\.?|annually)\b.*$", re.I)
 SKIP_CHIPS = ("wrong level", "people-manager role", "wrong sector", "too far", "pay too low", "not my skills")
-READ_CHIP = {"pending": ("not read yet", "Score is from the title only - the full advert hasn't been read yet"),
+READ_CHIP = {"pending": ("not read yet", "Estimate from search results - the full advert read status is unavailable"),
+             "estimate": ("not read yet", "Estimated from advert keywords — the full advert hasn't been read yet"),
              "failed": ("not read yet", "Couldn't fetch the advert - open it, or run 'Read new adverts now' later"),
              "needs_browser": ("needs browser read", "This site needs a real browser - Apply hands it to your AI, or open it yourself")}
 
@@ -145,12 +146,14 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
     apps_all = list(apps)
+    from . import score as scoremod
     bar = prefs["report"]["min_score_to_list"]
     listed = [j for j in scored if not j["excluded"] and j["score"] >= bar
               and (j.get("status") or "new") not in rp.HIDDEN_STATUS]
-    is_read = lambda j: reads is None or reads.get(str(j.get("job_id") or ""), "read") == "read"
-    if reads is not None:   # read adverts first; unread ones sink below (stable: score order kept within)
-        listed = sorted(listed, key=lambda j: 0 if is_read(j) else 1)
+    is_read = lambda j: bool(j.get("is_read")) if j.get("is_read") is not None else (
+        reads.get(str(j.get("job_id") or ""), "pending") == "read" and scoremod.advert_is_read(j)
+        if reads is not None else scoremod.advert_is_read(j))
+    listed = scoremod.sort_by_likelihood(listed)
     unread = sum(1 for j in listed if not is_read(j))
     dream = sum(1 for j in listed if j["track"] == "dream")
     remote = sum(1 for j in listed if j["workstyle"] == "remote")
@@ -173,7 +176,10 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         jid = str(j.get("job_id") or "")
         st = state.get(jid, {})
         bd = j.get("breakdown") or {}
-        like = bd.get("likelihood")
+        is_role_read = is_read(j)
+        like = j.get("likelihood", bd.get("likelihood"))
+        if like is not None and not is_role_read:
+            like = min(int(like), scoremod.UNREAD_CAP)
         src = (j.get("source") or "").lower()
         pay_num = rp._pay_num(j)
         if pay_num > top_pay:
@@ -182,8 +188,19 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         pay_by_id[jid] = cpay
         raw_money = rp._money(j)
         pay = _ANNUAL_RE.sub("", raw_money).strip() or raw_money
-        bdt = (f"score {j['score']}: fit {bd.get('fit', 0)}/60 · pay {bd.get('money', 0)}/15 · location {bd.get('location', 0)}/15"
-               f" · speed {bd.get('speed', 0)}/5 · track +{bd.get('track_bonus', 0)}")
+        factors = scoremod.ranking_factors(j)
+        bdt = (f"Ranking factors: fit {factors.get('fit', 0)}/60 · pay {factors.get('money', 0)}/15 · location {factors.get('location', 0)}/15"
+               f" · speed {factors.get('speed', 0)}/5 · track +{factors.get('track_bonus', 0)} · freshness {factors.get('fresh', 0)}")
+        factors_display = (f"fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · loc {factors.get('location', 0)} · "
+                           f"speed {factors.get('speed', 0)} · track {factors.get('track_bonus', 0)}")
+        if is_role_read and track_predictions is not None and jid in track_predictions:
+            calibrated = track_predictions[jid].get("adjusted")
+            if calibrated is not None:
+                like = calibrated
+        elif is_role_read and j.get("display_likelihood") is not None:
+            like = j["display_likelihood"]
+        label = scoremod.likelihood_label(like, is_role_read)
+        likelihood_tip = "Likelihood estimate — advert not read yet" if not is_role_read else "Likelihood from the full advert read"
         full_why = "; ".join((j.get("reasons") or [])[:2])
         why = short_why(j.get("reasons"))
         dupe = st.get("applied_here")
@@ -197,7 +214,10 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{ejid}" '
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
-        rstate = "read" if is_read(j) else reads.get(jid, "pending")
+        read_state = reads.get(jid, "pending") if reads is not None else "pending"
+        rstate = "read" if is_read(j) else read_state
+        if rstate == "pending" and not is_role_read:
+            rstate = "estimate"
         track_html = ""
         if _tr_format is not None and jid in track_predictions:
             track_html = _tr_format(track_predictions[jid])
@@ -212,12 +232,12 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         etitle = e(j.get("title") or "Role")
         ework = e(j["workstyle"])
         qstr = e((str(j.get("title") or "") + " " + str(j.get("company") or "") + " " + str(j.get("location") or "")).lower())
-        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
+        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-rank="{j.get('_ranking_score', j.get('score', 0))}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
- <td class="r mono" title="{e(bdt)}">{j['score']}</td>
+ <td class="r mono" title="{e(bdt)}"><span class="role-likelihood" title="{e(likelihood_tip)}">{e(label)}</span></td>
  <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
   <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
- <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
+ <td class="mono r factors-col" title="{e(bdt)}">{e(factors_display)}</td>
  <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
  <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{ejid}">{render_cvslot(jid, st)}</span>
   <span class="coverslot" data-job="{ejid}">{render_coverslot(jid, st)}</span>
@@ -232,7 +252,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     if reads is not None:
         extra = f' <span class="dimmer">({unread} unread)</span>' if unread else ""
         # Only filter to read adverts once some exist - otherwise a fresh board would show nothing at all.
-        any_read = unread < len(scored)
+        any_read = any(is_read(j) for j in listed)
         tip = ("Only roles whose full advert has been read" if any_read else
                "Nothing read yet - press 'Read new adverts now' and read roles will show first")
         ronly = (f'<label class="ronly" title="{tip}">'
@@ -242,8 +262,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
   <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
- <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
- <thead><tr><th class="r">Score</th><th>Role · company · why</th><th class="r" title="Chance of an interview, from reading the advert against your CV">Likely</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
+ <table class="t fixed two jobs"><colgroup><col style="width:112px"><col><col style="width:210px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
+ <thead><tr><th class="r" title="Likelihood of getting an interview">Likely</th><th>Role · company · why</th><th class="r" title="The factors used to rank roles; not a separate score">Ranking factors</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
  <tbody>{''.join(rows) or '<tr><td colspan=5 class="empty">Nothing above the bar right now - run a harvest from Automations.</td></tr>'}</tbody></table>
  <div class="empty" id="none" hidden>No roles match these filters.</div></section>"""
 

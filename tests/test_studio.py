@@ -48,8 +48,10 @@ def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
     from jobhunt.paths import resource
     js = resource("studio.js").read_text(encoding="utf-8")
     assert "dataset.read !== '0'" in js                      # read state comes from the board row
-    assert "live.filter(j => isRead(" in js                  # read roles ordered first on Today
+    assert "matches = [...live].sort" in js and "b.likelihood" in js  # one likelihood-first ranking on Today
     assert "jh-unread" in js and "'not read yet'" in js      # unread roles are labelled
+    assert "' pts'" not in js and "est. ${j.likelihood}%" in js
+    assert "Ranking factors:" in js
     assert "nfm jh-nfm" in js and "dataset.job = j.id" in js  # reuses the board's Not-for-me popup
     assert "new MutationObserver(() => route())" in js       # skipped roles vanish from Studio
 

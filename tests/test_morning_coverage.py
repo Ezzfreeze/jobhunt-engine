@@ -163,10 +163,12 @@ def test_sweep_prompt_carries_the_configured_batch(demo, monkeypatch):
 
 
 def test_candidates_best_first_so_the_cap_leaves_the_weakest(demo):
+    from jobhunt import score
     c = advert_read.conn()
     cands = advert_read.candidates(c, _prefs())
-    scores = [j["score"] for j in cands]
-    assert scores == sorted(scores, reverse=True)
+    ranks = [(j["likelihood"], j["score"]) for j in cands]
+    assert ranks == sorted(ranks, key=lambda rank: (-rank[0], -rank[1]))
+    assert all(j["likelihood"] <= score.UNREAD_CAP for j in cands)
 
 
 def test_failed_fetch_is_retried_after_a_couple_of_days_not_a_month(demo):

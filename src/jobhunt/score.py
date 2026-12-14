@@ -344,9 +344,149 @@ def score_job(job, prefs=None):
     return out
 
 
+def likelihood_of(job):
+    """Read the displayed likelihood from either a scored job or its DB row."""
+    value = job.get("display_likelihood")
+    if value is None:
+        value = job.get("likelihood")
+    if value is None:
+        breakdown = job.get("breakdown")
+        if not isinstance(breakdown, dict):
+            try:
+                breakdown = json.loads(job.get("breakdown_json") or "{}")
+            except (TypeError, ValueError):
+                breakdown = {}
+        value = breakdown.get("likelihood") if isinstance(breakdown, dict) else None
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def advert_is_read(job):
+    """Whether a person or AI genuinely read the advert; keyword-only rules reads remain estimates."""
+    reasons = job.get("reasons")
+    if not isinstance(reasons, list):
+        try:
+            reasons = json.loads(job.get("reasons_json") or "[]")
+        except (TypeError, ValueError):
+            reasons = []
+    text = " ".join(str(reason).lower() for reason in reasons or [])
+    if "read full advert" in text and ("auto-read (rules)" in text or "rules read of the full advert" in text):
+        return True
+    if "auto-read (rules)" in text or "rules read of the full advert" in text:
+        return False
+    if "read full advert" in text:
+        return True
+    return bool(job.get("is_read")) if job.get("is_read") is not None else False
+
+
+def likelihood_label(value, is_read, compact=False):
+    """Format the headline likelihood; unread keyword matches are always called estimates."""
+    if value is None:
+        return "—"
+    if not is_read:
+        return f"est. {int(value)}%"
+    return f"{int(value)}%" if compact else f"{int(value)}% likely"
+
+
+def ranking_factors(job):
+    """Explain the ranking factors without presenting the composite as another score."""
+    breakdown = job.get("breakdown")
+    if not isinstance(breakdown, dict):
+        try:
+            breakdown = json.loads(job.get("breakdown_json") or "{}")
+        except (TypeError, ValueError):
+            breakdown = {}
+    if not isinstance(breakdown, dict):
+        breakdown = {}
+    factors = {k: breakdown.get(k, 0) for k in ("fit", "money", "location", "speed", "track_bonus", "fresh")}
+    return factors
+
+
+def likelihood_sort_key(job):
+    """Sort roles by displayed likelihood, then by the existing composite ranking score."""
+    likelihood = likelihood_of(job)
+    try:
+        points = job.get("_ranking_score", job.get("score"))
+        points = int(points or 0)
+    except (TypeError, ValueError):
+        points = 0
+    return (-(likelihood if likelihood is not None else -1), -points)
+
+
+def sort_by_likelihood(jobs):
+    rows = list(jobs)
+    return sorted(rows, key=likelihood_sort_key)
+
+
+def decorate_likelihood(job, is_read=None, adjusted=None):
+    """Add one consistent user-facing likelihood label and named ranking factors."""
+    out = dict(job)
+    if is_read is None:
+        is_read = advert_is_read(out)
+    likelihood = likelihood_of(out)
+    if adjusted is not None and is_read:
+        try:
+            likelihood = int(adjusted)
+        except (TypeError, ValueError):
+            pass
+    if likelihood is not None and not is_read:
+        likelihood = min(likelihood, UNREAD_CAP)
+    if likelihood is not None:
+        likelihood = max(0, min(100, int(likelihood)))
+    out["likelihood"] = likelihood
+    out["is_read"] = bool(is_read)
+    out["likelihood_estimated"] = not bool(is_read)
+    out["likelihood_label"] = likelihood_label(likelihood, bool(is_read))
+    out["ranking_factors"] = ranking_factors(out)
+    return out
+
+
+def decorate_jobs(jobs, prefs=None, conn=None, reads=None, sort=True):
+    """Attach the display likelihood (calibrated when available) and sort consistently."""
+    prefs = prefs or load_prefs()
+    jobs = [dict(job) for job in jobs]
+    for job in jobs:
+        if not isinstance(job.get("breakdown"), dict) and job.get("breakdown_json"):
+            try:
+                job["breakdown"] = json.loads(job["breakdown_json"])
+            except (TypeError, ValueError):
+                job["breakdown"] = {}
+    ids = [str(job.get("job_id") or "") for job in jobs]
+    if reads is None and conn is not None:
+        try:
+            from . import advert_read
+            reads = advert_read.read_states(conn, ids)
+        except Exception:
+            reads = None
+    for job in jobs:
+        jid = str(job.get("job_id") or "")
+        state_read = reads.get(jid) == "read" if reads is not None else True
+        job["is_read"] = bool(state_read and (advert_is_read(job) or job.get("likelihood_override") is not None))
+    try:
+        from . import track_record
+        if track_record.enabled(prefs) and conn is not None:
+            model = track_record.load_model(conn, prefs=prefs)
+            predictions = track_record.predict_many(jobs, model, prefs=prefs)
+            for job in jobs:
+                pred = predictions.get(str(job.get("job_id") or ""), {})
+                if job["is_read"] and pred.get("adjusted") is not None:
+                    job["display_likelihood"] = pred["adjusted"]
+    except Exception:
+        pass
+    decorated = [decorate_likelihood(job, is_read=job["is_read"]) for job in jobs]
+    return sort_by_likelihood(decorated) if sort else decorated
+
+
 def score_all(jobs, prefs=None):
     prefs = prefs or load_prefs()
-    return sorted((score_job(j, prefs) for j in jobs), key=lambda j: j["score"], reverse=True)
+    scored = [score_job(j, prefs) for j in jobs]
+    for job in scored:
+        job["is_read"] = bool(job.get("likelihood_override") is not None and advert_is_read(job))
+        if job["is_read"]:
+            job["likelihood_override"] = job["likelihood"]
+    return sort_by_likelihood(scored)
 
 
 if __name__ == "__main__":
@@ -356,5 +496,8 @@ if __name__ == "__main__":
     with open(path, "r", encoding="utf-8") as f:
         jobs = json.load(f)
     for j in score_all(jobs):
-        tag = "EXCL" if j["excluded"] else f"{j['score']:3d}"
-        print(f"[{tag}] {j['track'][:4]:4} {j['workstyle'][:6]:6} {str(j.get('title'))[:48]:48} @ {str(j.get('company'))[:22]:22} {j.get('salary_text') or ''}")
+        tag = "EXCL" if j["excluded"] else likelihood_label(j["likelihood"], advert_is_read(j))
+        factors = ranking_factors(j)
+        print(f"[{tag:>12}] {j['track'][:4]:4} {j['workstyle'][:6]:6} {str(j.get('title'))[:48]:48} @ {str(j.get('company'))[:22]:22} "
+              f"{j.get('salary_text') or ''}  [ranking factors: fit {factors['fit']} · pay {factors['money']} · location {factors['location']} · "
+              f"speed {factors['speed']} · track {factors['track_bonus']}]")

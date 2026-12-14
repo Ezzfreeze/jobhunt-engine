@@ -67,16 +67,37 @@ def _notes() -> str:
 
 
 # ------------------------------------------------------------------ board
-def _row_summary(r) -> dict:
+def _row_summary(r, is_read=None, adjusted=None) -> dict:
+    from . import advert_read
     bd = _loads(r["breakdown_json"], {})
-    return {"job_id": r["job_id"], "title": r["title"], "company": r["company"], "location": r["location"],
-            "workstyle": r["workstyle"], "pay": r["salary_text"], "score": r["score"],
-            "likelihood": bd.get("likelihood"), "track": r["track"], "status": r["status"] or "new",
-            "posted": r["posted"], "url": r["url"]}
+    if is_read is None:
+        try:
+            is_read = advert_read.read_states(_conn(), [r["job_id"]]).get(r["job_id"]) == "read"
+        except Exception:
+            is_read = scoremod.advert_is_read(dict(r))
+    is_read = bool(is_read and scoremod.advert_is_read({"reasons_json": r["reasons_json"]}))
+    job = {"job_id": r["job_id"], "title": r["title"], "company": r["company"], "location": r["location"],
+           "workstyle": r["workstyle"], "pay": r["salary_text"], "_ranking_score": r["score"],
+           "likelihood": bd.get("likelihood"),
+           "breakdown": bd, "reasons_json": r["reasons_json"], "track": r["track"],
+           "status": r["status"] or "new",
+           "posted": r["posted"], "url": r["url"]}
+    if adjusted is None and is_read:
+        try:
+            from . import track_record
+            prefs = scoremod.load_prefs()
+            if track_record.enabled(prefs):
+                pred = track_record.predict(job, track_record.load_model(_conn(), prefs=prefs), prefs=prefs)
+                adjusted = pred.get("adjusted")
+        except Exception:
+            adjusted = None
+    if adjusted is not None and is_read:
+        job["display_likelihood"] = adjusted
+    return scoremod.decorate_likelihood(job, is_read=is_read)
 
 
 def list_board(limit: int = 20, track: str | None = None, min_score: int | None = None) -> list[dict]:
-    """Open roles above the bar, best first (applied/rejected/skipped/dead ones hidden)."""
+    """Open roles above the existing points eligibility bar, best likelihood first."""
     prefs = scoremod.load_prefs()
     bar = prefs["report"]["min_score_to_list"] if min_score is None else int(min_score)
     q = ("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
@@ -85,9 +106,21 @@ def list_board(limit: int = 20, track: str | None = None, min_score: int | None 
     if track:
         q += " AND track=?"
         args.append(track)
-    q += " ORDER BY score DESC LIMIT ?"
-    args.append(int(limit))
-    return [_row_summary(r) for r in _conn().execute(q, args)]
+    q += " ORDER BY score DESC"
+    c = _conn()
+    rows = c.execute(q, args).fetchall()
+    if limit <= 0:
+        return []
+    try:
+        from . import track_record
+        track_record.load_model(c, prefs=prefs)
+    except Exception:
+        pass
+    decorated = scoremod.decorate_jobs([dict(r) for r in rows], prefs=prefs, conn=c)
+    by_id = {j["job_id"]: j for j in decorated}
+    out = [_row_summary(r, is_read=by_id[r["job_id"]]["is_read"],
+                        adjusted=by_id[r["job_id"]].get("likelihood")) for r in rows]
+    return scoremod.sort_by_likelihood(out)[:int(limit)]
 
 
 def get_job(job_id: str) -> dict:
@@ -109,6 +142,7 @@ def get_job(job_id: str) -> dict:
             desc = ""
     out.update({"description": desc, "reasons": _loads(r["reasons_json"], []),
                 "flags": _loads(r["flags_json"], []), "breakdown": _loads(r["breakdown_json"], {}),
+                "ranking_factors": scoremod.ranking_factors({"breakdown_json": r["breakdown_json"]}),
                 "excluded": bool(r["excluded"])})
     from . import rescore_db
     rv = rescore_db.conn().execute("SELECT * FROM reviews WHERE job_id=?", (job_id,)).fetchone()
@@ -123,7 +157,7 @@ def get_job(job_id: str) -> dict:
 
 def record_review(job_id: str, likelihood: int, reason: str, haves: list[str] | None = None,
                   gaps: list[str] | None = None) -> dict:
-    """Store a read of the FULL advert (0-100 chance of landing it) and rescore. Beats keyword matching."""
+    """Store a full-advert likelihood read and rescore the ranking factors."""
     likelihood = int(likelihood)
     if not 0 <= likelihood <= 100:
         return {"error": "likelihood must be 0-100"}
@@ -136,7 +170,8 @@ def record_review(job_id: str, likelihood: int, reason: str, haves: list[str] | 
                         "--gaps=" + ";".join(gaps or [])])
     _quiet(rescore_db.rescore, rc)
     r = _conn().execute("SELECT score, excluded FROM jobs WHERE job_id=?", (job_id,)).fetchone()
-    return {"job_id": job_id, "likelihood": likelihood, "new_score": r["score"], "on_board": not r["excluded"]}
+    return {"job_id": job_id, "likelihood": likelihood, "likelihood_label": scoremod.likelihood_label(likelihood, True),
+            "on_board": not r["excluded"]}
 
 
 # ------------------------------------------------------------------ harvest / pipeline

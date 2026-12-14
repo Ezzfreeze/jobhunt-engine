@@ -185,7 +185,7 @@ def chips_for(page: str, ctx: dict) -> list[tuple[str, str, str]]:
         out.append(("ask", "Which 3 jobs should I apply to today?", ""))
         top = ctx.get("top")
         if top:
-            out.append(("ask", f"Why is {top['title']} scored {top['score']}?", ""))
+            out.append(("ask", f"Why is {top['title']} {top.get('likelihood_label', '')}?", ""))
         out += [("ask", "Lower my pay floor", ""), ("ask", "Stop showing warehouse jobs", "")]
     elif page == "stats":
         out.append(("ask", "What's working so far?", ""))
@@ -419,7 +419,7 @@ function noAiCard(){const c=el('div','cc');c.dataset.noai='1';c.appendChild(el('
  c.appendChild(el('p','why','Legwork has no AI to answer with on this computer yet. Your question is still in the box. Set one up, or report a problem without an AI.'));
  c.appendChild(setupRow());const row=el('div','row');row.appendChild(btn('Check my setup','',doctor));row.appendChild(btn('Report a problem','',()=>{c.remove();reportForm()}));c.appendChild(row);log.appendChild(c);scroll()}
 function consentCard(){const p=S.state.provider;const c=el('div','cc');c.dataset.consent='1';c.appendChild(el('h3','','Chat with '+p.name+'?'));
- const m=el('div','cm a');md(m,'Your messages, and the Legwork data '+p.name+' looks up to answer (jobs, scores, settings), go to **'+(p.vendor||p.name)+'**.\n- Your CV file and contact details are never sent.\n- Chat history stays on this computer.');c.appendChild(m);
+ const m=el('div','cm a');md(m,'Your messages, and the Legwork data '+p.name+' looks up to answer (jobs, likelihoods, ranking factors, settings), go to **'+(p.vendor||p.name)+'**.\n- Your CV file and contact details are never sent.\n- Chat history stays on this computer.');c.appendChild(m);
  const row=el('div','row');row.appendChild(btn('Continue','primary',async()=>{await post('/chat/consent',{provider_key:p.key});S.state.consent.given=true;c.remove();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  const ol=(S.state.providers||[]).find(x=>x.key==='ollama'&&x.ok);if(ol)row.appendChild(btn('Use Ollama instead','',async()=>{await post('/chat/provider',{provider_key:'ollama'});c.remove();S.loaded=false;await load();if(S.pending){const t=S.pending;S.pending=null;send(t)}}));
  c.appendChild(row);log.appendChild(c);scroll()}

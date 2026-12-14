@@ -160,12 +160,13 @@ def read_states(c=None, job_ids=None) -> dict:
 
 # ------------------------------------------------------------------ candidates
 def candidates(c, prefs, limit=None, job_id=None, skipped=None) -> list[dict]:
-    """Jobs worth reading: past the hard filters, quick score >= pre-bar, not yet reviewed,
-    not read/attempted recently. Highest quick score first, then newest.
+    """Jobs worth reading: above the existing pre-bar, not yet reviewed, nor recently attempted.
+    Prioritise displayed likelihood (estimates are capped) and use ranking points only for ties.
 
     The commute check (commute.py) drops roles whose advert names regular office days in a place
     the person can't reach - no AI read is ever spent on them. `skipped`, when given, is filled
     with {"too_far": n, "examples": [str, ...]} so the run note can report them."""
+    from . import score
     rc = cfg(prefs)
     bar = prefs["report"]["min_score_to_list"]
     pre_bar = bar - int(rc["pre_bar_offset"])
@@ -188,6 +189,13 @@ def candidates(c, prefs, limit=None, job_id=None, skipped=None) -> list[dict]:
     out = []
     for r in rows:
         j = dict(r)
+        try:
+            j["breakdown"] = json.loads(j.get("breakdown_json") or "{}")
+        except (TypeError, ValueError):
+            j["breakdown"] = {}
+        j["_ranking_score"] = j.get("score")
+        j["likelihood"] = min(score.UNREAD_CAP, score.likelihood_of(j) or 0)
+        j["score"] = j["_ranking_score"]
         if not job_id:
             if j["job_id"] in reviewed or j["job_id"] in recent:
                 continue
@@ -196,9 +204,8 @@ def candidates(c, prefs, limit=None, job_id=None, skipped=None) -> list[dict]:
         if not job_id and _too_far_to_commute(j, prefs, skipped):
             continue       # office days in a place they can't reach: no read, no board clutter
         out.append(j)
-        if limit and len(out) >= limit:
-            break
-    return out
+    out.sort(key=score.likelihood_sort_key)
+    return out[:limit] if limit else out
 
 
 def _too_far_to_commute(job, prefs, skipped=None) -> bool:
@@ -223,8 +230,8 @@ def _too_far_to_commute(job, prefs, skipped=None) -> bool:
 
 
 def needs_browser_list(limit: int | None = None, prefs=None, c=None) -> list[dict]:
-    """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep.
-    Best pre-score first, newest first among equals. limit None = review.browser_batch; 0 = all.
+    """Unread roles blocked by a plain fetch, best likelihood first and newest on ties.
+    limit None = review.browser_batch; 0 = all.
     `c` can be given (like coverage()) so callers and tests can pass their own connection."""
     from . import score
     prefs = prefs or score.load_prefs()
@@ -235,12 +242,21 @@ def needs_browser_list(limit: int | None = None, prefs=None, c=None) -> list[dic
     if limit is None:
         limit = int(rc["browser_batch"])
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id, title, company, url, score, source, location, description FROM jobs "
+    rows = c.execute("SELECT * FROM jobs "
                      "WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
                      "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
     out = [j for j in out if not _too_far_to_commute(j, prefs)]   # unreachable office days: never read
+    for job in out:
+        try:
+            job["breakdown"] = json.loads(job.get("breakdown_json") or "{}")
+        except (TypeError, ValueError):
+            job["breakdown"] = {}
+        job["_ranking_score"] = job.get("score")
+        job["likelihood"] = min(score.UNREAD_CAP, score.likelihood_of(job) or 0)
+        job["score"] = job["_ranking_score"]
+    out.sort(key=score.likelihood_sort_key)
     return out[:limit] if limit else out
 
 

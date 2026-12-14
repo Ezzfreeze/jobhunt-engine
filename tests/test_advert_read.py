@@ -281,17 +281,23 @@ def test_board_chips_sort_and_read_only_filter(demo):
     prefs = score.load_prefs()
     scored = app.load_scored(c, prefs)
     reads = {j["job_id"]: "read" for j in scored}
-    first = scored[0]["job_id"]
-    reads[first] = "pending"
-    reads[scored[1]["job_id"]] = "needs_browser"
+    first, second = scored[0], scored[1]
+    reads[first["job_id"]] = "pending"
+    reads[second["job_id"]] = "needs_browser"
+    first["is_read"], first["likelihood"] = False, 64
+    second["is_read"], second["likelihood"] = False, 42
+    second["reasons"] = ["keyword estimate"]
+    if len(scored) > 2:
+        scored[2]["is_read"] = True
+        scored[2]["reasons"] = ["Likelihood 70% — read full advert: test"]
     body, script = jobs_page.build(scored, prefs, {}, [], reads=reads)
     order = [x.split('data-job="')[1].split('"')[0] for x in body.split('class="cvslot"')[1:]]
-    assert order[-2:] == [first, scored[1]["job_id"]] or set(order[-2:]) == {first, scored[1]["job_id"]}
-    assert "not read yet" in body and "needs browser read" in body and 'id="ronly" checked' in body
+    assert order.index(first["job_id"]) < order.index(second["job_id"])
+    assert "not read yet" in body and "needs browser read" in body and 'id="ronly"' in body
     assert 'data-run="advert_read"' in body and 'class="btn xs icon ghost nfm"' in body
     assert "people-manager role" in script and "ronly" in script
-    plain, _ = jobs_page.build(scored, prefs, {}, [])                     # old callers: no chips, filter off
-    assert "not read yet" not in plain and 'id="ronly" checked' not in plain
+    plain, _ = jobs_page.build(scored, prefs, {}, [])                     # old callers: no read-state chips
+    assert "needs browser read" not in plain and 'id="ronly" checked' not in plain
 
 
 def test_cli_read_skip_feedback(demo, capsys):

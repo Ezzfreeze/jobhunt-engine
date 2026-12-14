@@ -23,10 +23,17 @@ advert. They are not equal, and Legwork tells you which one you are looking at.
 A rules-based read (no AI available) still counts as a read, is labelled as such, and is far better than
 judging the title. See [Reading adverts](ADVERT_READING.md).
 
-## The score is not the same number
+## One headline number; ranking factors explain the order
 
-The board row shows a **score** in points (0-100). That score is built from the likelihood plus your other
-rules:
+Every role’s headline is its **likelihood**, displayed as a percentage (or `est. NN%` until a person or AI
+reads the advert). When track-record calibration is available for a genuinely read advert, the calibrated
+likelihood is the displayed and sorted value. Unread estimates remain capped at 65%.
+
+Roles are ranked by the displayed likelihood, with the existing composite points value breaking ties and
+continuing to drive the existing eligibility bar. The points are not a second headline: fit, pay, location,
+speed, track bonus and freshness remain visible as **ranking factors** in explanations.
+
+The ranking factors add up as follows:
 
 | Part | Weight |
 |---|---|
@@ -35,11 +42,8 @@ rules:
 | Location and work style | 15 |
 | Time to hire | 5 |
 
-A small track bonus and a freshness bonus are added on top. The likelihood is the number that matters most,
-which is why it carries 60 of the 100 points.
-
-You may notice two numbers on screen: the points on the row and the likelihood percentage. A single
-headline number is coming in the next release.
+A small track bonus and a freshness bonus are added on top. These values explain ranking and remain
+available in the role’s why/detail view; they are not a separate displayed score.
 
 ## The caps that keep it honest
 
@@ -48,15 +52,15 @@ Hard rules stop a flattering title from overselling a role:
 - **Unread adverts cap at 65%.** Only a real read can go above.
 - **A missing essential caps at 35%, or 25% with two or more.** A registration, licence, clearance or degree
   you don't have is a hard barrier, however well the rest fits.
-- **Likelihood under 20% caps the score at 30.** The role drops off the board.
-- **Likelihood under 40% caps the score at 44.** That is just below the default board bar of 45, so pay or
-  location can't rescue a long shot.
-- **A hybrid role outside your commute caps at 44.** Only a read can lift it.
+- **Likelihood under 20% caps the internal ranking factors at 30.** The role drops off the board.
+- **Likelihood under 40% caps the internal ranking factors at 44.** That is just below the default
+  eligibility bar of 45, so pay or location can't rescue a long shot.
+- **A hybrid role outside your commute caps the internal ranking factors at 44.** Only a read can lift it.
 - **An on-site role outside your commute is excluded outright.** Legwork assumes you won't relocate. If that
   is wrong for you, widen `location.commutable` in your settings.
 
-The board bar is `report.min_score_to_list` (default 45). The morning digest uses a separate likelihood
-floor, `digest.min_likelihood` (default 65).
+The existing eligibility bar is `report.min_score_to_list` (default 45). The morning digest uses a separate
+likelihood floor, `digest.min_likelihood` (default 65).
 
 ## Commute
 

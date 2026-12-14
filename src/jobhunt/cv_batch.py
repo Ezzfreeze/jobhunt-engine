@@ -27,16 +27,22 @@ def main():
 
     conn = dbmod.init_db()
     rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? ORDER BY score DESC", (bar,)).fetchall()
+    from . import score
+    from . import advert_read, track_record
+    track_record.load_model(conn, prefs=prefs)
+    reads = advert_read.read_states(conn, [r["job_id"] for r in rows])
+    reads = {row["job_id"]: ("read" if reads.get(row["job_id"]) == "read" and score.advert_is_read(dict(row))
+                              else reads.get(row["job_id"])) for row in rows}
+    jobs = score.decorate_jobs([dict(r) for r in rows], prefs=prefs, conn=conn, reads=reads)
 
     built = skipped = 0
-    for r in rows:
-        j = dict(r)
+    for j in jobs:
         if srcs is not None and (j.get("source") or "") not in srcs:
             skipped += 1
             continue
         out = cvmod.build(j)
         built += 1
-        print(f"  [{j['score']:>3}] {str(j.get('track'))[:5]:5} {str(j.get('title'))[:40]:40} @ {str(j.get('company'))[:18]:18} -> {os.path.basename(out['pdf'])}")
+        print(f"  {j.get('likelihood_label', '—'):>12} {str(j.get('track'))[:5]:5} {str(j.get('title'))[:40]:40} @ {str(j.get('company'))[:18]:18} -> {os.path.basename(out['pdf'])}")
     print(f"\nBuilt {built} tailored CVs (docx + pdf) in ~/.jobhunt/cv/  (skipped {skipped} other-source jobs).")
 
 

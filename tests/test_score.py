@@ -63,6 +63,15 @@ def test_employer_exclude():
 def test_job_id_stable():
     assert score.job_id(job()) == score.job_id(job())
 
+
+def test_likelihood_ranking_uses_points_only_for_ties():
+    rows = [
+        {"likelihood": 62, "score": 99},
+        {"likelihood": 80, "score": 40},
+        {"likelihood": 80, "score": 70},
+    ]
+    assert score.sort_by_likelihood(rows) == [rows[2], rows[1], rows[0]]
+
 def test_title_exclude_matches_title_only():
     from jobhunt import score
     prefs = {"scoring": {"hard_exclude": [], "employer_exclude": [], "title_exclude": ["accountant", "fp&a"]}}

@@ -30,12 +30,13 @@ def _digest_card(prefs=None, c=None):
     n = d['strong']
     if n:
         head = f"{n} new strong match{'es' if n != 1 else ''} today"
+        from . import score
         rows = ''.join(
             f'<a class="dg-row" href="#discover" data-digest-job="{_e(str(m["job_id"]))}">'
             f'<span class="dg-info"><b>{_e(str(m["title"] or "Role"))}</b>'
             f'<span class="dg-meta">{_e(str(m["company"] or ""))}</span>'
             f'<span class="dg-why">{_e(m["reason"])}</span></span>'
-            f'<span class="dg-pct" title="Likelihood from reading the full advert">{m["likelihood"]}%</span></a>'
+            f'<span class="dg-pct" title="Likelihood from reading the full advert">{score.likelihood_label(m["likelihood"], True)}</span></a>'
             for m in d['matches'][:5])
         more = f'<div class="dg-empty">+ {n - 5} more in Discover</div>' if n > 5 else ''
         body = rows + more
@@ -89,9 +90,14 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
     for idx, j in enumerate(listed):
         jid = str(j.get('job_id') or '')
         pay = pay_by_id[jid] if (pay_by_id is not None and jid in pay_by_id) else compact_pay(j)
+        from . import score
         entry = {
             'title': j.get('title'), 'company': j.get('company'), 'workstyle': j.get('workstyle'),
-            'location': j.get('location'), 'score': j.get('score'), 'source': j.get('source'),
+            'location': j.get('location'), 'likelihood': j.get('likelihood', score.likelihood_of(j)),
+            'is_read': bool(j.get('is_read')) if j.get('is_read') is not None else score.advert_is_read(j),
+            'track_record_adjusted': (j.get('display_likelihood') if j.get('is_read') else None),
+            '_ranking_score': j.get('_ranking_score', j.get('score')),
+            'ranking_factors': score.ranking_factors(j), 'source': j.get('source'),
             'id': jid, 'pay': pay, 'saved': jid in saved_set,
             'why': '; '.join((j.get('reasons') or [])[:5]),
         }
@@ -101,7 +107,9 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         elif desc:
             entry['has_desc'] = 1
         roles.append(entry)
-    records = [{k: a.get(k) for k in ('app_id', 'stage', 'company', 'title', 'applied_at', 'job_id')} for a in apps]
+    records = [{k: a.get(k) for k in ('app_id', 'stage', 'company', 'title', 'applied_at', 'job_id',
+                                           'pay', 'likelihood', 'likelihood_label', 'is_read', '_ranking_score')}
+               for a in apps]
     first = (str(candidate or '').strip().split() or [''])[0]
     data = json.dumps({'roles': roles, 'records': records, 'first': first}, default=str,
                       separators=(',', ':')).replace('<', r'\u003c')

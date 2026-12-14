@@ -158,15 +158,21 @@ def cmd_board(a):
     if not rows:
         print("Board is empty - run `jobhunt run` (or `jobhunt demo` to look around).")
     for r in rows:
-        like = f"{r['likelihood']}%" if r["likelihood"] is not None else "-"
-        print(f"[{r['score']:>3}] {r['job_id']}  {str(r['title'])[:42]:42} {str(r['company'])[:22]:22} "
-              f"{str(r['workstyle'] or ''):7} like {like:>4}  {r['pay'] or ''}")
+        factors = r.get("ranking_factors") or {}
+        factor_text = (f"fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · loc {factors.get('location', 0)} · "
+                       f"speed {factors.get('speed', 0)} · track {factors.get('track_bonus', 0)}")
+        print(f"{r['likelihood_label']:>12} {r['job_id']}  {str(r['title'])[:42]:42} {str(r['company'])[:22]:22} "
+              f"{str(r['workstyle'] or ''):7}  {r['pay'] or ''}  [{factor_text}]")
     return 0
 
 
 def cmd_job(a):
     from . import tools
-    _print_json(tools.get_job(a.job_id))
+    from .score import ranking_factors
+    job = tools.get_job(a.job_id)
+    if "error" not in job:
+        job["ranking_factors"] = ranking_factors(job)
+    _print_json(job)
     return 0
 
 
@@ -333,7 +339,7 @@ def cmd_read(a):
             print(json.dumps(rows, indent=1, ensure_ascii=False))
         else:
             for r in rows:
-                print(f"  {r['job_id']}  {r['score']:>3}  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
+                print(f"  {r['job_id']}  est. {r.get('likelihood', '—')}%  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
             print(f"{len(rows)} role(s) need a browser read.")
         return 0
     res = advert_read.run(limit=a.limit, job_id=a.job, provider=a.provider, trigger="cli", min_chars=a.min_chars,
@@ -343,7 +349,7 @@ def cmd_read(a):
         return 0
     print(f"Read {res['read']} advert(s) with {res['provider']} - {res['note']}")
     for j in res["jobs"]:
-        print(f"  {j['job_id']}  quick score {j['pre']:>3} -> likelihood {j['likelihood']:>3}%  {str(j['title'])[:50]}  ({j['method']})")
+        print(f"  {j['job_id']}  {j['likelihood']:>3}% likely  {str(j['title'])[:50]}  ({j['method']})")
     if res["needs_browser"]:
         print(f"  {res['needs_browser']} need a browser read (LinkedIn/Indeed/bot checks) - use Apply/your AI, or open them yourself.")
     if not res["read"] and not res["candidates"]:
@@ -420,7 +426,7 @@ def cmd_review(a):
     res = tools.record_review(a.job_id, a.likelihood, a.reason, _semi(a.haves), _semi(a.gaps))
     if "error" in res:
         return _err(res["error"])
-    print(f"{a.job_id}: likelihood {res['likelihood']}% -> score {res['new_score']}"
+    print(f"{a.job_id}: {res['likelihood']}% likely"
           + ("" if res["on_board"] else " (off the board)"))
     return 0
 
@@ -811,11 +817,11 @@ def build_parser():
     p.add_argument("--allow-remote-chat", action="store_true",
                    help="allow the chat panel when --host is not 127.0.0.1 (not recommended)")
 
-    p = add("board", cmd_board, "List open roles above the bar")
+    p = add("board", cmd_board, "List open roles by likelihood above the existing eligibility bar")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
     p.add_argument("--min-score", type=int); p.add_argument("--json", action="store_true")
 
-    p = add("job", cmd_job, "Show one job in full (advert text, score reasons, reviews)")
+    p = add("job", cmd_job, "Show one job in full (advert, likelihood, ranking factors and reviews)")
     p.add_argument("job_id")
 
     p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")

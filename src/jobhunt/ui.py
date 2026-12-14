@@ -140,6 +140,8 @@ table.t tbody tr:hover .sel,.sel:focus{border-color:var(--ctl,var(--gray-300));c
 a.tt{font-weight:500;color:var(--gray-1000)}a.tt:hover{text-decoration:underline;text-underline-offset:3px}
 .lnk{color:var(--gray-700);font-size:12px;margin-left:6px}.lnk:hover{color:var(--gray-1000)}
 table.jobs td.role{white-space:nowrap}
+table.jobs td.factors-col{white-space:normal;font-size:11px;line-height:1.35;color:var(--gray-700)}
+table.jobs .factors-col{white-space:normal}
 table.jobs .acts{align-items:center}
 table.jobs .btn.xs{gap:6px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
