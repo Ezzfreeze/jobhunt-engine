@@ -13,6 +13,7 @@ PREFS = {
     "location": {
         "commutable": ["plymouth", "tavistock", "ivybridge", "saltash", "south hams"],
         "search_town": "Plymouth",
+        "search_postcode": "PL1 1AA",
         "search_radius_miles": 25,
         "commute_minutes_max": 45,
         "remote_ok": True,
@@ -204,9 +205,10 @@ def test_job_location_decides_when_the_advert_names_no_place():
 
 # ------------------------------------------------------------------ postcodes (fix round 3)
 def test_commutable_postcode_areas_default_and_explicit():
-    """location.commutable_postcodes wins; unset, it derives "PL" + the area of search_postcode."""
-    assert commute.commutable_postcodes(prefs()) == ["PL"]
-    assert commute.commutable_postcodes(prefs(search_postcode="TQ1 1AA")) == ["PL", "TQ"]
+    """location.commutable_postcodes wins; unset, it is the area of search_postcode - never a built-in area."""
+    assert commute.commutable_postcodes(prefs()) == ["PL"]                      # from search_postcode
+    assert commute.commutable_postcodes(prefs(search_postcode=None)) == []      # no built-in area
+    assert commute.commutable_postcodes(prefs(search_postcode="TQ1 1AA")) == ["TQ"]
     assert commute.commutable_postcodes(prefs(commutable_postcodes=["PL", "TQ"])) == ["PL", "TQ"]
     assert commute.commutable_postcodes(prefs(commutable_postcodes=["pl1 1ae"])) == ["PL"]
 

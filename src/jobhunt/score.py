@@ -77,7 +77,7 @@ def is_commutable(job, prefs):
     if any(c in loc for c in prefs["location"]["commutable"]):
         return True
     # A postcode location ("PL1 1AE") is commutable when its AREA is on location.commutable_postcodes
-    # (see commute.py) - without this, a Plymouth-postcode role would be excluded as "outside commute".
+    # (see commute.py) - without this, a postcode-only role near home would be excluded as "outside commute".
     try:
         from . import commute
         return commute.known_place(job.get("location"), prefs)
@@ -314,8 +314,8 @@ def score_job(job, prefs=None):
         total = min(total, 44)  # gate: below the board bar (45) - pay/location can't rescue a long shot
     if far:
         total = min(total, 44)  # hybrid but not local: below the bar unless someone reads it and overrides
-    # Commute check (commute.py): "2 days a week in Birmingham" is a non-starter for someone in
-    # Plymouth, however good the title. Cap the pre-score low and flag why - never exclude, so a
+    # Commute check (commute.py): "2 days a week in Birmingham" is a non-starter for someone who
+    # lives far from Birmingham, however good the title. Cap the pre-score low and flag why - never exclude, so a
     # deliberate search still finds it under the filter. Off with location.commute_check = false.
     commute_flags, commute_note = [], ""
     try:

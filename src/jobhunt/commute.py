@@ -3,7 +3,7 @@
 
 A hybrid advert that says "2 days a week in Birmingham" passes a title/keyword pre-filter (the
 role reads as an analyst job, the pay is fine), so it used to be fetched and sent to an AI for a
-full read - and then sat on the board looking like a real option. The person in Plymouth can
+full read - and then sat on the board looking like a real option. Someone who lives two hundred miles away can
 never attend those days, so the read is wasted and the board is cluttered.
 
 This module reads the advert text (title + description + location) and answers two questions:
@@ -30,7 +30,7 @@ This module reads the advert text (title + description + location) and answers t
         unknown     nothing clear enough to decide - never guess, and never too_far
 
     The job's own location field wins over a place named in the advert text: a role listed in
-    Plymouth stays local even when the description says "5 days a week in Wiltshire". Country and
+    the person's home town stays local even when the description says "5 days a week in Wiltshire". Country and
     region words ("United Kingdom", "England", "Remote", "Nationwide", "Various", "Multiple
     locations") are not places at all, so a job whose only location is one of those is unknown.
 
@@ -42,7 +42,7 @@ Preferences (profile/preferences.json -> "location"):
     commutable      places the person will travel to
     commutable_postcodes
                     postcode areas the person will travel into, e.g. ["PL", "TQ"]. Default when
-                    unset: "PL" plus the area of search_postcode ("TQ1 1AA" adds "TQ")
+                    unset: the area of search_postcode ("TQ1 1AA" -> ["TQ"]); none if that is unset too
     search_postcode home postcode, used to derive the default postcode areas
     search_town     home town
     remote_ok       false -> remote-only roles are too_far too
@@ -128,7 +128,6 @@ _GENERIC_PLACES = frozenset({
 _POSTCODE = re.compile(r"^[A-Z]{1,2}\d{1,2}[A-Z]?(?:\s*\d[A-Z]{2})?$", re.I)
 # a UK postcode anywhere in a place string: "PL1 1AE", "PL11AE", "Bristol BS10" -> the area letters
 _POSTCODE_AREA = re.compile(r"\b([A-Z]{1,2})\d{1,2}[A-Z]?(?:\s*\d[A-Z]{2})?\b", re.I)
-DEFAULT_POSTCODE_AREA = "PL"    # the home area when no search_postcode says otherwise
 
 _FULLY_REMOTE = re.compile(r"\b(?:fully|100%\s*|completely|entirely|permanently|totally|purely)\s*remote\b", re.I)
 _REMOTE_ROLE = re.compile(r"\bremote[-\s]?(?:first|role|position|job|working|work|based)\b|\bwork(?:ing)?\s+from\s+home\b|"
@@ -485,13 +484,11 @@ def commutable_postcodes(prefs) -> list:
     """The postcode areas the person will commute into, e.g. ["PL", "TQ"].
 
     location.commutable_postcodes wins when it is set (an entry may be an area or a full postcode).
-    Otherwise the default is derived: "PL" plus the area of location.search_postcode, so a Plymouth
-    search keeps PL local while SE / NN / EX / TQ postcodes stay outside unless listed."""
+    Otherwise the default is derived from location.search_postcode alone ("PL9 7AA" -> ["PL"]), so
+    other postcode areas stay outside unless listed. No postcode and no list -> [] (towns still match)."""
     loc = (prefs or {}).get("location") or {}
     explicit = loc.get("commutable_postcodes")
-    areas = [_norm_area(v) for v in explicit] if explicit else [DEFAULT_POSTCODE_AREA]
-    if not explicit:
-        areas.append(postcode_area(loc.get("search_postcode")))
+    areas = [_norm_area(v) for v in explicit] if explicit else [postcode_area(loc.get("search_postcode"))]
     out = []
     for a in areas:
         if a and a not in out:
@@ -595,7 +592,7 @@ def classify(job, prefs=None, office_text=None) -> dict:
 
     # The job's own location field is the structured source of truth: when it names a place on the
     # commutable list (town or postcode area), the role is local even if the advert text mentions
-    # another office - "Rail Senior Quantity Surveyor", location Plymouth, "5 days a week in
+    # another office - "Rail Senior Quantity Surveyor", location Exeter, "5 days a week in
     # Wiltshire" is local. Explicit switches above still win.
     if not remote_only and location_local:
         out.update(verdict="local", reason=f"the job is in {location}, inside your commute")

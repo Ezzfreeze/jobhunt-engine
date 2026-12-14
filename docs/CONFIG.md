@@ -47,7 +47,7 @@ Hourly and day rates are converted to annual figures (37.5 h × 52 weeks; about 
 
 ### Commute check
 
-Hybrid adverts often name their office days in the text: "2 days a week in Birmingham", "hybrid (3 days office)", "office-based in Leeds". Those roles pass a title/keyword pre-filter, so they used to be fetched and sent to your AI even though nobody in Plymouth can attend them. The commute check reads those office days and classifies each open role:
+Hybrid adverts often name their office days in the text: "2 days a week in Birmingham", "hybrid (3 days office)", "office-based in Leeds". Those roles pass a title/keyword pre-filter, so they used to be fetched and sent to your AI even though you could never attend them. The commute check reads those office days and classifies each open role:
 
 | Verdict | Meaning |
 |---|---|
