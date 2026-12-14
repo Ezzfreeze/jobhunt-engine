@@ -12,7 +12,7 @@ HEALTH = {  # label, chip class
 }
 RUN_STATUS = {"ok": ("Success", "c-green"), "warn": ("Degraded", "c-amber"), "failed": ("Failed", "c-red")}
 RUN_FILL = {"ok": "var(--green-700)", "warn": "var(--amber-700)", "failed": "var(--red-700)"}
-METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local", "portal": "bun"}
+METHOD = {"scheduler": "scheduler", "browser": "chrome", "gmail": "gmail", "scraper": "jobspy", "ai": "claude", "builder": "local", "portal": "bun", "imap": "imap"}
 SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts"}
 ATTN = ("warn", "stale", "failed", "never")
 
