@@ -1,0 +1,375 @@
+{
+  "fixture": {
+    "jobs": 1024,
+    "applications": 50,
+    "advert_reads": 200,
+    "runs_added": 150
+  },
+  "routes": {
+    "/": {
+      "median_ms": 1397.31,
+      "p90_ms": 1525.79,
+      "median_bytes": 1568273,
+      "median_sql": 159,
+      "samples_ms": [
+        1525.79,
+        1463.12,
+        1397.31,
+        1364.59,
+        1113.97
+      ],
+      "samples_bytes": [
+        1568273,
+        1568273,
+        1568273,
+        1568273,
+        1568273
+      ],
+      "sql_queries_per_request": [
+        159,
+        159,
+        159,
+        159,
+        159
+      ],
+      "kind": "html"
+    },
+    "/jobs": {
+      "median_ms": 1193.35,
+      "p90_ms": 1235.84,
+      "median_bytes": 1568273,
+      "median_sql": 159,
+      "samples_ms": [
+        1235.84,
+        1193.35,
+        1223.91,
+        1139.29,
+        1093.71
+      ],
+      "samples_bytes": [
+        1568273,
+        1568273,
+        1568273,
+        1568273,
+        1568273
+      ],
+      "sql_queries_per_request": [
+        159,
+        159,
+        159,
+        159,
+        159
+      ],
+      "kind": "html"
+    },
+    "/pipeline": {
+      "median_ms": 1201.18,
+      "p90_ms": 1466.7,
+      "median_bytes": 1568273,
+      "median_sql": 159,
+      "samples_ms": [
+        1156.8,
+        1144.05,
+        1465.33,
+        1466.7,
+        1201.18
+      ],
+      "samples_bytes": [
+        1568273,
+        1568273,
+        1568273,
+        1568273,
+        1568273
+      ],
+      "sql_queries_per_request": [
+        159,
+        159,
+        159,
+        159,
+        159
+      ],
+      "kind": "html"
+    },
+    "/automations": {
+      "median_ms": 47.32,
+      "p90_ms": 50.27,
+      "median_bytes": 87195,
+      "median_sql": 41,
+      "samples_ms": [
+        45.24,
+        50.27,
+        48.96,
+        47.32,
+        43.4
+      ],
+      "samples_bytes": [
+        87195,
+        87195,
+        87195,
+        87195,
+        87195
+      ],
+      "sql_queries_per_request": [
+        41,
+        41,
+        41,
+        41,
+        41
+      ],
+      "kind": "html"
+    },
+    "/insights": {
+      "median_ms": 41.84,
+      "p90_ms": 47.98,
+      "median_bytes": 31250,
+      "median_sql": 50,
+      "samples_ms": [
+        39.72,
+        41.84,
+        34.62,
+        46.89,
+        47.98
+      ],
+      "samples_bytes": [
+        31250,
+        31250,
+        31250,
+        31250,
+        31250
+      ],
+      "sql_queries_per_request": [
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "kind": "html"
+    },
+    "/track-record": {
+      "median_ms": 64.45,
+      "p90_ms": 74.25,
+      "median_bytes": 33479,
+      "median_sql": 52,
+      "samples_ms": [
+        72.76,
+        74.25,
+        64.45,
+        63.71,
+        61.71
+      ],
+      "samples_bytes": [
+        33479,
+        33479,
+        33479,
+        33479,
+        33479
+      ],
+      "sql_queries_per_request": [
+        52,
+        52,
+        52,
+        52,
+        52
+      ],
+      "kind": "html"
+    },
+    "/profile": {
+      "median_ms": 59.69,
+      "p90_ms": 72.49,
+      "median_bytes": 62797,
+      "median_sql": 93,
+      "samples_ms": [
+        59.17,
+        50.61,
+        59.69,
+        72.49,
+        66.15
+      ],
+      "samples_bytes": [
+        62797,
+        62797,
+        62797,
+        62797,
+        62797
+      ],
+      "sql_queries_per_request": [
+        93,
+        93,
+        93,
+        93,
+        93
+      ],
+      "kind": "html"
+    },
+    "/alerts-setup": {
+      "median_ms": 31.99,
+      "p90_ms": 53.59,
+      "median_bytes": 50900,
+      "median_sql": 37,
+      "samples_ms": [
+        53.59,
+        30.23,
+        33.7,
+        30.18,
+        31.99
+      ],
+      "samples_bytes": [
+        50900,
+        50900,
+        50900,
+        50900,
+        50900
+      ],
+      "sql_queries_per_request": [
+        37,
+        37,
+        37,
+        37,
+        37
+      ],
+      "kind": "html"
+    },
+    "/state": {
+      "median_ms": 1145.5,
+      "p90_ms": 1187.89,
+      "median_bytes": 428986,
+      "median_sql": 24,
+      "samples_ms": [
+        1145.5,
+        1178.04,
+        1187.89,
+        1075.2,
+        1028.89
+      ],
+      "samples_bytes": [
+        428986,
+        428986,
+        428986,
+        428986,
+        428986
+      ],
+      "sql_queries_per_request": [
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "kind": "json"
+    },
+    "/apply-queue/section": {
+      "median_ms": 11.27,
+      "p90_ms": 13.42,
+      "median_bytes": 28,
+      "median_sql": 20,
+      "samples_ms": [
+        11.27,
+        10.26,
+        9.67,
+        13.42,
+        12.92
+      ],
+      "samples_bytes": [
+        28,
+        28,
+        28,
+        28,
+        28
+      ],
+      "sql_queries_per_request": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "kind": "html"
+    },
+    "/tasks": {
+      "median_ms": 6.64,
+      "p90_ms": 7.41,
+      "median_bytes": 2,
+      "median_sql": 10,
+      "samples_ms": [
+        7.41,
+        6.64,
+        7.26,
+        6.35,
+        6.2
+      ],
+      "samples_bytes": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "sql_queries_per_request": [
+        10,
+        10,
+        10,
+        10,
+        10
+      ],
+      "kind": "json"
+    },
+    "/trust": {
+      "median_ms": 10.39,
+      "p90_ms": 27.8,
+      "median_bytes": 18,
+      "median_sql": 9,
+      "samples_ms": [
+        10.39,
+        27.8,
+        9.86,
+        8.7,
+        11.49
+      ],
+      "samples_bytes": [
+        18,
+        18,
+        18,
+        18,
+        18
+      ],
+      "sql_queries_per_request": [
+        9,
+        9,
+        9,
+        9,
+        9
+      ],
+      "kind": "json"
+    },
+    "/profile/job/001977b53bcfa368": {
+      "median_ms": 7.81,
+      "p90_ms": 8.52,
+      "median_bytes": 54,
+      "median_sql": 9,
+      "samples_ms": [
+        7.81,
+        8.52,
+        8.49,
+        7.61,
+        7.61
+      ],
+      "samples_bytes": [
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sql_queries_per_request": [
+        9,
+        9,
+        9,
+        9,
+        9
+      ],
+      "kind": "json"
+    }
+  },
+  "seed": 710
+}
