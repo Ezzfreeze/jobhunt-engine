@@ -90,8 +90,14 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     assert status == 200
     assert "Legwork" in html and "· Legwork</title>" in html
     assert 'class="lw-mark"' in html and mark_path in html
-    assert "prefers-color-scheme:dark" in html and "html:not([data-theme=light])" in html
-    assert "html[data-theme=dark]" in html and ".lw-mark>rect{fill:var(--lw-bg)}" in html
+    # theme CSS may be inline or in the versioned /assets/*.css the page links to
+    css = html
+    for href in re.findall(r'href="(/assets/[^"]+\.css[^"]*)"', html):
+        a_status, a_raw = client.get(href)
+        assert a_status == 200, href
+        css += a_raw.decode("utf-8")
+    assert "prefers-color-scheme:dark" in css and "html:not([data-theme=light])" in css
+    assert "html[data-theme=dark]" in css and ".lw-mark>rect{fill:var(--lw-bg)}" in css
     assert 'href="/favicon.svg"' in html
     assert "· JobHunt</title>" not in html and ">JobHunt</a>" not in html
 
