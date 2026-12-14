@@ -383,6 +383,24 @@ def register_fetcher(name, match, fetch, first=True):
     return f
 
 
+def _page_main_text(page: str) -> str:
+    """Visible page text, preferring <main> and excluding recommendations."""
+    main = re.search(r"<main\b.*?</main>", page, re.S | re.I)
+    content = main.group(0) if main else page
+    for tag in ("aside", "nav", "footer", "header"):
+        content = re.sub(rf"<{tag}\b.*?</{tag}\s*>", " ", content, flags=re.S | re.I)
+    content = re.split(
+        r"<(?:section|div|ul|ol)\b(?=[^>]*(?:id|class|aria-label)=[\"'][^\"']*"
+        r"(?:similar|related|recommend|suggested|other[-_ ]jobs)[^\"']*[\"'])[^>]*>",
+        content, maxsplit=1, flags=re.I)[0]
+    content = re.split(r"<h[1-6]\b[^>]*>[^<]*(?:similar|related|recommended|other jobs)[^<]*</h[1-6]\s*>",
+                       content, maxsplit=1, flags=re.S | re.I)[0]
+    content = re.split(r"<(?:div|section|ul|ol)\b(?=[^>]*(?:id|class|aria-label)=[\"'][^\"']*"
+                       r"(?:similar|related|recommend|suggested|other[-_ ]jobs)[^\"']*[\"'])[^>]*>",
+                       content, maxsplit=1, flags=re.I)[0]
+    return _strip_tags(content)
+
+
 def visible_text(page: str) -> str:
     """Readable text of an advert page: JSON-LD JobPosting description if present, else <main>/<body> text."""
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.S | re.I):
@@ -397,8 +415,39 @@ def visible_text(page: str) -> str:
                 if len(desc) > 200:
                     head = " · ".join(str(it.get(k) or "") for k in ("title",) if it.get(k))
                     return (head + "\n" + desc).strip()
-    m = re.search(r"<main\b.*?</main>", page, re.S | re.I)
-    return _strip_tags(m.group(0) if m else page)
+    return _page_main_text(page)
+
+
+CLOSED_PHRASES = (
+    "this vacancy has now closed",
+    "this vacancy has now been closed",
+    "no longer accepting applications",
+    "this job is no longer available",
+    "job no longer available",
+    "position has been filled",
+    "this job has expired",
+    "applications for this role have closed",
+    "the closing date for this vacancy has passed",
+)
+
+
+def closed_evidence(text: str) -> str | None:
+    """Return the first conservative closure phrase present in the supplied advert text."""
+    normal = re.sub(r"\s+", " ", str(text or "")).strip()
+    lower = normal.lower()
+    for phrase in CLOSED_PHRASES:
+        idx = lower.find(phrase)
+        if idx >= 0:
+            return normal[idx:idx + len(phrase)]
+    return None
+
+
+def _is_search_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    parts = {p.lower() for p in urllib.parse.unquote(parsed.path).split("/") if p}
+    keys = {k.lower() for k in urllib.parse.parse_qs(parsed.query)}
+    return (not parts or bool(parts & {"search", "find", "results"})
+            or bool(keys & {"q", "query", "search", "keywords", "location", "page", "radius"}))
 
 
 def _strip_tags(s: str) -> str:
@@ -455,13 +504,21 @@ class _Http:
         try:
             status, body = self._get(url)
         except urllib.error.HTTPError as e:
+            if e.code in (404, 410) and not _is_search_url(url):
+                return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {e.code}")
             st = "needs_browser" if e.code in (403, 429, 503) else "failed"
             return Fetched(origin=f"http:{host}", status=st, note=f"HTTP {e.code}")
         except Exception as e:
             return Fetched(origin=f"http:{host}", status="failed", note=f"fetch failed: {e}"[:160])
+        if status in (404, 410) and not _is_search_url(url):
+            return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {status}")
         if CHALLENGE.search(body[:20000]) and len(_strip_tags(body)) < 2500:
             return Fetched(origin=f"http:{host}", status="needs_browser", note="bot check page - open it in your browser")
         text = visible_text(body)
+        page_text = _page_main_text(body)
+        evidence = closed_evidence(page_text)
+        if evidence:
+            return Fetched(text=page_text, origin=f"http:{host}", status="closed", note=evidence)
         if len(text) < 300:
             return Fetched(text=text, origin=f"http:{host}", status="thin", note="page had little readable text")
         return Fetched(text=text, origin=f"http:{host}", status="ok")
@@ -760,10 +817,21 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     notes, feedback = notes_text(), feedback_text()
     grounding_text = profile + "\n" + notes
 
-    # 1) fetch (sequential + polite), cache every outcome
+    # 1) fetch (sequential + polite), cache every outcome; closed adverts skip the AI entirely
     ready, needs_browser, failed = [], [], []
+    closed = 0
     for j in wanted:
         f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
+        if f.status == "closed":
+            c.commit()  # tools.mark_closed writes via its own connection
+            from . import tools
+            evidence = f.note or "HTTP 404/410 on the job URL"
+            res = tools.mark_closed(j["job_id"], evidence, url=j.get("url"), source="fetch")
+            if res.get("ok"):
+                closed += 1
+            else:
+                failed.append((j, Fetched(origin=f.origin, status="failed", note=res.get("error", "could not record closure"))))
+            continue
         _cache_put(c, j["job_id"], f)
         if f.status == "ok" or (f.status == "thin" and len(f.text) >= 200):
             ready.append((j, f))
@@ -820,6 +888,8 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
 
     n = len(results)
     bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
+    if closed:
+        bits.append(f"{closed} closed")
     n_skip = int(skipped.get("too_far") or 0)
     if n_skip:
         why = f" ({'; '.join(skipped.get('examples') or [])})" if skipped.get("examples") else ""
@@ -846,7 +916,7 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     except Exception:
         pass
     log(f"Advert reading: {note}")
-    return {"read": n, "promoted": promoted, "dropped": dropped, "needs_browser": len(needs_browser),
+    return {"read": n, "promoted": promoted, "dropped": dropped, "closed": closed, "needs_browser": len(needs_browser),
             "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
             "provider": key if ai else "rules", "note": note, "candidates": len(cands),
             "skipped_too_far": n_skip,

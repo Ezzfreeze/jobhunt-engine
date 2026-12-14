@@ -398,6 +398,15 @@ def cmd_skip(a):
     return 0
 
 
+def cmd_closed(a):
+    from . import tools
+    res = tools.mark_closed(a.job_id, a.evidence, url=a.url, source=a.source)
+    if not res.get("ok"):
+        return _err(res["error"])
+    print(f"Closed '{res['title']}' at {res['company']}: {res['evidence']}")
+    return 0
+
+
 def cmd_feedback(a):
     from . import fit_feedback
     if a.fact == "remove":
@@ -897,6 +906,11 @@ def build_parser():
     p.add_argument("job_id"); p.add_argument("--reason", help="one line, e.g. 'people-manager role'")
     p.add_argument("--chip", action="append", help="wrong level | people-manager role | wrong sector | too far | "
                                                   "pay too low | not my skills (repeatable)")
+
+    p = add("closed", cmd_closed, "Record a filled, expired or closed advert with evidence")
+    p.add_argument("job_id"); p.add_argument("--evidence", required=True, help="short exact quote from the page")
+    p.add_argument("--url", help="page that showed the closure")
+    p.add_argument("--source", choices=("browser", "fetch", "person"), default="browser")
 
     p = add("feedback", cmd_feedback, "List or remove your 'not for me' feedback (removing puts the job back)")
     fs = p.add_subparsers(dest="fact", metavar="<action>")

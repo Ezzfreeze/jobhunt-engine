@@ -491,7 +491,10 @@ class Handler(BaseHTTPRequestHandler):
             "(SELECT e.source FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
             "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_source, "
             "(SELECT e.ref FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
-            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref "
+            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref, "
+            "(SELECT e.note FROM app_events e WHERE e.app_id=a.app_id AND "
+            "(e.kind='closed' OR (e.kind='note' AND e.note LIKE 'advert closed%')) "
+            "ORDER BY e.at DESC LIMIT 1) closed_note "
             "FROM applications a")]
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep

@@ -279,6 +279,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         detail = ""
         if stg == "prepared":
             detail = '<div class="dimmer" style="font-size:12px">Waiting for you to submit - Legwork marks it applied when the confirmation email arrives</div>'
+        elif stg == "closed" and a.get("closed_note"):
+            detail = f'<div class="dimmer" style="font-size:12px">{e(a["closed_note"])}</div>'
         elif stg == "applied" and a.get("confirmation_at"):
             proof = (str(a.get("confirmation_source") or "email") + " message " + str(a.get("confirmation_ref") or ""))
             detail = (f'<div class="dimmer" style="font-size:12px" title="{e(proof)}">'

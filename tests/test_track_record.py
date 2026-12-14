@@ -87,6 +87,23 @@ def test_dataset_excludes_missing_outcome_open_and_obeys_21_day_window():
     assert summary["no_outcome_logged"] == 2
 
 
+def test_dataset_excludes_pre_application_closure_from_calibration():
+    c = _connection()
+    _add(c, 1, stage="closed", day="2025-01-01")
+    c.execute("INSERT INTO app_events VALUES (?,?,?,?,?,?,?)",
+              (1, 1, "2025-01-02", "closed", "browser", "https://example.test/1", "This vacancy has now closed"))
+    _add(c, 2, stage="rejected", day="2025-01-01")
+    rows = track_record.dataset(c, today=dt.date(2025, 2, 1))
+    assert [r["app_id"] for r in rows] == [2]
+    assert track_record.dataset_summary(c, today=dt.date(2025, 2, 1))["declined"] == 1
+
+    from jobhunt import outcomes
+    c.execute("INSERT INTO app_events VALUES (?,?,?,?,?,?,?)",
+              (2, 2, "2025-01-02", "rejected", "gmail", "ref", "not successful"))
+    summary = outcomes.compute(c, today=dt.date(2025, 2, 1))
+    assert summary["total"] == 1 and summary["counts"].get("declined") == 1
+
+
 def test_dataset_requires_outcome_window_and_uses_application_snapshot():
     c = _connection()
     today = dt.date(2025, 3, 1)

@@ -120,6 +120,76 @@ def test_challenge_page_is_needs_browser():
     assert got.status == "needs_browser"
 
 
+def test_fetch_classifies_closed_phrases_and_ignores_similar_jobs():
+    rc = dict(advert_read.DEFAULTS, fetch_pause=0)
+    phrases = (
+        "this vacancy has now closed", "this vacancy has now been closed", "no longer accepting applications",
+        "this job is no longer available", "job no longer available", "position has been filled",
+        "this job has expired", "applications for this role have closed",
+        "the closing date for this vacancy has passed",
+    )
+    for index, phrase in enumerate(phrases):
+        http = advert_read._Http(pause=0, opener=lambda req, t, phrase=phrase: _Resp("User-agent: *\n", ctype="text/plain")
+                                 if req.full_url.endswith("robots.txt") else _Resp(f"<main><h1>{phrase}</h1></main>"))
+        got = advert_read.fetch_advert({"job_id": str(index), "url": f"https://example.test/jobs/{index}"}, rc, http)
+        assert got.status == "closed" and got.note.lower() == phrase
+
+    http = advert_read._Http(pause=0, opener=lambda req, t: _Resp("User-agent: *\n", ctype="text/plain")
+                             if req.full_url.endswith("robots.txt") else _Resp(
+                                 '<main><h1>Open role</h1><p>' + "Current position details. " * 20 + '</p>'
+                                 '<section class="similar-jobs"><h2>Similar jobs</h2>'
+                                 '<p>This job is no longer available</p></section></main>'))
+    got = advert_read.fetch_advert({"job_id": "similar", "url": "https://example.test/jobs/open"}, rc, http)
+    assert got.status == "ok" and not got.note
+
+
+def test_reader_marks_clear_closed_adverts_before_ai(demo):
+    from jobhunt import automation, db
+    c = db.init_db()
+    job = dict(c.execute("SELECT * FROM jobs WHERE status='new' ORDER BY score DESC LIMIT 1").fetchone())
+    c.execute("UPDATE jobs SET description='', url='https://example.test/jobs/closed-reader' WHERE job_id=?", (job["job_id"],))
+    c.commit()
+    job_id = job["job_id"]
+
+    class Http:
+        def page(self, url):
+            return advert_read.Fetched(text="This vacancy has now been closed", origin="http:test",
+                                       status="closed", note="This vacancy has now been closed")
+
+    result = advert_read.run(job_id=job_id, prefs=_prefs(min_chars=10000), provider="rules", http=Http(),
+                             log=lambda *_: None)
+    assert result["closed"] == 1 and result["read"] == 0
+    assert c.execute("SELECT status FROM jobs WHERE job_id=?", (job_id,)).fetchone()[0] == "closed"
+    assert c.execute("SELECT status, note FROM adverts WHERE job_id=?", (job_id,)).fetchone()["status"] == "closed"
+    run = automation.conn().execute("SELECT note FROM runs WHERE automation='advert_closed' ORDER BY run_id DESC").fetchone()
+    assert run and "This vacancy has now been closed" in run["note"]
+
+
+def test_http_404_and_410_close_job_urls_but_not_search_urls():
+    import urllib.error
+    rc = dict(advert_read.DEFAULTS, fetch_pause=0)
+
+    def run(url, code):
+        def opener(req, timeout):
+            if req.full_url.endswith("/robots.txt"):
+                return _Resp("User-agent: *\n", ctype="text/plain")
+            raise urllib.error.HTTPError(req.full_url, code, "not found", {}, None)
+        return advert_read.fetch_advert({"job_id": "url", "url": url}, rc, advert_read._Http(pause=0, opener=opener))
+
+    assert run("https://example.test/jobs/123", 404).status == "closed"
+    assert run("https://example.test/jobs/123", 410).status == "closed"
+    assert run("https://example.test/search?q=analyst", 404).status == "failed"
+
+
+def test_mark_closed_run_appears_by_name_in_automations_log(demo):
+    from jobhunt import automation, tools, automations_page
+    jid = advert_read.candidates(_c(), _prefs())[0]["job_id"]
+    tools.mark_closed(jid, "Position has been filled", source="person")
+    snap = automation.snapshot(automation.conn())
+    body, _ = automations_page.build(snap)
+    assert "Advert closed" in body and "Position has been filled" in body
+
+
 def test_cache_is_used(demo):
     c = _c()
     p = _prefs(min_chars=10_000)
@@ -310,6 +380,18 @@ def test_cli_read_skip_feedback(demo, capsys):
     assert "back on the board" in capsys.readouterr().out
 
 
+def test_closed_cli_requires_evidence_and_records_it(demo, capsys):
+    from jobhunt import cli
+    with pytest.raises(SystemExit):
+        cli.main(["closed", "missing-id"])
+    jid = advert_read.candidates(_c(), _prefs())[0]["job_id"]
+    with pytest.raises(SystemExit):
+        cli.main(["closed", jid])
+    assert cli.main(["closed", jid, "--evidence", "This job is no longer available", "--source", "person"]) == 0
+    assert "This job is no longer available" in capsys.readouterr().out
+    assert _c().execute("SELECT status FROM jobs WHERE job_id=?", (jid,)).fetchone()[0] == "closed"
+
+
 def test_mcp_tools(demo):
     from jobhunt import tools
     r = tools.read_adverts(limit=1, provider="rules")
@@ -317,6 +399,7 @@ def test_mcp_tools(demo):
     jid = tools.list_board(1)[0]["job_id"]
     s = tools.skip_job(jid, "pay too low", ["pay too low"])
     assert s["ok"] and s["chips"] == ["pay too low"]
+    assert tools.mark_closed("missing-job", "closed") == {"ok": False, "error": "no job 'missing-job'"}
 
 
 def test_mcp_server_registers_read_and_skip(demo):
@@ -325,7 +408,7 @@ def test_mcp_server_registers_read_and_skip(demo):
     from jobhunt import mcp_server
     srv = mcp_server.build_server()
     names = {t.name for t in asyncio.run(srv.list_tools())}
-    assert {"read_adverts", "skip_job"} <= names
+    assert {"read_adverts", "skip_job", "mark_closed"} <= names
 
 
 def test_auto_read_runs_after_every_run(demo, monkeypatch):

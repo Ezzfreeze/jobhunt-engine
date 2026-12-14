@@ -225,6 +225,93 @@ def skip_job(job_id: str, reason: str = "", chips: list[str] | None = None) -> d
     return fit_feedback.skip_job(job_id, reason, chips, trigger="mcp")
 
 
+def mark_closed(job_id: str, evidence: str, url: str | None = None, source: str = "browser") -> dict:
+    """Record a vacancy closure with a short quote or HTTP status as evidence; never treat it as a rejection."""
+    evidence = str(evidence or "").strip()
+    source = str(source or "browser").strip().lower()
+    if not evidence:
+        return {"ok": False, "error": "evidence is required"}
+    if len(evidence) > 500:
+        return {"ok": False, "error": "evidence must be 500 characters or fewer"}
+    if source not in ("browser", "fetch", "person"):
+        return {"ok": False, "error": "source must be browser, fetch, or person"}
+
+    c = _conn()
+    job_row = c.execute("SELECT job_id, title, company, url, status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    if not job_row:
+        return {"ok": False, "error": f"no job {job_id!r}"}
+    job = dict(job_row)
+    evidence_url = str(url or job.get("url") or "").strip()[:2000]
+
+    from . import advert_read, apply_queue, automation, outcomes
+    advert_read.ensure_tables(c)
+    apply_queue.ensure_tables(c)
+    automation.ensure_tables(c)
+    # outcomes.conn() applies the app_events schema before we use this shared connection.
+    oc = outcomes.conn()
+    oc.close()
+
+    advert = c.execute("SELECT status, note FROM adverts WHERE job_id=?", (job_id,)).fetchone()
+    queue_row = c.execute("SELECT state FROM apply_queue WHERE job_id=?", (job_id,)).fetchone()
+    active_tasks = c.execute("SELECT task_id FROM agent_tasks WHERE job_id=? AND action='apply' "
+                             "AND status IN ('queued','doing')", (job_id,)).fetchall()
+    apps = [dict(r) for r in c.execute("SELECT app_id, stage FROM applications WHERE job_id=? ORDER BY app_id", (job_id,))]
+
+    event_ref = evidence_url or evidence
+    changed = (job.get("status") != "closed" or not advert or advert["status"] != "closed"
+               or advert["note"] != evidence or bool(queue_row and queue_row["state"] in apply_queue.ACTIVE)
+               or bool(active_tasks))
+    event_specs = []
+    for app in apps:
+        stage = str(app.get("stage") or "").lower()
+        if stage == "prepared":
+            kind, note = "closed", evidence
+            if not any((r[0] or "") == source and (r[1] or "") == event_ref and (r[2] or "") == note
+                       for r in c.execute("SELECT source, ref, note FROM app_events WHERE app_id=? AND kind='closed'",
+                                           (app["app_id"],))):
+                changed = True
+            changed = True  # migrate the prepared record to a terminal, non-rejection state
+            event_specs.append((app["app_id"], kind, note))
+        elif stage in ("applied", "ack", "progress", "screening", "assessment", "interview", "offer"):
+            kind, note = "note", "advert closed"
+            if not any((r[0] or "") == source and (r[1] or "") == event_ref and (r[2] or "") == note
+                       for r in c.execute("SELECT source, ref, note FROM app_events WHERE app_id=? AND kind='note'",
+                                           (app["app_id"],))):
+                changed = True
+            event_specs.append((app["app_id"], kind, note))
+
+    stamp = dbmod.now()
+    c.execute("UPDATE jobs SET status='closed' WHERE job_id=? AND coalesce(status,'')!='closed'", (job_id,))
+    if not advert or advert["status"] != "closed" or advert["note"] != evidence:
+        c.execute("INSERT INTO adverts (job_id, status, note, fetched_at) VALUES (?, 'closed', ?, ?) "
+                  "ON CONFLICT(job_id) DO UPDATE SET status='closed', note=excluded.note, fetched_at=excluded.fetched_at",
+                  (job_id, evidence, stamp))
+    if queue_row and queue_row["state"] in apply_queue.ACTIVE:
+        c.execute("UPDATE apply_queue SET state='removed', note=?, updated_at=? WHERE job_id=?",
+                  (f"closed: {evidence}"[:500], stamp, job_id))
+    c.execute("UPDATE agent_tasks SET status='cancelled', result=?, updated_at=? WHERE job_id=? AND action='apply' "
+              "AND status IN ('queued','doing')", (f"closed: {evidence}"[:500], stamp, job_id))
+
+    for app_id, kind, note in event_specs:
+        exists = c.execute("SELECT 1 FROM app_events WHERE app_id=? AND kind=? AND source=? AND coalesce(ref,'')=? "
+                           "AND note=?", (app_id, kind, source, event_ref, note)).fetchone()
+        if kind == "closed":
+            c.execute("UPDATE applications SET stage='closed', updated_at=? WHERE app_id=? AND stage='prepared'",
+                      (stamp, app_id))
+        if not exists:
+            c.execute("INSERT OR IGNORE INTO app_events (app_id, at, kind, source, ref, note) VALUES (?,?,?,?,?,?)",
+                      (app_id, dt.datetime.now().isoformat(timespec="seconds"), kind, source, event_ref, note))
+    c.commit()
+
+    if changed:
+        run_at = dt.datetime.now().isoformat(timespec="microseconds")
+        automation.log_run(c, "advert_closed", 1, 1,
+                           f"{job.get('company') or 'Unknown company'} - {job.get('title') or job_id} - {evidence}"[:300],
+                           status="ok", trigger=source, started=run_at, finished=run_at)
+    return {"ok": True, "job_id": job_id, "title": job.get("title"), "company": job.get("company"),
+            "evidence": evidence, "changed": changed}
+
+
 # ------------------------------------------------------------------ CVs
 def draft_cv(job_id: str | None = None, variant: str | None = None) -> dict:
     """Build a factual CV (DOCX + PDF) - tailored to a job if job_id is given. Never invents experience."""
