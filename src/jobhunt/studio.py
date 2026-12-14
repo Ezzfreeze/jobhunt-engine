@@ -77,18 +77,34 @@ def _holdback_teaser(prefs=None, c=None):
         return ''
 
 
-def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=None):
+INLINE_DESC_LIMIT = 20
+
+
+def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=None, pay_by_id=None):
     def load(name):
         return read_resource_text(name)
 
-    roles = [{**{k: j.get(k) for k in ('title', 'company', 'workstyle', 'location', 'score', 'source')},
-              'description': str(j.get('description') or '')[:12000],
-              'id': str(j.get('job_id') or ''), 'pay': compact_pay(j),
-              'saved': str(j.get('job_id')) in (saved or ()),
-              'why': '; '.join((j.get('reasons') or [])[:5])} for j in listed]
+    saved_set = saved if isinstance(saved, (set, frozenset)) else set(saved or ())
+    roles = []
+    for idx, j in enumerate(listed):
+        jid = str(j.get('job_id') or '')
+        pay = pay_by_id[jid] if (pay_by_id is not None and jid in pay_by_id) else compact_pay(j)
+        entry = {
+            'title': j.get('title'), 'company': j.get('company'), 'workstyle': j.get('workstyle'),
+            'location': j.get('location'), 'score': j.get('score'), 'source': j.get('source'),
+            'id': jid, 'pay': pay, 'saved': jid in saved_set,
+            'why': '; '.join((j.get('reasons') or [])[:5]),
+        }
+        desc = str(j.get('description') or '')
+        if idx < INLINE_DESC_LIMIT or not jid:
+            entry['description'] = desc[:12000]
+        elif desc:
+            entry['has_desc'] = 1
+        roles.append(entry)
     records = [{k: a.get(k) for k in ('app_id', 'stage', 'company', 'title', 'applied_at', 'job_id')} for a in apps]
     first = (str(candidate or '').strip().split() or [''])[0]
-    data = json.dumps({'roles': roles, 'records': records, 'first': first}, default=str).replace('<', r'\u003c')
+    data = json.dumps({'roles': roles, 'records': records, 'first': first}, default=str,
+                      separators=(',', ':')).replace('<', r'\u003c')
     body = f'''<style>{load('studio.css')}</style>
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>

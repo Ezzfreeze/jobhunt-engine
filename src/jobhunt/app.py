@@ -49,12 +49,18 @@ def hydrate(row):
     j = dict(row)
     for k in ("breakdown", "reasons", "flags"):
         raw = j.get(k + "_json")
-        try:
-            j[k] = json.loads(raw) if raw else None
-        except Exception:
-            j[k] = None
-        if j[k] is None:  # hand-logged rows store JSON 'null' -> keep the board rendering
+        if not raw or raw == "null":
             j[k] = {} if k == "breakdown" else []
+        elif raw == "[]" and k != "breakdown":
+            j[k] = []
+        elif raw == "{}" and k == "breakdown":
+            j[k] = {}
+        else:
+            try:
+                val = json.loads(raw)
+            except Exception:
+                val = None
+            j[k] = ({} if k == "breakdown" else []) if val is None else val
     j["workstyle"] = j.get("workstyle") or "unknown"
     j["track"] = j.get("track") or "dream"
     j["excluded"] = bool(j.get("excluded"))
@@ -67,6 +73,15 @@ def load_scored(conn, prefs):
         "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
         (prefs["report"]["min_score_to_list"],)).fetchall()
     return [hydrate(r) for r in rows]
+
+
+def load_scored_light(conn, prefs):
+    """Minimal columns needed by /state (avoids fetching descriptions or JSON-parsing breakdowns)."""
+    rows = conn.execute(
+        "SELECT job_id, company, title FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+        (prefs["report"]["min_score_to_list"],)).fetchall()
+    return [{"job_id": r["job_id"], "company": r["company"], "title": r["title"]} for r in rows]
 
 
 def task_statuses(conn):
@@ -316,6 +331,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, apply_queue_page.fragment(c=conn))
         if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
+        if self.path.startswith("/job-desc/"):
+            jid = self.path[len("/job-desc/"):].split("?")[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", jid):
+                self._json(400, {"error": "bad job_id"})
+                return
+            row = conn.execute("SELECT description FROM jobs WHERE job_id=?", (jid,)).fetchone()
+            if not row:
+                self._json(404, {"error": "not found"})
+                return
+            self._json(200, {"description": str(row["description"] or "")[:12000]})
+            return
         if self.path.startswith("/profile/job/"):
             from . import profile, profile_page
             jid = self.path[len("/profile/job/"):].split("?")[0]
@@ -364,11 +390,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/stats"):
             from . import outcomes, stats_page
             oc = outcomes.conn()
-            outcomes.enrich(oc)
-            st = outcomes.compute(oc)
+            try:
+                outcomes.enrich(oc)
+                st = outcomes.compute(oc)
+            finally:
+                oc.close()
             from . import ui
             body, script = stats_page.build_shell(st, outcomes.insights(st))
-            self._send(200, ui.shell("stats", "Stats", body, **shell_ctx(conn), script=script))
+            self._send(200, ui.shell("stats", "Stats", body, **shell_ctx(conn, prefs=prefs), script=script))
             return
         if self.path.startswith("/insights"):
             from . import insights_page, ui
@@ -400,8 +429,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs), script=script))
             return
         if self.path.startswith("/state"):
-            scored = load_scored(conn, prefs)
-            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs), c=conn), ensure_ascii=False),
+            scored = load_scored_light(conn, prefs)
+            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs), c=conn),
+                                       ensure_ascii=False, separators=(",", ":")),
                        "application/json")
             return
         if self.path.startswith("/trust"):

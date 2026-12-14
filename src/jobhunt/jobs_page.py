@@ -19,11 +19,26 @@ SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin
        "jobsacuk-alert": "jobs.ac.uk alert", "indeed-alert": "Indeed alert", "reed-alert": "Reed alert"}
 FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna",
          "civilservice-alert", "totaljobs-alert", "cvlibrary-alert", "charityjob-alert", "jobsacuk-alert", "indeed-alert", "reed-alert"}
-DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
-SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
-ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
-EXT = '<svg viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></svg>'
-NOPE = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>'
+DOC = '<svg viewBox="0 0 16 16"><use href="#jh-i-doc"/></svg>'
+SEND = '<svg viewBox="0 0 16 16"><use href="#jh-i-send"/></svg>'
+ASK = '<svg viewBox="0 0 16 16"><use href="#jh-i-ask"/></svg>'
+EXT = '<svg viewBox="0 0 16 16"><use href="#jh-i-ext"/></svg>'
+NOPE = '<svg viewBox="0 0 16 16"><use href="#jh-i-nope"/></svg>'
+ICON_SPRITE = (
+    '<svg hidden aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>'
+    '<symbol id="jh-i-doc" viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></symbol>'
+    '<symbol id="jh-i-send" viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></symbol>'
+    '<symbol id="jh-i-ask" viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></symbol>'
+    '<symbol id="jh-i-ext" viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></symbol>'
+    '<symbol id="jh-i-nope" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></symbol>'
+    '<symbol id="jh-i-letter" viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></symbol>'
+    '<symbol id="jh-i-star" viewBox="0 0 16 16"><path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/></symbol>'
+    '</defs></svg>'
+)
+_WHY_RE = re.compile(r"have: (.*?); gaps: (.*?)(?: \(|$)")
+_LIKE_PREFIX_RE = re.compile(r"^Likelihood \d+% [—-] ")
+_HOURLY_RE = re.compile(r"£\s?(\d+(?:\.\d+)?)\s*(?:an|per|/)\s*h", re.I)
+_ANNUAL_RE = re.compile(r"\s*(a year|per annum|p\.?a\.?|annually)\b.*$", re.I)
 SKIP_CHIPS = ("wrong level", "people-manager role", "wrong sector", "too far", "pay too low", "not my skills")
 READ_CHIP = {"pending": ("not read yet", "Score is from the title only - the full advert hasn't been read yet"),
              "failed": ("not read yet", "Couldn't fetch the advert - open it, or run 'Read new adverts now' later"),
@@ -49,7 +64,7 @@ def render_cvslot(jid, st):
     return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
 
 
-LETTER = '<svg viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></svg>'
+LETTER = '<svg viewBox="0 0 16 16"><use href="#jh-i-letter"/></svg>'
 
 
 def render_coverslot(jid, st):
@@ -82,9 +97,9 @@ def render_apply(jid, st):
 def short_why(reasons):
     """'has documentation, process maps · lacks formal UAT' from the scorer's long reason."""
     r0 = (reasons or [""])[0]
-    m = re.search(r"have: (.*?); gaps: (.*?)(?: \(|$)", r0)
+    m = _WHY_RE.search(r0)
     if not m:
-        return re.sub(r"^Likelihood \d+% [—-] ", "", r0)[:90]
+        return _LIKE_PREFIX_RE.sub("", r0)[:90]
     have = [x.strip() for x in m.group(1).split(",") if x.strip()][:2]
     gaps = [x.strip() for x in m.group(2).split(",") if x.strip() and x.strip() != "none obvious"][:1]
     out = "has " + ", ".join(have) if have else ""
@@ -96,7 +111,7 @@ def short_why(reasons):
 def compact_pay(j):
     """£28–35k / £16.15/h / £35k - one format so the column scans."""
     t = (j.get("salary_text") or "")
-    m = re.search(r"£\s?(\d+(?:\.\d+)?)\s*(?:an|per|/)\s*h", t, re.I)
+    m = _HOURLY_RE.search(t) if t else None
     if m:
         return f"£{m.group(1)}/h"
     lo, hi = j.get("salary_min"), j.get("salary_max")
@@ -106,11 +121,11 @@ def compact_pay(j):
             lo, hi = parse_salary(t)
         except Exception:
             lo = hi = None
-    k = lambda v: f"{v / 1000:.0f}"
     if lo and hi and int(lo) != int(hi):
-        return f"£{k(lo)}–{k(hi)}k"
+        return f"£{lo / 1000:.0f}–{hi / 1000:.0f}k"
     if lo or hi:
-        return f"£{k(lo or hi)}k"
+        val = lo or hi
+        return f"£{val / 1000:.0f}k"
     return "—"
 
 
@@ -139,22 +154,34 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     unread = sum(1 for j in listed if not is_read(j))
     dream = sum(1 for j in listed if j["track"] == "dream")
     remote = sum(1 for j in listed if j["workstyle"] == "remote")
-    top_pay = max((rp._pay_num(j) for j in listed), default=0)
-
     # ---- open roles: title + company / top reason / optional personal track-record line
+    from . import dupes as _dupes
+    from .apply_queue_page import render_queueslot as _render_queueslot
+    _tr_format = None
+    if track_predictions is not None:
+        from . import track_record
+        _tr_format = track_record.format_html
     rows = []
+    pay_by_id = {}
+    top_pay = 0
     try:
         from . import apply_queue
         qstates = apply_queue.states(c=conn)
     except Exception:
         qstates = {}
-    for j in listed:
+    for idx, j in enumerate(listed):
         jid = str(j.get("job_id") or "")
         st = state.get(jid, {})
         bd = j.get("breakdown") or {}
         like = bd.get("likelihood")
         src = (j.get("source") or "").lower()
-        pay = re.sub(r"\s*(a year|per annum|p\.?a\.?|annually)\b.*$", "", rp._money(j), flags=re.I).strip() or rp._money(j)
+        pay_num = rp._pay_num(j)
+        if pay_num > top_pay:
+            top_pay = pay_num
+        cpay = compact_pay(j)
+        pay_by_id[jid] = cpay
+        raw_money = rp._money(j)
+        pay = _ANNUAL_RE.sub("", raw_money).strip() or raw_money
         bdt = (f"score {j['score']}: fit {bd.get('fit', 0)}/60 · pay {bd.get('money', 0)}/15 · location {bd.get('location', 0)}/15"
                f" · speed {bd.get('speed', 0)}/5 · track +{bd.get('track_bonus', 0)}")
         full_why = "; ".join((j.get("reasons") or [])[:2])
@@ -165,36 +192,39 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         if rp._is_contract(j):
             why = "contract · " + why
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
-        fade = max(.7, 1 - len(rows) * .08)   # floor .7 keeps primary text >= 4.5:1 (design/AUDIT-2026-12.md)
-        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{e(jid)}" '
+        fade = max(.7, 1 - idx * .08)   # floor .7 keeps primary text >= 4.5:1 (design/AUDIT-2026-12.md)
+        ejid = e(jid)
+        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{ejid}" '
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
         rstate = "read" if is_read(j) else reads.get(jid, "pending")
         track_html = ""
-        if track_predictions is not None and jid in track_predictions:
-            from . import track_record
-            track_html = track_record.format_html(track_predictions[jid])
+        if _tr_format is not None and jid in track_predictions:
+            track_html = _tr_format(track_predictions[jid])
         rchip = ""
         if rstate != "read":
             lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
             rchip = f'<span class="tg unread" title="{e(tip)}">{e(lab)}</span>'
-        from . import dupes as _dupes
         also = _dupes.also_on(j, SRC)
         alsochip = (f'<span class="tg" title="Also listed on {e(", ".join(also))}">also on: {e(", ".join(also[:3]))}</span>'
                     if also else "")
-        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{e(jid)}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
- data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
+        eurl = e(j.get("url") or "#")
+        etitle = e(j.get("title") or "Role")
+        ework = e(j["workstyle"])
+        qstr = e((str(j.get("title") or "") + " " + str(j.get("company") or "") + " " + str(j.get("location") or "")).lower())
+        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
+ data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
  <td class="r mono" title="{e(bdt)}">{j['score']}</td>
- <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
+ <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
  <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
- <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
- <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
-  <span class="coverslot" data-job="{e(jid)}">{render_coverslot(jid, st)}</span>
-  <span class="qslot" data-job="{e(jid)}">{render_queueslot(jid, qstates.get(jid))}</span>
-  <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
-  <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
-  <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
+ <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
+ <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{ejid}">{render_cvslot(jid, st)}</span>
+  <span class="coverslot" data-job="{ejid}">{render_coverslot(jid, st)}</span>
+  <span class="qslot" data-job="{ejid}">{_render_queueslot(jid, qstates.get(jid))}</span>
+  <span class="applyslot" data-job="{ejid}">{render_apply(jid, st)}</span>
+  <a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
+  <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
 
     filters = [("all", "All"), ("dream", "Dream"), ("stopgap", "Stop-gap"), ("remote", "Remote"), ("hybrid", "Hybrid"),
                ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh")]
@@ -263,7 +293,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
              + stat("Remote", remote, f"of {len(listed)} open") + stat("Best pay", f"£{top_pay // 1000}k" if top_pay else "—", "low end of range")
              + stat("In progress", len(live), f"{len(waiting)} waiting · {len(closed)} closed") + '</div>')
 
-    body = f"""<div class="head"><div><h1>Jobs</h1>
+    body = f"""{ICON_SPRITE}<div class="head"><div><h1>Jobs</h1>
  <p class="lede">Roles worth applying to today, scored against your CV - and where every application stands.</p></div>
  <div><button class="btn sm" data-run="advert_read" title="Your AI reads the full advert of new roles and rescores them (also runs after every harvest)">Read new adverts now</button></div></div>
 <style>.tg.unread{{color:var(--amber-700,#b45309);border-color:currentColor}}.ronly{{display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-right:8px;white-space:nowrap}}
@@ -335,5 +365,5 @@ const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click'
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""
     from .studio import dashboard
     studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'),
-                               prefs=prefs, conn=conn)
+                               prefs=prefs, conn=conn, pay_by_id=pay_by_id)
     return studio + '<div id="classic">' + body + '</div>', script + '\n' + client

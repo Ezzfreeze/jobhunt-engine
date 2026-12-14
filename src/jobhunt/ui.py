@@ -190,7 +190,13 @@ NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "
        ("track-record", "/track-record", "Track record", "stats"),
        ("automations", "/automations", "Automations", "auto")]
 
-e = lambda s: html.escape(str(s if s is not None else ""))
+_html_escape = html.escape
+
+
+def e(s):
+    if s is None:
+        return ""
+    return _html_escape(s) if type(s) is str else _html_escape(str(s))
 
 
 def ago(iso, ref=None):

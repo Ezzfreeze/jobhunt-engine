@@ -8,7 +8,7 @@ from __future__ import annotations
 from . import apply_queue
 from .ui import e
 
-STAR = '<svg viewBox="0 0 16 16"><path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/></svg>'
+STAR = '<svg viewBox="0 0 16 16"><use href="#jh-i-star"/></svg>'
 
 CSS = """
 #aq-ready{margin-top:30px}

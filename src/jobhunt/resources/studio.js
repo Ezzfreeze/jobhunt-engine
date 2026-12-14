@@ -196,7 +196,18 @@
       };
       actions.append(action)
     }
-    r.append(actions, el('h3', '', 'Role overview'), el('p', 'jh-copy', j.description || 'Open the advert for the full description.'));
+    const descEl = el('p', 'jh-copy', j.description !== undefined ? (j.description || 'Open the advert for the full description.') : j.has_desc ? 'Loading role overview…' : 'Open the advert for the full description.');
+    r.append(actions, el('h3', '', 'Role overview'), descEl);
+    if (j.description === undefined && j.has_desc && j.id) {
+      fetch('/job-desc/' + encodeURIComponent(j.id), {
+        cache: 'no-store'
+      }).then(res => res.ok ? res.json() : null).then(d => {
+        j.description = (d && d.description) || '';
+        if (r.dataset.selected === j.id && descEl.isConnected) descEl.textContent = j.description || 'Open the advert for the full description.'
+      }).catch(() => {
+        if (r.dataset.selected === j.id && descEl.isConnected) descEl.textContent = 'Open the advert for the full description.'
+      })
+    }
     if (row.cells[2].innerText.trim() !== '—') r.append(el('p', '', `Estimated interview chance: ${row.cells[2].textContent}`))
   }
 

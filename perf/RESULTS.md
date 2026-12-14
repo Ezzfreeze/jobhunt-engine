@@ -7,19 +7,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
 
 | Route | Kind | Median (ms) | p90 (ms) | Payload (bytes) | SQL queries/req |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/` | html | 153.59 | 184.82 | 1,568,273 | 49 |
-| `/jobs` | html | 153.05 | 201.19 | 1,568,273 | 49 |
-| `/pipeline` | html | 152.87 | 171.64 | 1,568,273 | 49 |
-| `/automations` | html | 45.15 | 71.16 | 87,195 | 20 |
-| `/insights` | html | 15.67 | 21.46 | 31,250 | 14 |
-| `/track-record` | html | 14.42 | 14.53 | 33,479 | 12 |
-| `/profile` | html | 39.76 | 42.02 | 62,797 | 65 |
-| `/alerts-setup` | html | 18.20 | 30.10 | 50,900 | 10 |
-| `/state` | json | 36.35 | 47.92 | 428,986 | 8 |
-| `/apply-queue/section` | html | 6.72 | 9.12 | 28 | 4 |
-| `/tasks` | json | 8.26 | 24.04 | 2 | 2 |
-| `/trust` | json | 7.53 | 9.52 | 18 | 1 |
-| `/profile/job/001977b53bcfa368` | json | 5.23 | 6.19 | 54 | 1 |
+| `/` | html | 131.22 | 138.77 | 1,399,743 | 49 |
+| `/jobs` | html | 90.06 | 96.62 | 1,399,743 | 49 |
+| `/pipeline` | html | 99.33 | 110.65 | 1,399,743 | 49 |
+| `/automations` | html | 46.98 | 51.84 | 87,195 | 20 |
+| `/insights` | html | 14.94 | 19.38 | 31,250 | 14 |
+| `/track-record` | html | 14.89 | 18.80 | 33,479 | 12 |
+| `/profile` | html | 23.72 | 25.71 | 62,797 | 15 |
+| `/alerts-setup` | html | 14.26 | 29.09 | 50,900 | 10 |
+| `/state` | json | 17.67 | 19.94 | 370,541 | 8 |
+| `/apply-queue/section` | html | 4.46 | 4.98 | 28 | 4 |
+| `/tasks` | json | 4.07 | 5.86 | 2 | 2 |
+| `/trust` | json | 8.66 | 20.79 | 18 | 1 |
+| `/profile/job/001977b53bcfa368` | json | 4.53 | 5.18 | 54 | 1 |
 <!-- BENCH_TABLE_END -->
 
 ## Iteration Log
@@ -79,3 +79,19 @@ Dataset: 1024 jobs, 50 applications, 200 advert_reads, 150 synthetic runs (seed 
   - `/track-record`: `24.66 ms` (39 SQL) -> `14.42 ms` (12 SQL)
   - `/state`: `42.94 ms` (24 SQL) -> `36.35 ms` (8 SQL)
 - **Tests**: full pytest suite `543 passed` (after `test_dupes.py` index drop fix).
+
+### Iteration 4 — Specialize track_record predict, deduplicate SVGs, lazy-load descriptions, slim /state, skip no-op enrich writes
+
+- **Profile**: `perf/profile_today_4.txt`
+- **Changes**:
+  - `track_record.py`: add `_job_factor_keys()` extracting only factor prefixes active in the model (skipping unused features and eliminating 382 redundant `rescore_db.prior_read()` / `json.loads(reasons_json)` calls per request).
+  - `jobs_page.py`, `apply_queue_page.py`: replace repeated inline row SVG paths with a single hidden `<symbol>` sprite + `<use href="#jh-i-..."/>`; pre-compile regexes, hoist loop imports, compute `compact_pay`/`_pay_num` once per job; replace `ui.e` lambda with fast `def e(s)`; fast-path `dupes.also_on()` when `also_json` is empty.
+  - `studio.py`, `resources/studio.js`, `app.py`: inline job descriptions only for the top 20 roles in `studio-data` and lazy-load remaining descriptions via `GET /job-desc/<job_id>` on demand; add `load_scored_light()` for `/state` (no descriptions or JSON-parsed breakdowns) and fast-path `hydrate()` for empty/`[]`/`{}` JSON columns.
+  - `outcomes.py`, `profile.py`, `app.py`: scope `outcomes.enrich()` to applied jobs and skip no-op `UPDATE`/`commit()` calls on GET `/profile` and `/stats`; close `outcomes` connections cleanly.
+- **Before -> After (median ms / bytes / SQL)**:
+  - `/`: `153.59 ms` -> `131.22 ms` (-90.6% vs baseline; `1,568 KB` -> `1,400 KB`)
+  - `/jobs`: `153.05 ms` -> `90.06 ms` (-92.5% vs baseline)
+  - `/pipeline`: `152.87 ms` -> `99.33 ms` (-91.7% vs baseline)
+  - `/profile`: `39.76 ms` (65 SQL) -> `23.72 ms` (15 SQL)
+  - `/state`: `36.35 ms` (429 KB) -> `17.67 ms` (371 KB, -98.5% vs baseline)
+- **Tests**: full pytest suite `543 passed`.

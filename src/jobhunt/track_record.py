@@ -1362,6 +1362,71 @@ def _active_factors(fac_map: dict | None) -> dict[str, tuple[float, dict]]:
     return out
 
 
+def _needed_prefixes(active_facs: dict[str, tuple[float, dict]]) -> set[str]:
+    prefixes: set[str] = set()
+    for k in active_facs:
+        idx = k.find(":")
+        if idx > 0:
+            prefixes.add(k[:idx])
+    return prefixes
+
+
+def _job_factor_keys(job: dict, needed: set[str], prefs=None) -> list[str]:
+    """Compute only the factor keys whose prefixes appear in ``needed`` (mirrors extract_features + active_factor_keys)."""
+    keys: list[str] = []
+    if "source" in needed:
+        emp = detect_employer_type(job)
+        if emp in ("agency", "direct"):
+            keys.append(f"source:{emp}")
+    if "board" in needed:
+        board = detect_board(job)
+        if board and str(board).lower() not in ("unknown", "other", "none"):
+            keys.append(f"board:{str(board).lower()}")
+    if "track" in needed:
+        raw_track = job.get("track")
+        track = normalise_track(raw_track, title=str(job.get("title") or ""))
+        if not raw_track and job.get("title"):
+            try:
+                from . import score
+                p = score.load_prefs() if prefs is None else prefs
+                track = "main" if score.classify_track(job, p) == "dream" else "stopgap"
+            except Exception:
+                pass
+        if track in ("main", "stopgap"):
+            keys.append(f"track:{track}")
+    if "workstyle" in needed:
+        ws = normalise_workstyle(job)
+        if ws in ("remote", "hybrid", "onsite"):
+            keys.append(f"workstyle:{ws}")
+    if "salary" in needed:
+        sb = job.get("salary_band") if job.get("salary_band") in _SALARY_LABELS else salary_band(_extract_pay_min(job))
+        if sb in _SALARY_LABELS:
+            keys.append(f"salary:{sb}")
+    if "method" in needed:
+        meth = normalise_method(job.get("apply_method") or job.get("method"))
+        if meth:
+            keys.append(f"method:{meth}")
+    if "commute" in needed:
+        cv = _commute_verdict(job, prefs=prefs)
+        if cv not in (None, ""):
+            keys.append(f"commute:{str(cv).strip().lower()}")
+    if "gap" in needed:
+        gaps = list(job.get("gaps") or job.get("likelihood_gaps") or [])
+        for th in _gap_themes(job, gaps=gaps):
+            s = str(th).strip().lower()
+            if s:
+                keys.append(f"gap:{s}")
+    if len(keys) <= 1:
+        return keys
+    out: list[str] = []
+    seen: set[str] = set()
+    for k in keys:
+        if k not in seen:
+            seen.add(k)
+            out.append(k)
+    return out
+
+
 def _predict_one(
     job: dict,
     *,
@@ -1371,8 +1436,7 @@ def _predict_one(
     cal_fn,
     bins: list,
     active_facs: dict[str, tuple[float, dict]],
-    need_commute: bool,
-    need_gaps: bool,
+    needed: set[str],
     is_read: bool | None = None,
     prefs=None,
 ) -> dict:
@@ -1389,8 +1453,7 @@ def _predict_one(
     matched: list[tuple[str, float, dict]] = []
     total_offset = 0.0
     if active_facs:
-        feat = extract_features(job, prefs=prefs, include_commute=need_commute, include_gaps=need_gaps)
-        for k in active_factor_keys(feat):
+        for k in _job_factor_keys(job, needed, prefs=prefs):
             hit = active_facs.get(k)
             if hit is not None:
                 off, info = hit
@@ -1460,11 +1523,10 @@ def predict(job: dict, model: dict | None, is_read: bool | None = None, prefs=No
     cal_fn = calibrator_from_curve(curve)
     bins = (curve or {}).get("bins") or []
     active_facs = _active_factors(m.get("factors"))
-    need_commute = any(k.startswith("commute:") for k in active_facs)
-    need_gaps = any(k.startswith("gap:") for k in active_facs)
+    needed = _needed_prefixes(active_facs)
     return _predict_one(
         job, n=n, conf=conf, curve=curve, cal_fn=cal_fn, bins=bins,
-        active_facs=active_facs, need_commute=need_commute, need_gaps=need_gaps,
+        active_facs=active_facs, needed=needed,
         is_read=is_read, prefs=prefs,
     )
 
@@ -1478,12 +1540,11 @@ def predict_many(jobs: list[dict], model: dict | None, prefs=None) -> dict[str, 
     cal_fn = calibrator_from_curve(curve)
     bins = (curve or {}).get("bins") or []
     active_facs = _active_factors(m.get("factors"))
-    need_commute = any(k.startswith("commute:") for k in active_facs)
-    need_gaps = any(k.startswith("gap:") for k in active_facs)
+    needed = _needed_prefixes(active_facs)
     return {
         str(j.get("job_id") or ""): _predict_one(
             j, n=n, conf=conf, curve=curve, cal_fn=cal_fn, bins=bins,
-            active_facs=active_facs, need_commute=need_commute, need_gaps=need_gaps,
+            active_facs=active_facs, needed=needed,
             prefs=prefs,
         )
         for j in jobs

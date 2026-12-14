@@ -625,6 +625,7 @@ def nudges(prefs=None, content=None, stats=None, min_sent=5) -> list[dict]:
                             "fix them so tailored CVs are complete and true.",
                     "action": "edit", "action_label": "Review CV facts"})
     if stats is None:
+        oc = None
         try:
             from . import outcomes
             oc = outcomes.conn()
@@ -632,6 +633,12 @@ def nudges(prefs=None, content=None, stats=None, min_sent=5) -> list[dict]:
             stats = outcomes.compute(oc)
         except Exception:
             stats = None
+        finally:
+            if oc is not None:
+                try:
+                    oc.close()
+                except Exception:
+                    pass
     if stats and stats.get("dims"):
         prefs = prefs if prefs is not None else load_prefs()
         ws = {r["cat"]: r for r in stats["dims"]["workstyle"]["rows"]}
