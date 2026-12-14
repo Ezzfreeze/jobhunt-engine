@@ -62,6 +62,15 @@ if(host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
 def _item(it: dict) -> str:
     jid, st = it["job_id"], it["state"]
     title, company = it.get("title") or "Role", it.get("company") or ""
+    from . import score
+    role = score.decorate_likelihood(it, is_read=it.get("is_read"))
+    likelihood = score.likelihood_label(role.get("likelihood"), role["is_read"])
+    factors = score.ranking_factors(it)
+    factor_text = (f"Ranking factors: fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · "
+                   f"location {factors.get('location', 0)} · speed {factors.get('speed', 0)} · "
+                   f"track {factors.get('track_bonus', 0)}")
+    if not role["is_read"]:
+        factor_text = "Estimated likelihood — advert not read yet. " + factor_text
     chip = {"queued": '<span class="aq-chip"><span class="aq-spin"></span>Waiting to prepare</span>',
             "preparing": '<span class="aq-chip"><span class="aq-spin"></span>Preparing your CV, letter and answers</span>',
             "ready": '<span class="aq-chip ready">Ready to check</span>',
@@ -69,7 +78,7 @@ def _item(it: dict) -> str:
     busy = ' data-busy="1"' if st in ("queued", "preparing") else ""
     btn = lambda act, label, cls="btn": f'<button type="button" class="{cls}" data-aq="{act}" data-job="{e(jid)}">{label}</button>'
     out = [f'<div class="aq-item" data-job="{e(jid)}"{busy}><div class="aq-head"><b>{e(title)}</b>'
-           f'<span class="aq-meta">{e(company)}</span>{chip}</div>']
+           f'<span class="aq-meta">{e(company)}</span><span class="aq-chip" title="{e(factor_text)}">{e(likelihood)}</span>{chip}</div>']
     if it.get("note"):
         out.append(f'<p class="aq-note">{e(it["note"])}</p>')
     links, btns = [], []

@@ -186,8 +186,9 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
         from . import advert_read
         if auto_read or advert_read.auto_enabled(prefs):
             read = advert_read.auto_after_run(prefs) if auto_read is None else advert_read.run(prefs=prefs, trigger="after run")
-    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND coalesce(status,'new') NOT IN "
-                        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC").fetchall()
+    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
+                        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+                        (prefs["report"]["min_score_to_list"],)).fetchall()
     scored = []
     for r in rows:
         j = dict(r)
@@ -202,14 +203,31 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
         j["workstyle"] = j.get("workstyle") or "unknown"
         scored.append(j)
 
+    try:
+        from . import advert_read
+        from . import score as _score
+        from . import track_record
+        track_record.load_model(conn, prefs=prefs)
+        reads = advert_read.read_states(conn, [j["job_id"] for j in scored])
+        for job in scored:
+            job["is_read"] = reads.get(job["job_id"]) == "read" and _score.advert_is_read(job)
+        scored = _score.decorate_jobs(scored, prefs=prefs, conn=conn, reads=reads)
+    except Exception:
+        from . import score as _score
+        scored = _score.decorate_jobs(scored, prefs=prefs)
     md_path, html_path = reportmod.generate(scored, prefs, args.date)
     listed = [j for j in scored if not j["excluded"] and j["score"] >= prefs["report"]["min_score_to_list"]]
+    listed = _score.sort_by_likelihood(listed)
     print(f"\nScored {len(scored)} ({new_count} new) · {len(listed)} above bar")
     print(f"Report:  {os.path.abspath(html_path)}")
     print(f"         {os.path.abspath(md_path)}")
     print("\nTop picks:")
     for i, j in enumerate(listed[: prefs['report']['top_n']], 1):
-        print(f"  {i:2}. [{j['score']}] {j['track'][:5]:5} {str(j.get('title'))[:44]:44} {j.get('salary_text') or ''}")
+        factors = _score.ranking_factors(j)
+        factor_text = (f"fit {factors['fit']} · pay {factors['money']} · loc {factors['location']} · "
+                       f"speed {factors['speed']} · track {factors['track_bonus']}")
+        print(f"  {i:2}. {j.get('likelihood_label') or '—':>12} {j['track'][:5]:5} {str(j.get('title'))[:44]:44} "
+              f"{j.get('salary_text') or ''}  [ranking factors: {factor_text}]")
     try:
         from . import track_record
         track_record.load_model(conn, prefs=prefs)

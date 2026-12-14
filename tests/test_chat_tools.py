@@ -131,7 +131,7 @@ def test_record_review_after_an_advert_is_a_card_not_a_write(own_ctx):
     assert db.init_db().execute("SELECT score FROM jobs WHERE job_id=?", (jid,)).fetchone()["score"] == before
     row = proposals.get(ctx.db(), out["proposal_id"])
     pub = proposals.public(row)
-    assert pub["kind"] == "review" and pub["tainted"] and "100/100" in pub["detail"]
+    assert pub["kind"] == "review" and pub["tainted"] and "100% likely" in pub["detail"]
     code, res = proposals.decide(ctx.db(), out["proposal_id"], "apply", rescore=False)
     assert code == 200 and res["effect"]["likelihood"] == 100
 
@@ -140,8 +140,8 @@ def test_record_review_in_a_clean_chat_is_shown(own_ctx):
     ctx = own_ctx
     jid = _jid()
     out = chat_tools.call("record_review", {"job_id": jid, "likelihood": 40, "reason": "ok fit"}, ctx)
-    assert "new_score" in out
-    assert any(e["e"] == "notice" and "40/100" in e["text"] for e in ctx.events)
+    assert "new_score" not in out and out["likelihood_label"] == "40% likely"
+    assert any(e["e"] == "notice" and "40% likely" in e["text"] for e in ctx.events)
     from jobhunt import automation
     notes = [r["note"] for r in automation.conn().execute("SELECT note FROM runs WHERE automation='assistant'")]
-    assert any("40/100" in n for n in notes)
+    assert any("40% likely" in n for n in notes)

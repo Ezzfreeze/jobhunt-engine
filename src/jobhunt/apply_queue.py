@@ -140,11 +140,32 @@ def list_queue(states_=ACTIVE, c=None) -> list:
     c = ensure_tables(c) if c is not None else _conn()
     try:
         marks = ",".join("?" for _ in states_)
+        from . import advert_read, score
+        prefs = score.load_prefs()
         out = []
-        for r in c.execute(f"SELECT q.*, j.title, j.company, j.url, j.location FROM apply_queue q "
+        for r in c.execute(f"SELECT q.*, j.title, j.company, j.url, j.location, j.score, j.breakdown_json, j.reasons_json FROM apply_queue q "
                            f"LEFT JOIN jobs j ON j.job_id=q.job_id WHERE q.state IN ({marks}) ORDER BY q.queued_at, q.rowid",
                            tuple(states_)):
             d = dict(r)
+            try:
+                state = advert_read.read_states(c, [d["job_id"]]).get(d["job_id"])
+                d["is_read"] = state == "read" and score.advert_is_read(d)
+            except Exception:
+                d["is_read"] = score.advert_is_read(d)
+            d["_ranking_score"] = d.get("score")
+            try:
+                d["breakdown"] = json.loads(d.get("breakdown_json") or "{}")
+            except (TypeError, ValueError):
+                d["breakdown"] = {}
+            try:
+                from . import track_record
+                if d["is_read"] and track_record.enabled(prefs):
+                    model = track_record.load_model(c, prefs=prefs)
+                    pred = track_record.predict(d, model, prefs=prefs)
+                    d["display_likelihood"] = pred.get("adjusted")
+            except Exception:
+                pass
+            d = score.decorate_likelihood(d)
             try:
                 d["answers"] = json.loads(d.get("answers_json") or "[]")
             except ValueError:

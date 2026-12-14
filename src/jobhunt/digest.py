@@ -75,6 +75,9 @@ def _filter_matches(rows: list[dict], applied: set, bar: int) -> list[dict]:
         out.append({"job_id": r["job_id"], "title": r["title"], "company": r["company"], "location": r["location"],
                     "url": r["url"], "likelihood": int(r["likelihood"]), "reason": _short(r["reason"]),
                     "read_at": r["read_at"] or r["reviewed"]})
+    from . import score
+    for match in out:
+        match["likelihood_label"] = score.likelihood_label(match["likelihood"], True)
     out.sort(key=lambda m: (-m["likelihood"], m["title"] or ""))
     return out
 

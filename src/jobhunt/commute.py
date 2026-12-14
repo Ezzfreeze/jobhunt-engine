@@ -664,7 +664,7 @@ def flag_text(result) -> str:
 
 # ---- board helpers ------------------------------------------------------------------------------
 def job_rows(conn, limit=None, job_id=None) -> list:
-    """Open, non-duplicate roles - the same set the board shows."""
+    """Open, non-duplicate roles - the same set the board shows, likelihood first."""
     if job_id:
         rows = conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchall()
     else:
@@ -673,6 +673,20 @@ def job_rows(conn, limit=None, job_id=None) -> list:
             "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink') "
             "ORDER BY score DESC, coalesce(first_seen,'') DESC").fetchall()
     out = [dict(r) for r in rows]
+    if out:
+        try:
+            from . import score
+            reads = None
+            try:
+                from . import advert_read
+                states = advert_read.read_states(conn, [j["job_id"] for j in out])
+                reads = {j["job_id"]: (state if state != "read" or score.advert_is_read(j) else "pending")
+                         for j in out for state in [states.get(j["job_id"])]}
+            except Exception:
+                pass
+            out = score.decorate_jobs(out, conn=conn, reads=reads)
+        except Exception:
+            pass
     return out[:limit] if limit else out
 
 

@@ -72,16 +72,64 @@ def load_scored(conn, prefs):
         "SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
         "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
         (prefs["report"]["min_score_to_list"],)).fetchall()
-    return [hydrate(r) for r in rows]
+    from . import score
+    jobs = [hydrate(r) for r in rows]
+    reads = None
+    try:
+        from . import advert_read
+        reads = advert_read.read_states(conn, [j["job_id"] for j in jobs])
+    except Exception:
+        pass
+    for job in jobs:
+        state_read = reads.get(job["job_id"]) == "read" if reads is not None else True
+        job["is_read"] = bool(state_read and score.advert_is_read(job))
+    jobs = score.sort_by_likelihood(jobs)
+    try:
+        from . import track_record
+        if track_record.enabled(prefs):
+            model = track_record.load_model(conn, prefs=prefs)
+            predictions = track_record.predict_many(jobs, model, prefs=prefs)
+            jobs = [score.decorate_likelihood(
+                dict(job, display_likelihood=(predictions.get(job["job_id"], {}).get("adjusted")
+                                              if job["is_read"] else job.get("likelihood"))),
+                is_read=job["is_read"])
+                for job in jobs]
+            jobs = score.sort_by_likelihood(jobs)
+    except Exception:
+        jobs = [score.decorate_likelihood(job) for job in jobs]
+    return jobs
 
 
 def load_scored_light(conn, prefs):
-    """Minimal columns needed by /state (avoids fetching descriptions or JSON-parsing breakdowns)."""
+    """Minimal ordered roles for /state without parsing description or JSON blobs."""
     rows = conn.execute(
-        "SELECT job_id, company, title FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
-        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+        "SELECT job_id, company, title, score, breakdown_json, reasons_json FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink')",
         (prefs["report"]["min_score_to_list"],)).fetchall()
-    return [{"job_id": r["job_id"], "company": r["company"], "title": r["title"]} for r in rows]
+    jobs = [{"job_id": r["job_id"], "company": r["company"], "title": r["title"], "_ranking_score": r["score"],
+             "breakdown_json": r["breakdown_json"], "reasons_json": r["reasons_json"]} for r in rows]
+    jobs = scoremod.sort_by_likelihood(jobs)
+    try:
+        from . import advert_read, track_record
+        reads = advert_read.read_states(conn, [job["job_id"] for job in jobs])
+        for job in jobs:
+            job["is_read"] = reads.get(job["job_id"]) == "read" and scoremod.advert_is_read(job)
+            if not job["is_read"]:
+                job["likelihood"] = min(scoremod.UNREAD_CAP, scoremod.likelihood_of(job) or 0)
+        if track_record.enabled(prefs):
+            model = track_record.load_model(conn, prefs=prefs)
+            preds = track_record.predict_many(jobs, model, prefs=prefs)
+            for job in jobs:
+                adjusted = preds.get(job["job_id"], {}).get("adjusted") if job["is_read"] else None
+                job["likelihood"] = adjusted if adjusted is not None else scoremod.likelihood_of(job)
+                job["_ranking_score"] = job.get("_ranking_score", job.get("score"))
+                job.pop("score", None)
+    except Exception:
+        pass
+    for job in jobs:
+        job["_ranking_score"] = job.get("_ranking_score", job.get("score"))
+        job.pop("score", None)
+    return scoremod.sort_by_likelihood(jobs)
 
 
 def task_statuses(conn):
@@ -491,8 +539,25 @@ class Handler(BaseHTTPRequestHandler):
             "(SELECT e.source FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
             "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_source, "
             "(SELECT e.ref FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
-            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref "
-            "FROM applications a")]
+            "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref, "
+            "j.source, j.location, j.workstyle, j.salary_min, j.salary_max, j.salary_text, j.description, "
+            "j.track, j.score as _ranking_score, j.breakdown_json, j.reasons_json "
+            "FROM applications a LEFT JOIN jobs j ON j.job_id=a.job_id")]
+        if apps:
+            from . import score
+            role_rows = [{k: a.get(k) for k in (
+                "job_id", "source", "title", "company", "location", "workstyle", "salary_min", "salary_max",
+                "salary_text", "description", "track", "_ranking_score", "breakdown_json", "reasons_json")}
+                for a in apps if a.get("job_id")]
+            role_data = {j["job_id"]: j for j in score.decorate_jobs(role_rows, prefs=prefs, conn=conn)}
+            for app_row in apps:
+                role = role_data.get(app_row.get("job_id"))
+                if role:
+                    app_row["likelihood_label"] = role["likelihood_label"]
+                    app_row["likelihood"] = role["likelihood"]
+                    app_row["is_read"] = role["is_read"]
+                    app_row["pay"] = app_row.get("salary_text") or ""
+                    app_row["_ranking_score"] = role.get("_ranking_score")
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep
             pst = interview_prep.status_for_apps([a["app_id"] for a in apps])
@@ -518,7 +583,7 @@ class Handler(BaseHTTPRequestHandler):
         from . import pipeline
         body, script = jobs_page.build(scored, prefs, state, apps, reads=reads, ask_ai=CHAT is not None,
                                        saved=pipeline.saved_ids(conn), track_predictions=track_predictions, conn=conn)
-        top = {"title": scored[0].get("title"), "score": scored[0].get("score")} if scored else None
+        top = {"title": scored[0].get("title"), "likelihood_label": scored[0].get("likelihood_label")} if scored else None
         ctx = shell_ctx(conn, banner=True, page_ctx={"top": top}, prefs=prefs)
         ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))

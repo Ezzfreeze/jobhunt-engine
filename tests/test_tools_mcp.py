@@ -17,7 +17,7 @@ def test_get_job_and_review(in_demo):
     j = tools.get_job(jid)
     assert j["description"] and j["reasons"]
     r = tools.record_review(jid, 12, "needs a licence I do not have", ["excel"], ["licence"])
-    assert r["new_score"] <= 30
+    assert r["likelihood_label"] == "12% likely"
     assert tools.get_job(jid)["review"]["gaps"] == ["licence"]
     assert "error" in tools.record_review(jid, 150, "x")
     assert "error" in tools.get_job("nope")
