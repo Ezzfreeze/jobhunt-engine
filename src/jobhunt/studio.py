@@ -1,7 +1,7 @@
 """Progressive dashboard: the original tables remain available in compact mode."""
 import json
 from html import escape as _e
-from .paths import resource
+from .paths import read_resource_text
 
 _DIGEST_CSS = """
 #studio .dg{margin-bottom:26px}
@@ -79,7 +79,7 @@ def _holdback_teaser():
 
 def dashboard(listed, apps, saved, compact_pay, candidate=''):
     def load(name):
-        return resource(name).read_text(encoding='utf-8')
+        return read_resource_text(name)
 
     roles = [{**{k: j.get(k) for k in ('title', 'company', 'workstyle', 'location', 'score', 'source')},
               'description': str(j.get('description') or '')[:12000],

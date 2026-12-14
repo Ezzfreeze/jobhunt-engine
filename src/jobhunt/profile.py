@@ -57,6 +57,7 @@ def _write_json(p: Path, data) -> None:
     tmp = p.with_suffix(p.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
+    paths.invalidate_file_cache(p)
 
 
 # ------------------------------------------------------------------ history
@@ -135,7 +136,9 @@ def restore(ts: str) -> str:
     safety = snapshot(f"before restoring {ts}")
     for name in TRACKED:
         if (p / name).exists():
-            shutil.copyfile(p / name, paths.profile_dir() / name)
+            dst = paths.profile_dir() / name
+            shutil.copyfile(p / name, dst)
+            paths.invalidate_file_cache(dst)
     return safety
 
 

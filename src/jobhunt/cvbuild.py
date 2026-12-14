@@ -33,8 +33,7 @@ from . import paths
 # ---- content: ALL words live in cv_content.json (falls back to the fictional example) ----
 def load_content(path=None):
     path = path or paths.cv_content_file()
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return paths.read_json_cached(path)
 
 
 C = load_content()

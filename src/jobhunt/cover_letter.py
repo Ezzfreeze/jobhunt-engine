@@ -114,9 +114,9 @@ def _slug(s):
 def _stem() -> str:
     """Same naming scheme as the CV: <Name>_CV_<company>_<title>, here with a _cover suffix."""
     try:
-        from . import cvbuild
-        cvbuild.reload_content()
-        return cvbuild._stem()
+        content = paths.read_json_cached(paths.cv_content_file())
+        name = content.get("name") or "Candidate"
+        return re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") + "_CV"
     except Exception:
         return "Candidate_CV"
 
@@ -144,6 +144,7 @@ def _save_record(job: dict, rec: dict) -> None:
     p = Path(files_for(job)["json"])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1, ensure_ascii=False), encoding="utf-8")
+    paths.invalidate_file_cache(p)
 
 
 def _job(job_id: str) -> dict | None:
@@ -917,11 +918,31 @@ def ready_files(job: dict) -> dict | None:
     return f if os.path.exists(f["txt"]) else None
 
 
-def state(job: dict, task_status: str | None = None) -> dict:
-    """For the board: none | writing | done | failed."""
-    rec = load_record(job)
+def state_fast(job: dict, task_status: str | None = None, *, cv_dir: str, stem: str,
+               existing: set[str], case_fold: bool = False) -> dict:
+    """Batched version of state() using a pre-scanned cv_dir listing."""
     if task_status in ("queued", "doing"):
         return {"state": "writing"}
+    fname = f"{stem}_{_slug(job.get('company'))}_{_slug(job.get('title'))}_cover.json"
+    lookup = fname.lower() if case_fold else fname
+    if lookup in existing:
+        try:
+            rec = paths.read_json_cached(os.path.join(cv_dir, fname))
+        except (OSError, ValueError):
+            rec = None
+        if rec:
+            return {"state": "done", "flags": len(rec.get("flags") or []), "edited": bool(rec.get("user_edited")),
+                    "method": rec.get("method")}
+    if task_status == "failed":
+        return {"state": "failed"}
+    return {"state": "none"}
+
+
+def state(job: dict, task_status: str | None = None) -> dict:
+    """For the board: none | writing | done | failed."""
+    if task_status in ("queued", "doing"):
+        return {"state": "writing"}
+    rec = load_record(job)
     if rec:
         return {"state": "done", "flags": len(rec.get("flags") or []), "edited": bool(rec.get("user_edited")),
                 "method": rec.get("method")}

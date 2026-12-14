@@ -7,16 +7,16 @@
   },
   "routes": {
     "/": {
-      "median_ms": 1397.31,
-      "p90_ms": 1525.79,
+      "median_ms": 367.51,
+      "p90_ms": 392.77,
       "median_bytes": 1568273,
       "median_sql": 159,
       "samples_ms": [
-        1525.79,
-        1463.12,
-        1397.31,
-        1364.59,
-        1113.97
+        367.51,
+        372.48,
+        392.77,
+        327.38,
+        358.14
       ],
       "samples_bytes": [
         1568273,
@@ -35,16 +35,16 @@
       "kind": "html"
     },
     "/jobs": {
-      "median_ms": 1193.35,
-      "p90_ms": 1235.84,
+      "median_ms": 428.1,
+      "p90_ms": 442.49,
       "median_bytes": 1568273,
       "median_sql": 159,
       "samples_ms": [
-        1235.84,
-        1193.35,
-        1223.91,
-        1139.29,
-        1093.71
+        312.62,
+        442.49,
+        410.39,
+        431.56,
+        428.1
       ],
       "samples_bytes": [
         1568273,
@@ -63,16 +63,16 @@
       "kind": "html"
     },
     "/pipeline": {
-      "median_ms": 1201.18,
-      "p90_ms": 1466.7,
+      "median_ms": 366.22,
+      "p90_ms": 397.3,
       "median_bytes": 1568273,
       "median_sql": 159,
       "samples_ms": [
-        1156.8,
-        1144.05,
-        1465.33,
-        1466.7,
-        1201.18
+        337.37,
+        366.22,
+        347.73,
+        397.3,
+        378.08
       ],
       "samples_bytes": [
         1568273,
@@ -91,16 +91,16 @@
       "kind": "html"
     },
     "/automations": {
-      "median_ms": 47.32,
-      "p90_ms": 50.27,
+      "median_ms": 51.84,
+      "p90_ms": 61.16,
       "median_bytes": 87195,
       "median_sql": 41,
       "samples_ms": [
-        45.24,
-        50.27,
-        48.96,
-        47.32,
-        43.4
+        61.16,
+        51.84,
+        51.77,
+        60.89,
+        48.4
       ],
       "samples_bytes": [
         87195,
@@ -119,16 +119,16 @@
       "kind": "html"
     },
     "/insights": {
-      "median_ms": 41.84,
-      "p90_ms": 47.98,
+      "median_ms": 49.08,
+      "p90_ms": 56.71,
       "median_bytes": 31250,
       "median_sql": 50,
       "samples_ms": [
-        39.72,
-        41.84,
-        34.62,
-        46.89,
-        47.98
+        49.08,
+        39.11,
+        56.71,
+        54.85,
+        45.77
       ],
       "samples_bytes": [
         31250,
@@ -147,16 +147,16 @@
       "kind": "html"
     },
     "/track-record": {
-      "median_ms": 64.45,
-      "p90_ms": 74.25,
+      "median_ms": 63.14,
+      "p90_ms": 91.57,
       "median_bytes": 33479,
       "median_sql": 52,
       "samples_ms": [
-        72.76,
-        74.25,
-        64.45,
-        63.71,
-        61.71
+        77.01,
+        91.57,
+        54.19,
+        59.38,
+        63.14
       ],
       "samples_bytes": [
         33479,
@@ -175,16 +175,16 @@
       "kind": "html"
     },
     "/profile": {
-      "median_ms": 59.69,
-      "p90_ms": 72.49,
+      "median_ms": 48.23,
+      "p90_ms": 59.42,
       "median_bytes": 62797,
       "median_sql": 93,
       "samples_ms": [
-        59.17,
-        50.61,
-        59.69,
-        72.49,
-        66.15
+        56.52,
+        59.42,
+        48.23,
+        44.67,
+        39.37
       ],
       "samples_bytes": [
         62797,
@@ -203,16 +203,16 @@
       "kind": "html"
     },
     "/alerts-setup": {
-      "median_ms": 31.99,
-      "p90_ms": 53.59,
+      "median_ms": 22.19,
+      "p90_ms": 36.33,
       "median_bytes": 50900,
       "median_sql": 37,
       "samples_ms": [
-        53.59,
-        30.23,
-        33.7,
-        30.18,
-        31.99
+        36.33,
+        21.2,
+        22.19,
+        21.86,
+        31.51
       ],
       "samples_bytes": [
         50900,
@@ -231,16 +231,16 @@
       "kind": "html"
     },
     "/state": {
-      "median_ms": 1145.5,
-      "p90_ms": 1187.89,
+      "median_ms": 36.88,
+      "p90_ms": 48.29,
       "median_bytes": 428986,
       "median_sql": 24,
       "samples_ms": [
-        1145.5,
-        1178.04,
-        1187.89,
-        1075.2,
-        1028.89
+        48.29,
+        36.88,
+        37.4,
+        32.57,
+        28.31
       ],
       "samples_bytes": [
         428986,
@@ -259,16 +259,16 @@
       "kind": "json"
     },
     "/apply-queue/section": {
-      "median_ms": 11.27,
-      "p90_ms": 13.42,
+      "median_ms": 9.12,
+      "p90_ms": 10.03,
       "median_bytes": 28,
       "median_sql": 20,
       "samples_ms": [
-        11.27,
-        10.26,
-        9.67,
-        13.42,
-        12.92
+        7.16,
+        9.12,
+        10.03,
+        7.37,
+        9.33
       ],
       "samples_bytes": [
         28,
@@ -287,16 +287,16 @@
       "kind": "html"
     },
     "/tasks": {
-      "median_ms": 6.64,
-      "p90_ms": 7.41,
+      "median_ms": 5.64,
+      "p90_ms": 26.28,
       "median_bytes": 2,
       "median_sql": 10,
       "samples_ms": [
-        7.41,
-        6.64,
-        7.26,
-        6.35,
-        6.2
+        6.15,
+        5.64,
+        26.28,
+        5.45,
+        5.56
       ],
       "samples_bytes": [
         2,
@@ -315,16 +315,16 @@
       "kind": "json"
     },
     "/trust": {
-      "median_ms": 10.39,
-      "p90_ms": 27.8,
+      "median_ms": 11.42,
+      "p90_ms": 12.58,
       "median_bytes": 18,
       "median_sql": 9,
       "samples_ms": [
-        10.39,
-        27.8,
-        9.86,
-        8.7,
-        11.49
+        11.82,
+        11.42,
+        12.58,
+        9.77,
+        10.91
       ],
       "samples_bytes": [
         18,
@@ -343,16 +343,16 @@
       "kind": "json"
     },
     "/profile/job/001977b53bcfa368": {
-      "median_ms": 7.81,
-      "p90_ms": 8.52,
+      "median_ms": 7.22,
+      "p90_ms": 30.21,
       "median_bytes": 54,
       "median_sql": 9,
       "samples_ms": [
-        7.81,
-        8.52,
-        8.49,
-        7.61,
-        7.61
+        7.22,
+        30.21,
+        6.9,
+        6.81,
+        7.27
       ],
       "samples_bytes": [
         54,

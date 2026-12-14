@@ -18,8 +18,7 @@ from . import paths
 def load_prefs(path=None):
     """Your ~/.jobhunt/profile/preferences.json if present, else the shipped fictional example."""
     path = path or paths.prefs_file()
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return paths.read_json_cached(path)
 
 
 def _txt(job):

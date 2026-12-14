@@ -27,10 +27,11 @@ def _slug(s):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:40] or "role"
 
 
-def _cv_stem():
+def _cv_stem(prefs=None):
     """File stem from the profile name, e.g. "Alex_Morgan_CV"."""
     try:
-        name = scoremod.load_prefs().get("candidate", {}).get("name") or "Candidate"
+        p = prefs if prefs is not None else scoremod.load_prefs()
+        name = p.get("candidate", {}).get("name") or "Candidate"
     except Exception:
         name = "Candidate"
     return re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") + "_CV"
@@ -78,23 +79,48 @@ def task_statuses(conn):
     return out
 
 
-def build_state(conn, scored):
+def build_state(conn, scored, prefs=None):
     ts = task_statuses(conn)
     cc = dbmod.applied_company_counts(conn)
     apps = {r["job_id"]: r["stage"] for r in conn.execute("SELECT job_id, stage FROM applications ORDER BY app_id")}
+    cv_dir = str(paths.cv_dir())
+    stem = _cv_stem(prefs)
+    case_fold = os.name == "nt"
+    try:
+        names = os.listdir(cv_dir)
+    except OSError:
+        names = []
+    existing = {n.lower() for n in names} if case_fold else set(names)
+    try:
+        from . import cover_letter
+        cover_stem = cover_letter._stem()
+    except Exception:
+        cover_letter = None
+        cover_stem = ""
     state = {}
     for j in scored:
         jid = j["job_id"]; t = ts.get(jid, {})
-        draft = "done" if os.path.exists(cv_path(j)) else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
+        slug_c = _slug(j.get("company"))
+        slug_t = _slug(j.get("title"))
+        base = f"{stem}_{slug_c}_{slug_t}"
+        docx_name = base + ".docx"
+        pdf_name = base + ".pdf"
+        has_docx = (docx_name.lower() if case_fold else docx_name) in existing
+        draft = "done" if has_docx else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
         apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
-        has_pdf = draft == "done" and os.path.exists(cv_pdf(j))
-        try:
-            from . import cover_letter
-            cover = cover_letter.state(j, t.get("cover_letter"))
-        except Exception:
+        has_pdf = draft == "done" and ((pdf_name.lower() if case_fold else pdf_name) in existing)
+        if cover_letter is not None:
+            try:
+                cover = cover_letter.state_fast(
+                    j, t.get("cover_letter"), cv_dir=cv_dir, stem=cover_stem,
+                    existing=existing, case_fold=case_fold,
+                )
+            except Exception:
+                cover = {"state": "none"}
+        else:
             cover = {"state": "none"}
         state[jid] = {"draft": draft, "apply": apply_s, "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
@@ -240,11 +266,11 @@ class Handler(BaseHTTPRequestHandler):
     def _get(self):
         route_only = self.path.split("?")[0]
         if route_only in ("/favicon.svg", "/favicon.ico"):
-            self._send(200, paths.resource("brand/favicon.svg").read_bytes(), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes("brand/favicon.svg"), "image/svg+xml")
             return
         if route_only in ("/brand/logo-mark.svg", "/brand/logo-mark-mono.svg",
                           "/brand/logo-wordmark.svg", "/brand/favicon.svg"):
-            self._send(200, paths.resource(route_only.lstrip("/")).read_bytes(), "image/svg+xml")
+            self._send(200, paths.read_resource_bytes(route_only.lstrip("/")), "image/svg+xml")
             return
         conn = dbmod.init_db()
         prefs = scoremod.load_prefs()
@@ -365,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/state"):
             scored = load_scored(conn, prefs)
-            self._send(200, json.dumps(state_html(scored, build_state(conn, scored)), ensure_ascii=False),
+            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs)), ensure_ascii=False),
                        "application/json")
             return
         if self.path.startswith("/trust"):
@@ -382,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps([dict(r) for r in rows], ensure_ascii=False), "application/json")
             return
         scored = load_scored(conn, prefs)
-        state = build_state(conn, scored)
+        state = build_state(conn, scored, prefs=prefs)
         apps = [dict(r) for r in conn.execute("SELECT app_id, job_id, title, company, url, stage, applied_at FROM applications")]
         try:   # interview prep: 'Prep' link + follow-up reminders on the applications table
             from . import interview_prep
