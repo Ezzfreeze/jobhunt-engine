@@ -1020,6 +1020,8 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
     HOST = host or HOST
     PORT = int(port or PORT)
     READ_ONLY = not dispatch_poller
+    from . import ai_routing
+    ai_routing.hydrate_user_env()
     errlog.install(rotate=True)
     dbmod.init_db()
     web_guard.set_bind(HOST)

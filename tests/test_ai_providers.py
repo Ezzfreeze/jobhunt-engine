@@ -382,3 +382,23 @@ def test_gmail_imap_in_app_setup_test_and_secret_safety(home, monkeypatch):
     automation.ensure_tables(c)
     html, _ = automations_page.build(automation.snapshot(c), prefs=profile.load_prefs())
     assert 'id="gmail-imap"' in html and "Connected · read-only" in html and "Scan confirmations now" in html
+
+
+def test_hydrate_user_env_loads_persisted_keys_without_clobbering(monkeypatch):
+    monkeypatch.delenv("NEW_SAVED_API_KEY", raising=False)
+    monkeypatch.delenv("JOBHUNT_IMAP_PASSWORD", raising=False)
+    monkeypatch.setenv("EXISTING_API_KEY", "from-process")
+    fake_reg = {
+        "NEW_SAVED_API_KEY": "reg-secret-1",
+        "JOBHUNT_IMAP_PASSWORD": "reg-imap-2",
+        "EXISTING_API_KEY": "reg-older",
+        "PATH": "C:\\evil",
+        "JOBHUNT_HOME": "C:\\wrong",
+        "PLAIN_VAR": "ignored",
+    }
+    n = ai_routing.hydrate_user_env(reader=lambda: fake_reg, force=True)
+    assert n == 2
+    assert os.environ["NEW_SAVED_API_KEY"] == "reg-secret-1"
+    assert os.environ["JOBHUNT_IMAP_PASSWORD"] == "reg-imap-2"
+    assert os.environ["EXISTING_API_KEY"] == "from-process"
+    assert "PLAIN_VAR" not in os.environ

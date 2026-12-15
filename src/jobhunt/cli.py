@@ -1021,6 +1021,11 @@ def build_parser():
 
 
 def main(argv=None) -> int:
+    try:
+        from . import ai_routing
+        ai_routing.hydrate_user_env()
+    except Exception:
+        pass
     if hasattr(sys.stdout, "reconfigure"):
         try:  # £ signs and arrows on Windows consoles
             sys.stdout.reconfigure(encoding="utf-8")

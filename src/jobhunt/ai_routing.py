@@ -566,6 +566,57 @@ def _persist_windows_user_env(name: str, secret: str) -> bool:
         return False
 
 
+def _read_windows_user_env() -> dict[str, str]:
+    if sys.platform != "win32":
+        return {}
+    out: dict[str, str] = {}
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ) as k:
+            i = 0
+            while True:
+                try:
+                    name, val, _vtype = winreg.EnumValue(k, i)
+                    i += 1
+                except OSError:
+                    break
+                if isinstance(name, str) and isinstance(val, str):
+                    out[name] = val
+    except Exception:
+        return {}
+    return out
+
+
+def hydrate_user_env(reader=None, force: bool = False) -> int:
+    """Load saved API/IMAP keys from Windows HKCU\\Environment into ``os.environ``.
+
+    Windows child processes spawned from an already-running parent (Explorer, IDE, Task Scheduler)
+    inherit the parent's old environment snapshot and miss keys persisted in-app until reboot.
+    Only loads credential-named variables (never PATH/HOME/JOBHUNT_HOME) and never overwrites
+    an already-set process variable. Skipped automatically inside pytest unless ``force=True``.
+    """
+    if not force and os.environ.get("PYTEST_CURRENT_TEST"):
+        return 0
+    items = (reader or _read_windows_user_env)()
+    loaded = 0
+    for name, val in (items or {}).items():
+        if not name or not val or not _ENV.fullmatch(name):
+            continue
+        upper = name.upper()
+        if upper in _BLOCKED_ENV:
+            continue
+        is_imap = upper == "JOBHUNT_IMAP_PASSWORD"
+        if upper.startswith("JOBHUNT_") and not is_imap:
+            continue
+        if not (is_imap or upper in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY", "REED_API_KEY")
+                or any(tok in upper for tok in ("KEY", "TOKEN", "SECRET", "PASSWORD"))):
+            continue
+        if not os.environ.get(name):
+            os.environ[name] = val.strip()
+            loaded += 1
+    return loaded
+
+
 def _resolve_key(env_name: str, override: str | None = None) -> str:
     if override and str(override).strip():
         return str(override).strip()
