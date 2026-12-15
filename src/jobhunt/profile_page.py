@@ -31,20 +31,23 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-bl li .tx{flex:1;min-width:0}
 .pf-bl li .btn{flex:none;opacity:0}.pf-bl li:hover .btn,.pf-bl li .btn:focus-visible{opacity:1}
 .pf-edit{display:flex;gap:8px;align-items:center;width:100%}
-.pf-in,.pf-ta{width:100%;box-sizing:border-box;background:transparent;border:1px solid var(--gray-300);border-radius:6px;color:var(--gray-1000);font:400 13px var(--sans);padding:6px 10px}
-.pf-in{height:32px;padding:0 10px}
-.pf-ta{min-height:32px;height:32px;resize:vertical;line-height:18px;padding:6px 10px;overflow:hidden}
-.pf-in:focus,.pf-ta:focus{outline:2px solid var(--blue-700);outline-offset:-1px;border-color:transparent}
-.pf-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;padding:16px}
+.pf-in,.pf-ta{width:100%;box-sizing:border-box;background:var(--bg-200);border:1px solid var(--ctl);border-radius:9px;color:var(--gray-1000);font:400 13px var(--sans);padding:6px 10px}
+.pf-in{height:36px;padding:0 10px}
+.pf-ta{min-height:36px;height:36px;resize:vertical;line-height:18px;padding:8px 10px;overflow:hidden}
+.pf-in:focus,.pf-ta:focus,.pf-chipin:focus-within{outline:2px solid var(--blue-700);outline-offset:1px;border-color:var(--blue-700)}
+.pf-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 16px;padding:16px}
 .pf-form .full{grid-column:1/-1}.pf-form .half{grid-column:span 2}
-.pf-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--gray-900)}
-.pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;height:32px}
-.pf-tog input{accent-color:var(--blue-700);width:14px;height:14px}
-.pf-chipin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:32px;border:1px solid var(--gray-300);border-radius:6px;padding:4px 6px}
-.pf-chipin .chip{background:var(--gray-200);color:var(--gray-1000);height:22px;padding:0 4px 0 8px}
-.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:400 13px var(--sans);padding:0 4px;min-width:22px;height:22px}
-.pf-chipin .chip button:hover{color:var(--gray-1000)}
-.pf-chipin input{flex:1;min-width:120px;background:transparent;border:0;color:var(--gray-1000);font:400 13px var(--sans);height:22px;outline:none}
+.pf-sec-lbl{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--gray-700);letter-spacing:.02em;text-transform:uppercase;margin:0}
+.pf-sec-lbl.sep{margin-top:4px;padding-top:14px;border-top:1px solid var(--gray-300)}
+.pf-togs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:8px 12px;border-radius:10px;background:var(--bg-100);border:1px solid var(--gray-300)}
+.pf-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500;color:var(--gray-900)}
+.pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;font-weight:400 !important;min-height:32px;cursor:pointer}
+.pf-tog input{accent-color:var(--blue-700);width:16px;height:16px;cursor:pointer}
+.pf-chipin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:40px;border:1px solid var(--ctl);border-radius:9px;background:var(--bg-200);padding:5px 7px}
+.pf-chipin .chip{background:var(--gray-200);color:var(--gray-1000);min-height:26px;height:auto;padding:1px 2px 1px 10px;border:1px solid var(--gray-300);font-size:12px;gap:2px}
+.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:500 14px/1 var(--sans);padding:0;min-width:24px;min-height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center}
+.pf-chipin .chip button:hover{color:var(--gray-1000);background:color-mix(in srgb,var(--gray-700) 14%,transparent)}
+.pf-chipin input{flex:1;min-width:120px;background:transparent;border:0;color:var(--gray-1000);font:400 13px var(--sans);min-height:26px;outline:none;padding:0 4px}
 .pf-acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--gray-300)}
 .pf-acts .note{margin-right:auto;color:var(--gray-700);font-size:12px}
 .pf-diff{border-top:1px solid var(--gray-300)}
@@ -53,7 +56,7 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-dh .sub{font-weight:400;color:var(--gray-700);font-size:12px}
 .pf-ch{display:flex;gap:10px;align-items:flex-start;padding:5px 16px;font-size:12px;line-height:18px;color:var(--gray-1000)}
 .pf-ch input{accent-color:var(--blue-700);margin-top:2px;flex:none}
-.pf-ch .k{font:400 11px var(--mono);color:var(--gray-700);flex:none;width:64px;padding-top:1px}
+.pf-ch .k{font:400 12px var(--mono);color:var(--gray-700);flex:none;width:64px;padding-top:1px}
 .pf-ch.rm{color:var(--gray-900)}
 .pf-rmgrp{margin:4px 0 0;border-top:1px solid var(--gray-300)}
 .pf-rmgrp summary{cursor:pointer;padding:8px 16px;font-size:12px;color:var(--gray-900);list-style:none}
@@ -72,9 +75,9 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-g .ph h2,#history h2,#settings h2,#nudges h2,#ai-models h2,#studio h3{font:400 23px/1.2 Georgia,serif;letter-spacing:-.035em;margin:0}
 .pf-g .ph .sub,#history .ph .sub,#settings .ph .sub,#nudges .ph .sub,#ai-models .ph .sub{white-space:normal}
 .pf-g .panel,#history{overflow-x:auto}
-.pf-g .pf-bl li,.pf-qa .q,.pf-form label{font-size:13px;line-height:1.5}
-.pf-in,.pf-ta,.pf-chipin{border-radius:9px;background:var(--bg-100);min-width:0}
-.pf-in,.pf-chipin{min-height:37px}.pf-acts,.pf-dh,.pf-edit{flex-wrap:wrap}
+.pf-g .pf-bl li,.pf-qa .q{font-size:13px;line-height:1.5}
+.pf-in,.pf-ta,.pf-chipin{border-radius:9px;min-width:0}
+.pf-in{min-height:36px}.pf-acts,.pf-dh,.pf-edit{flex-wrap:wrap}
 .pf-acts .note,.pf-ch,.pf-dl,.pf-chips .chip{overflow-wrap:anywhere}
 .pf-acts .note{color:var(--gray-900)}.pf-acts{padding:16px}
 #studio{scroll-margin-top:90px;border-top:1px solid var(--gray-300);margin-top:8px;padding-top:22px}
@@ -95,13 +98,13 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 #studio .pf-prev{display:block;height:clamp(400px,70vh,820px);border-radius:14px;margin-top:16px;color-scheme:light}#studio .pf-prev[hidden]{display:none}
 #studio .pf-preview-title{margin:18px 0 0;font-weight:600;color:var(--green-700)}
 @media(hover:none){.pf-bl li .btn{opacity:1}}
-@media(max-width:640px){.pf-palette{grid-template-columns:minmax(0,1fr)}.pf-form .pf-tog{grid-column:1/-1}.pf-form>span.half{display:none}.pf-tpl{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-tpl button{padding:12px 10px}.pf-tpl button .n{font-size:16px}.pf-acts .note{flex-basis:100%}.pf-g .pf-roles{min-width:430px}.pf-g .pf-bl li .btn{opacity:1}}
+@media(max-width:640px){.pf-palette{grid-template-columns:minmax(0,1fr)}.pf-form .half{grid-column:1/-1}.pf-togs{flex-direction:column;align-items:flex-start;gap:6px}.pf-tog{min-height:38px}.pf-chipin .chip{min-height:32px;padding:2px 2px 2px 10px}.pf-chipin .chip button{min-width:32px;min-height:32px}.pf-chipin input{min-height:32px}#settings .btn{min-height:40px}.pf-tpl{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-tpl button{padding:12px 10px}.pf-tpl button .n{font-size:16px}.pf-acts .note{flex-basis:100%}.pf-g .pf-roles{min-width:430px}.pf-g .pf-bl li .btn{opacity:1}}
 @media(max-width:360px){.pf-tpl{grid-template-columns:1fr}}
-.pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 11px var(--mono)}
+.pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 12px var(--mono)}
 .pf-prev{width:100%;height:420px;border:1px solid var(--gray-300);border-radius:6px;background:#fff;margin-top:8px}
 .pf-empty{padding:16px;color:var(--gray-700);font-size:12px}
 .ai-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,280px);gap:6px 16px;padding:12px 16px;border-top:1px solid var(--gray-300);align-items:center}
-.ai-route .meta{min-width:0}.ai-route .model{font-weight:500}.ai-route .why,.ai-route .rec{font-size:12px;color:var(--gray-700);line-height:1.5;overflow-wrap:anywhere}.ai-route .rec{grid-column:1/-1;color:var(--blue-800)}
+.ai-route .meta{min-width:0}.ai-route .model{font-weight:500}.ai-route .why,.ai-route .rec{font-size:12px;color:var(--gray-700);line-height:1.5;overflow-wrap:anywhere}.ai-route .rec{grid-column:1/-1;color:var(--blue-900)}
 .ai-route select{width:100%}
 .ai-quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--gray-300);background:color-mix(in srgb,var(--gray-200) 35%,transparent)}
 .ai-quick .ql{font-size:12px;color:var(--gray-900);margin-right:4px}
@@ -110,13 +113,13 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .ai-provs-h h3{margin:0;font-size:13px;font-weight:600;color:var(--gray-1000)}
 .ai-prov{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--gray-300);border-radius:10px;background:var(--bg-100)}
 .ai-prov .meta{min-width:0;flex:1}.ai-prov .title{font-weight:500;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.ai-prov .sub{font:400 11px var(--mono);color:var(--gray-700);margin-top:3px;word-break:break-all}
+.ai-prov .sub{font:400 12px var(--mono);color:var(--gray-700);margin-top:3px;word-break:break-all}
 .ai-prov .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ai-prov-form{border:1px solid var(--gray-300);border-radius:12px;background:var(--bg-100);padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
 .ai-prov-form[hidden]{display:none}
 .ai-prov-form .full{grid-column:1/-1}
 .ai-prov-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--gray-900)}
-.ai-prov-form .hint{font-size:11px;color:var(--gray-700);line-height:1.4}
+.ai-prov-form .hint{font-size:12px;color:var(--gray-700);line-height:1.4}
 .ai-mwrap{display:flex;gap:6px;align-items:center}.ai-mwrap input{flex:1;min-width:0}
 .ai-status{font-size:12px;line-height:1.4;min-height:16px}.ai-status.ok{color:var(--green-700)}.ai-status.err{color:var(--red-700)}
 @media(max-width:640px){.ai-route,.ai-prov-form{grid-template-columns:minmax(0,1fr)}}
@@ -311,15 +314,18 @@ def _template_picker(sv: dict, tpls) -> str:
 
 
 def _settings_card(sv: dict) -> str:
-    return (f'<section class="panel" id="settings"><div class="ph"><h2>Quick settings</h2><span class="sub">what the search uses</span></div>'
+    return (f'<section class="panel" id="settings"><div class="ph"><h2>Quick settings</h2><span class="sub">pay, commute, titles and filters used by sweeps</span></div>'
             f'<form class="pf-form" id="setform" autocomplete="off">'
+            f'<div class="pf-sec-lbl">Pay &amp; location</div>'
             f'<label>Pay floor (£/year)<input class="pf-in num" name="floor" inputmode="numeric" value="{e(sv["floor"] or "")}"></label>'
             f'<label>Pay target (£/year)<input class="pf-in num" name="target" inputmode="numeric" value="{e(sv["target"] or "")}"></label>'
             f'<label>Home town<input class="pf-in" name="town" value="{e(sv["town"])}"></label>'
             f'<label>Search radius (miles)<input class="pf-in num" name="radius" inputmode="numeric" value="{e(sv["radius"] or "")}"></label>'
+            f'<div class="pf-togs">'
             f'<label class="pf-tog"><input type="checkbox" name="remote_ok" {"checked" if sv["remote_ok"] else ""}>Open to remote roles</label>'
             f'<label class="pf-tog"><input type="checkbox" name="hybrid_ok" {"checked" if sv["hybrid_ok"] else ""}>Open to hybrid roles</label>'
-            f'<span class="half"></span>'
+            f'</div>'
+            f'<div class="pf-sec-lbl sep">Titles &amp; filters</div>'
             f'<label class="half">Main job titles{_chips_input("main_titles", sv["main_titles"], "add a title, press Enter")}</label>'
             f'<label class="half">Stop-gap job titles{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label>'
             f'<label class="half">Employers to avoid{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label>'

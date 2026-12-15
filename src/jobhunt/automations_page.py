@@ -23,17 +23,46 @@ CSS = r"""
 .auto-view .alert{height:auto;min-height:52px;flex-wrap:wrap;padding-block:10px}
 .auto-view .t.auto{min-width:1030px}.auto-view .t.dense{min-width:768px}.auto-view .t.two{min-width:360px}
 .auto-view .t tbody tr:hover{background:color-mix(in srgb,var(--green-700) 6%,transparent)}
-.auto-view .t :is(select,input){background:var(--bg-100);color:var(--gray-1000);border:1px solid var(--gray-300);border-radius:8px;min-height:30px}
-.auto-view .keyrow,.auto-view .seg-group{flex-wrap:wrap;height:auto;gap:8px}
+.auto-view .t :is(select,input){background:var(--bg-100);color:var(--gray-1000);border:1px solid var(--ctl);border-radius:8px;min-height:30px}
+.auto-view .keyrow{flex-wrap:wrap;height:auto;gap:10px}
 .auto-view .chart svg{min-width:560px}.auto-view .ax text{fill:var(--gray-900)}
-.auto-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:18px;align-items:start}
+.auto-tabs{display:flex;gap:4px;border-bottom:1px solid var(--gray-300);margin:-4px 0 20px;overflow-x:auto;scrollbar-width:none}
+.auto-tabs::-webkit-scrollbar{display:none}
+.auto-tab{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;border:0;border-bottom:2.5px solid transparent;margin-bottom:-1px;background:transparent;color:var(--gray-700);font:500 14px var(--sans);cursor:pointer;white-space:nowrap;transition:color .12s,border-color .12s}
+.auto-tab:hover{color:var(--gray-1000)}
+.auto-tab[aria-selected="true"]{color:var(--blue-900);border-bottom-color:var(--blue-900)}
+.auto-tab .tb-dot{width:7px;height:7px;border-radius:50%;flex:none}
+.auto-tab .tb-dot.warn{background:var(--amber-700)}.auto-tab .tb-dot.ok{background:var(--green-700)}
+.auto-tab .tb-cnt{padding:1px 6px;border-radius:9px;font:500 12px var(--mono);background:var(--gray-200);color:var(--gray-900)}
+.auto-tab .tb-cnt.warn{background:color-mix(in srgb,var(--amber-700) 14%,var(--bg-200));color:var(--amber-700)}
+.auto-pane[hidden]{display:none}
+.auto-pane{display:flex;flex-direction:column;gap:18px}
+.auto-legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;color:var(--gray-700)}
+.auto-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.auto-legend svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.6}
+.auto-legend .sw{width:8px;height:8px;border-radius:2px;display:inline-block}
+.auto-session-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px}
+.auto-session-bar .tx{font-size:13px;color:var(--gray-900)}
 #gmail-imap{border-radius:17px;scroll-margin-top:92px}
 #gmail-imap .ph{gap:10px}
 #gmail-imap .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em;margin:0}
 #gmail-imap .ph .sub{white-space:normal}
 #gmail-imap .ph .tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+.im-provs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 16px;border-top:1px solid var(--gray-300);background:var(--bg-100)}
+.im-pcard{text-align:left;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--gray-300);border-radius:12px;background:var(--bg-200);color:var(--gray-1000);cursor:pointer;font:400 12px var(--sans);transition:border-color .12s,background .12s}
+.im-pcard:hover:not(:disabled){border-color:var(--gray-400);background:color-mix(in srgb,var(--green-700) 4%,var(--bg-200))}
+.im-pcard.on{border-color:var(--blue-700);box-shadow:inset 0 0 0 1px var(--blue-700);background:color-mix(in srgb,var(--blue-700) 7%,var(--bg-200))}
+.im-pcard:disabled{background:var(--bg-100);border-style:dashed;cursor:not-allowed}
+.im-pcard:disabled .nm{color:var(--gray-900)}
+.im-pcard .top-r{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.im-pcard .nm{font-weight:600;font-size:13px;color:var(--gray-1000)}
+.im-pcard .ds{font-size:12px;color:var(--gray-700);line-height:1.4}
 .im-guide{padding:12px 16px;border-top:1px solid var(--gray-300);background:var(--bg-100);font-size:12px;color:var(--gray-900);line-height:1.55}
 .im-guide a{color:var(--blue-900);text-decoration:underline;text-underline-offset:2px}
+.im-guide-wrap{border-top:1px solid var(--gray-300)}
+.im-guide-wrap>summary{padding:10px 16px;cursor:pointer;font-size:12px;font-weight:500;color:var(--gray-700);list-style:none}
+.im-guide-wrap>summary::-webkit-details-marker{display:none}
+.im-guide-wrap>summary::before{content:"▸ ";margin-right:2px}.im-guide-wrap[open]>summary::before{content:"▾ "}
 .im-form{padding:16px;border-top:1px solid var(--gray-300);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
 .im-form .full{grid-column:1/-1}
 .im-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--gray-900)}
@@ -43,8 +72,9 @@ CSS = r"""
 .im-form .pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;min-height:32px;cursor:pointer}
 .im-form .pf-tog input{accent-color:var(--blue-700);width:16px;height:16px}
 .im-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--gray-300)}
-@media(max-width:1350px){.auto-panels{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}.im-form{grid-template-columns:minmax(0,1fr)}#gmail-imap .btn{min-height:36px}}
+@media(max-width:760px){.im-provs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}.im-form{grid-template-columns:minmax(0,1fr)}#gmail-imap .btn,.auto-session-bar .btn,.auto-tab{min-height:40px}.auto-tabs{gap:0}.auto-tab{padding:0 8px;font-size:13px;gap:5px}}
+@media(max-width:440px){.auto-tab .tb-cnt{display:none}}
 """
 
 PAUSE = '<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'
@@ -130,9 +160,10 @@ def _gmail_connection(prefs=None):
 
 
 def _imap_card(prefs=None) -> str:
-    """In-app Gmail / IMAP read-only configuration panel."""
+    """In-app Email / IMAP read-only configuration panel with provider cards."""
     from . import imap_alerts
     st = imap_alerts.ui_state(prefs)
+    is_gmail = (st["imap_host"] or "").lower() in ("", "imap.gmail.com", "imap.googlemail.com")
     if st["ready"]:
         badge = '<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected · read-only</span>'
     elif st["enabled"] and not st["password_set"]:
@@ -144,30 +175,52 @@ def _imap_card(prefs=None) -> str:
     pwd_ph = "Leave blank to keep existing password" if st["password_set"] else "xxxx xxxx xxxx xxxx (16-char Google App Password)"
     scan_btn = ('<button type="button" class="btn sm" id="im-scan">Scan confirmations now</button>'
                 if st["ready"] else "")
-    return (
-        f'<section class="panel" id="gmail-imap"><div class="ph"><h2>Gmail IMAP</h2>'
-        f'<span class="sub">read-only inbox check for application confirmations &amp; job-alert emails</span>'
-        f'<div class="tools">{badge}</div></div>'
-        '<div class="im-guide">'
+    guide_body = (
+        '<div class="im-guide" id="im-guide-gmail">'
         '1. Make sure <b>2-Step Verification</b> is on in your Google Account. '
         '2. Create a 16-character App Password named <code>Legwork</code> at '
         '<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords ↗</a>. '
         '3. Paste it below, test the connection, and save. Legwork opens your mailbox <b>read-only</b> (never marks read, deletes, or sends).'
         '</div>'
+    )
+    guide_html = (f'<details class="im-guide-wrap"><summary>Setup guide (Google App Password &amp; read-only scope)</summary>{guide_body}</details>'
+                  if st["ready"] else guide_body)
+    gmail_status = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected</span>'
+                    if st["ready"] and is_gmail else '<span class="quiet">Supported</span>')
+    custom_status = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected</span>'
+                     if st["ready"] and not is_gmail else '<span class="quiet">IMAP</span>')
+    provider_cards = (
+        '<div class="im-provs" role="group" aria-label="Email providers">'
+        f'<button type="button" class="im-pcard{" on" if is_gmail else ""}" data-improv="gmail">'
+        f'<span class="top-r"><span class="nm">Gmail</span>{gmail_status}</span>'
+        '<span class="ds">Read-only IMAP via Google App Password (imap.gmail.com)</span></button>'
+        f'<button type="button" class="im-pcard{"" if is_gmail else " on"}" data-improv="custom">'
+        f'<span class="top-r"><span class="nm">Custom IMAP</span>{custom_status}</span>'
+        '<span class="ds">Fastmail, iCloud Mail, Proton Bridge, or any IMAP server</span></button>'
+        '<button type="button" class="im-pcard" disabled aria-disabled="true">'
+        '<span class="top-r"><span class="nm">Outlook / Microsoft 365</span><span class="chip c-gray">Coming soon</span></span>'
+        '<span class="ds">OAuth2 read-only inbox connector planned next</span></button>'
+        '</div>'
+    )
+    return (
+        f'<section class="panel" id="gmail-imap"><div class="ph"><h2>Email inbox</h2>'
+        f'<span class="sub">read-only inbox check for application confirmations &amp; job-alert emails</span>'
+        f'<div class="tools">{badge}</div></div>'
+        f'{provider_cards}{guide_html}'
         '<div class="im-form">'
-        f'<label>Gmail / IMAP email<input class="pf-in" id="im-user" type="email" value="{e(st["default_email"])}" placeholder="you@gmail.com"></label>'
+        f'<label>Email address<input class="pf-in" id="im-user" type="email" value="{e(st["default_email"])}" placeholder="you@gmail.com"></label>'
         f'<label>IMAP server<input class="pf-in" id="im-host" value="{e(st["imap_host"])}" placeholder="imap.gmail.com"></label>'
-        f'<label>Job-alerts folder / Gmail label<input class="pf-in" id="im-folder" value="{e(st["folder"])}" placeholder="Legwork/Alerts">'
+        f'<label>Job-alerts folder / label<input class="pf-in" id="im-folder" value="{e(st["folder"])}" placeholder="Legwork/Alerts">'
         '<span class="hint">Used for job-alert emails (<a href="/alerts-setup">set up Gmail filters</a>). Application confirmations always read INBOX.</span></label>'
         f'<label>Lookback days (job alerts)<input class="pf-in" id="im-days" type="number" min="1" max="30" value="{st["since_days"]}"></label>'
-        f'<label class="full"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Gmail App Password (16 characters) {pwd_badge}</span>'
+        f'<label class="full"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">App Password {pwd_badge}</span>'
         f'<input class="pf-in" id="im-pass" type="password" autocomplete="new-password" placeholder="{e(pwd_ph)}">'
         '<span class="hint">Spaces are stripped automatically. Saved to your Windows User environment variable <code>JOBHUNT_IMAP_PASSWORD</code> — never written to preferences.json.</span></label>'
-        f'<label class="pf-tog full"><input type="checkbox" id="im-enabled" {"checked" if st["enabled"] else ""}>Enable read-only Gmail IMAP (unattended confirmation detection &amp; alert emails)</label>'
+        f'<label class="pf-tog full"><input type="checkbox" id="im-enabled" {"checked" if st["enabled"] else ""}>Enable read-only IMAP (unattended confirmation detection &amp; alert emails)</label>'
         '</div>'
         f'<div class="im-acts">'
         '<button type="button" class="btn sm" id="im-test">Test connection</button>'
-        '<button type="button" class="btn sm primary" id="im-save">Save Gmail IMAP</button>'
+        '<button type="button" class="btn sm primary" id="im-save">Save email settings</button>'
         f'{scan_btn}'
         '<span class="ai-status" id="im-status" role="status"></span></div></section>'
     )
@@ -367,32 +420,32 @@ def build(snap, prefs=None):
  <td>{chip(i['health'])}</td>
  <td class="r"><span class="acts">{btns}</span></td></tr>""")
 
-    legend = ('<span class="seg-group"><span><span class="dot" style="background:var(--blue-700)"></span>New roles</span>'
+    legend = ('<span class="auto-legend"><span><span class="dot" style="background:var(--blue-700)"></span>New roles</span>'
               '<span class="mono">14 days</span></span>')
-    key = (f'<span class="seg-group key"><span><span class="sw" style="background:var(--gray-900)"></span>run</span>'
+    key = (f'<span class="auto-legend"><span><span class="sw" style="background:var(--gray-900)"></span>run</span>'
            f'<span><span class="sw" style="background:var(--amber-700)"></span>degraded</span>'
-           f'<span>{ui.ICONS["play"]}this PC</span><span>{CLOCK}Claude · {check}</span><span>{PAUSE}pause</span></span>')
+           f'<span>{ui.ICONS["play"]}this PC</span><span>{CLOCK}AI · {check}</span><span>{PAUSE}pause</span></span>')
     off_hint = "".join(f'<div class="keyrow"><span class="dim">{e(i["reason"]).replace("`", "")}</span></div>'
                        for i in items if i["health"] == "off")
     table = f"""<section class="panel">
- <div class="ph"><h2>Automations</h2><span class="sub">{len(items)} sweeps</span><div class="tools">{key}</div></div>
+ <div class="ph"><h2>Sweeps</h2><span class="sub">{len(items)} configured</span><div class="tools">{key}</div></div>
  <table class="t fixed auto"><colgroup><col><col style="width:76px"><col style="width:88px"><col style="width:168px"><col style="width:64px"><col style="width:126px"><col style="width:68px"><col style="width:108px"><col style="width:64px"></colgroup>
  <thead><tr><th>Automation · source</th><th>Every</th><th>Last run</th><th>Next run</th><th class="r" title="new roles from the last run">New</th><th>Runs · 14 days</th><th class="r" title="days with a run, of the last 14">Days</th><th>Status</th><th></th></tr></thead>
  <tbody>{''.join(rows)}</tbody></table>{off_hint}</section>"""
     panel = f"""<section class="panel">
  <div class="ph"><h2>Harvest</h2><span class="sub">new roles kept per day, all sources</span><div class="tools">{legend}</div></div>
- <div class="chart">{area(snap['harvest'], 120)}</div></section>"""
+ <div class="chart">{area(snap['harvest'], 140)}</div></section>"""
 
     log_rows = "".join(
-        f'<tr style="opacity:{max(.7, 1 - k * .06):.2f}"><td class="mono dimmer">{e(ui.when(r["started_at"]))}</td><td class="trunc dim">{e(names.get(r["automation"], r["automation"]))}</td>'
+        f'<tr style="opacity:{max(.7, 1 - k * .04):.2f}"><td class="mono dimmer">{e(ui.when(r["started_at"]))}</td><td class="trunc dim">{e(names.get(r["automation"], r["automation"]))}</td>'
         + (f'<td><span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>Success</span></td>' if r["status"] == "ok" else
            f'<td><span class="chip {RUN_STATUS.get(r["status"], ("", "c-gray"))[1]}"><i></i>{RUN_STATUS.get(r["status"], (r["status"],))[0]}</span></td>')
         + f'<td class="r mono dim">{r["new"] if r["new"] is not None else "—"}</td>'
         f'<td class="dimmer trunc" title="{e(r["note"])}">{e(r["note"])}</td>'
         f'<td class="dimmer">{e({"claude session": "claude", "schedule (late)": "schedule"}.get(r["trigger"], r["trigger"]))}</td></tr>'
-        for k, r in enumerate(runs[:12]))
+        for k, r in enumerate(runs[:25]))
     log = f"""<section class="panel">
- <div class="ph"><h2>Run log</h2><span class="sub">latest {min(12, len(runs))} of {len(runs)}</span></div>
+ <div class="ph"><h2>Run log</h2><span class="sub">latest {min(25, len(runs))} of {len(runs)}</span></div>
  <table class="t dense fixed"><colgroup><col style="width:136px"><col style="width:168px"><col style="width:108px"><col style="width:72px"><col><col style="width:88px"></colgroup><thead><tr><th>When</th><th>Automation</th><th>Result</th><th class="r">New</th><th>Note</th><th>Trigger</th></tr></thead>
  <tbody>{log_rows or '<tr><td colspan=6 class="empty">No runs yet</td></tr>'}</tbody></table></section>"""
 
@@ -419,23 +472,77 @@ def build(snap, prefs=None):
                    '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
     alerts_hint = ('<div class="keyrow"><span class="dim">Email alerts:</span> '
                    '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
-    keys = ('<div class="keyrow"><span class="dim">Get API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
+    keys = ('<div class="keyrow"><span class="dim">Job-board API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
-    ai_btn = ('<div class="keyrow"><span class="dim">Watch or steer the work:</span> '
-              '<button class="btn sm" data-openai>Open AI session</button></div>') if _worker_label() != "none found" else ""
-    connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
- <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{alerts_hint}{boards_hint}{keys}</section>"""
+    ai_session_panel = (
+        '<section class="panel"><div class="auto-session-bar">'
+        '<span class="tx"><b>Interactive terminal session</b> · Watch or steer apply hand-offs with your active CLI worker ('
+        + e(_worker_label()) + ').</span>'
+        '<button type="button" class="btn sm" data-openai>Open AI session</button></div></section>'
+    ) if _worker_label() != "none found" else ""
+    connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections &amp; job sources</h2><span class="sub">{len(conns)}</span></div>
+ <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{alerts_hint}{boards_hint}{keys}</section>"""
 
     ai_panel = profile_page.ai_card(prefs)
     imap_panel = _imap_card(prefs)
+
+    # Tab status indicators
+    from . import ai_routing, imap_alerts
+    ai_missing_key = any(not ai_routing.env_key_status(p["api_key_env"])["set"]
+                         for p in ai_routing.configured_providers(prefs))
+    imap_st = imap_alerts.ui_state(prefs)
+    email_warn = (not imap_st["ready"]) or missing_keys
+    sweeps_badge = f'<span class="tb-cnt warn">{len(alerts)}</span>' if alerts else ""
+    ai_badge = '<span class="tb-dot warn" title="API key missing"></span>' if ai_missing_key else ""
+    email_badge = ('<span class="tb-dot warn" title="Email or API setup incomplete"></span>'
+                   if email_warn else '<span class="tb-dot ok" title="Connected"></span>')
+    act_badge = f'<span class="tb-cnt">{len(runs)}</span>' if runs else ""
+
+    tabs = (
+        '<nav class="auto-tabs" role="tablist" aria-label="Automations sections">'
+        f'<button type="button" class="auto-tab" role="tab" id="tab-sweeps" data-autotab="sweeps" aria-selected="true" aria-controls="pane-sweeps">Sweeps{sweeps_badge}</button>'
+        f'<button type="button" class="auto-tab" role="tab" id="tab-ai" data-autotab="ai" aria-selected="false" aria-controls="pane-ai">AI &amp; models{ai_badge}</button>'
+        f'<button type="button" class="auto-tab" role="tab" id="tab-email" data-autotab="email" aria-selected="false" aria-controls="pane-email">Email &amp; sources{email_badge}</button>'
+        f'<button type="button" class="auto-tab" role="tab" id="tab-activity" data-autotab="activity" aria-selected="false" aria-controls="pane-activity">Activity{act_badge}</button>'
+        '</nav>'
+    )
+
     body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
- <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="#ai-models">AI &amp; models</a>
- <a class="btn sm" href="#gmail-imap">Gmail IMAP</a>
- <a class="btn sm" href="#connections">Connections</a></div></div>
-{strip}{alert_panel}{table}{ai_panel}{imap_panel}{panel}
-<div class="auto-panels">{log}{connections}</div></div>"""
-    script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
+ <p class="lede">Sweeps, AI models, inbox connections, and run history.</p></div></div>
+{tabs}
+<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{strip}{alert_panel}{table}</div>
+<div class="auto-pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>{ai_panel}{ai_session_panel}</div>
+<div class="auto-pane" id="pane-email" role="tabpanel" aria-labelledby="tab-email" hidden>{imap_panel}{connections}</div>
+<div class="auto-pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>{panel}{log}</div>
+</div>"""
+    script = """(()=>{
+ const MAP={sweeps:'sweeps',ai:'ai','ai-models':'ai',email:'email','gmail-imap':'email',connections:'email',sources:'email',activity:'activity',runs:'activity',harvest:'activity'};
+ const HASH={sweeps:'sweeps',ai:'ai-models',email:'email',activity:'activity'};
+ const tabs=[...document.querySelectorAll('[data-autotab]')],panes={sweeps:'pane-sweeps',ai:'pane-ai',email:'pane-email',activity:'pane-activity'};
+ let active='sweeps';
+ function activate(tab,pushHash,anchorId){
+  active=panes[tab]?tab:'sweeps';
+  tabs.forEach(t=>t.setAttribute('aria-selected',String(t.dataset.autotab===active)));
+  Object.entries(panes).forEach(([k,id])=>{const el=document.getElementById(id);if(el)el.hidden=k!==active});
+  if(pushHash)history.replaceState(null,'','#'+(HASH[active]||active));
+  if(anchorId){const a=document.getElementById(anchorId);if(a)setTimeout(()=>a.scrollIntoView({block:'start'}),30)}
+ }
+ function syncHash(){
+  const raw=(location.hash||'').replace(/^#/,'').toLowerCase();
+  const target=MAP[raw]||'sweeps';
+  activate(target,false,(raw==='gmail-imap'||raw==='connections')?raw:null);
+ }
+ tabs.forEach((t,i)=>{
+  t.addEventListener('click',()=>activate(t.dataset.autotab,true));
+  t.addEventListener('keydown',ev=>{
+   if(ev.key==='ArrowRight'||ev.key==='ArrowLeft'){ev.preventDefault();const n=tabs[(i+(ev.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];n.focus();activate(n.dataset.autotab,true)}
+  });
+ });
+ window.addEventListener('hashchange',syncHash);
+ syncHash();
+ window.__autoActiveTab=()=>active;
+})();
+document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
  toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));
 document.querySelectorAll('[data-cadence]').forEach(sl=>sl.addEventListener('change',async()=>{
@@ -461,6 +568,12 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
  async function ipost(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
   body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
   if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+ box.querySelectorAll('[data-improv]').forEach(c=>c.addEventListener('click',()=>{
+  box.querySelectorAll('[data-improv]').forEach(x=>x.classList.remove('on'));c.classList.add('on');
+  const mode=c.dataset.improv;
+  if(mode==='gmail'){g('im-host').value='imap.gmail.com';g('im-pass').placeholder='xxxx xxxx xxxx xxxx (16-char Google App Password)'}
+  else{if(g('im-host').value==='imap.gmail.com')g('im-host').value='';g('im-host').focus();g('im-pass').placeholder='App-specific IMAP password'}
+ }));
  g('im-pass').addEventListener('input',()=>{if(g('im-pass').value.trim())g('im-enabled').checked=true});
  g('im-test').addEventListener('click',async()=>{const b=g('im-test');b.disabled=true;setSt('Testing read-only IMAP login…','');
   const r=await ipost('imap_test',{form:readForm(),password:g('im-pass').value.trim()||null});b.disabled=false;
@@ -468,7 +581,7 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
  g('im-save').addEventListener('click',async()=>{const b=g('im-save');b.disabled=true;setSt('Saving…','');
   const r=await ipost('imap_save',{form:readForm(),password:g('im-pass').value.trim()||null});
   if(!r.ok){setSt((r.errors||[r.error]).join(' · ')||'Could not save','err');b.disabled=false;return}
-  toast('Gmail IMAP saved');setTimeout(()=>location.reload(),450)});
+  toast('Email settings saved');setTimeout(()=>location.reload(),450)});
  const sb=g('im-scan');if(sb)sb.addEventListener('click',async()=>{sb.disabled=true;setSt('Scanning INBOX for application confirmations…','');
   const r=await ipost('imap_scan_confirmations',{dry_run:false});sb.disabled=false;
   if(!r.ok){setSt(r.error||'Scan failed','err');return}
@@ -476,7 +589,7 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
   setSt(`Scanned ${sc} email(s): ${m} confirmation(s) matched, ${rec} newly recorded.`,'ok');
   if(rec)setTimeout(()=>location.reload(),1200)})})();
 (()=>{const sched=()=>{setTimeout(()=>{
- const f=document.getElementById('ai-prov-form'),d=document.getElementById('aidiff'),m=document.getElementById('ai-models'),im=document.getElementById('gmail-imap'),imp=document.getElementById('im-pass');
- if((f&&!f.hidden)||(d&&!d.hidden)||(m&&m.contains(document.activeElement))||(im&&im.contains(document.activeElement))||(imp&&imp.value.trim())){sched();return}
+ const tab=window.__autoActiveTab?window.__autoActiveTab():'sweeps';
+ if(tab==='ai'||tab==='email'){sched();return}
  location.reload()},60000)};sched()})();""" + profile_page.AI_JS
     return body, script

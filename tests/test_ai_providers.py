@@ -402,3 +402,28 @@ def test_hydrate_user_env_loads_persisted_keys_without_clobbering(monkeypatch):
     assert os.environ["JOBHUNT_IMAP_PASSWORD"] == "reg-imap-2"
     assert os.environ["EXISTING_API_KEY"] == "from-process"
     assert "PLAIN_VAR" not in os.environ
+
+
+def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
+    from jobhunt import automation, automations_page, imap_alerts
+    monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
+    monkeypatch.delenv("TEST_GW_API_KEY", raising=False)
+    prefs = profile.load_prefs()
+    prefs["ai"] = {"default": GW_SPEC, "providers": [GW_SPEC]}
+    c = db.init_db()
+    automation.ensure_tables(c)
+    html, script = automations_page.build(automation.snapshot(c), prefs=prefs)
+    # 4 sub-tabs and panes
+    for tid in ('id="tab-sweeps"', 'id="tab-ai"', 'id="tab-email"', 'id="tab-activity"',
+                'id="pane-sweeps"', 'id="pane-ai"', 'id="pane-email"', 'id="pane-activity"'):
+        assert tid in html
+    # Quiet inline legend (no fake segmented-button legend)
+    assert 'class="auto-legend"' in html
+    # Email provider cards (Gmail, Custom IMAP, Outlook coming soon)
+    assert 'data-improv="gmail"' in html
+    assert 'data-improv="custom"' in html
+    assert "Outlook / Microsoft 365" in html and "Coming soon" in html
+    # Interactive terminal session bar inside AI tab
+    assert "Interactive terminal session" in html
+    assert "data-autotab" in html and "ArrowRight" in script
+
