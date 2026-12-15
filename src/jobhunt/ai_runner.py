@@ -183,10 +183,12 @@ class AntigravityProvider(_CLIProvider):
 
     def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
         self._prompt = prompt
+        self._timeout = int(timeout) if timeout else DEFAULT_TIMEOUT
         return super().complete("", timeout)
 
     def argv(self):  # agy takes the prompt as an argument in print mode
-        a = [self.exe, "-p", self._prompt, "--mode", "plan", "--output-format", "text"]
+        a = [self.exe, "-p", self._prompt, "--mode", "plan", "--disable-slash-commands",
+             "--print-timeout", f"{getattr(self, '_timeout', DEFAULT_TIMEOUT)}s", "--output-format", "text"]
         return a + (["--model", self.model] if self.model else [])
 
 
