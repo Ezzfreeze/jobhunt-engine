@@ -573,3 +573,118 @@ def status(prefs=None, check_login=False):
     if _last_check["ok"] is True and (time.time() - float(_last_check["at"] or 0)) < CHECK_TTL_SECONDS:
         text += " · " + str(int(_last_check["count"])) + " email(s)"
     return text
+
+
+# ------------------------------------------------------------------ in-app setup helpers
+_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+_HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,120}$")
+
+
+def ui_state(prefs=None) -> dict:
+    """Structured IMAP state for the dashboard (never includes the password)."""
+    p = prefs or {}
+    cfg = config(p)
+    cand = p.get("candidate") if isinstance(p.get("candidate"), dict) else {}
+    user = str(cfg.get("imap_user") or "").strip()
+    default_email = str(cand.get("apply_email") or cand.get("monitored_email") or "").strip()
+    pwd_set = bool(password_from_env())
+    return {
+        "enabled": bool(cfg.get("enabled")),
+        "imap_user": user,
+        "default_email": user or default_email,
+        "imap_host": str(cfg.get("imap_host") or DEFAULTS["imap_host"]),
+        "folder": str(cfg.get("folder") or DEFAULTS["folder"]),
+        "since_days": int(cfg.get("since_days") or DEFAULTS["since_days"]),
+        "password_set": pwd_set,
+        "ready": bool(cfg.get("enabled") and user and pwd_set),
+    }
+
+
+def save_password(value: str, persist: bool = True) -> dict:
+    """Save the Gmail/IMAP app password into ``JOBHUNT_IMAP_PASSWORD`` (env + Windows HKCU).
+
+    Google shows 16-character App Passwords with spaces (``xxxx xxxx xxxx xxxx``); spaces are
+    stripped automatically. Never written to preferences.json or returned in the result.
+    """
+    import sys
+    secret = re.sub(r"\s+", "", str(value or ""))
+    if not secret:
+        raise ValueError("App password cannot be empty")
+    if len(secret) > 128 or _CTRL.search(secret):
+        raise ValueError("App password contains invalid characters or is too long")
+    os.environ[ENV_PASSWORD] = secret
+    persisted = False
+    if persist and sys.platform == "win32":
+        from . import ai_routing
+        persisted = ai_routing._persist_windows_user_env(ENV_PASSWORD, secret)
+    return {"ok": True, "env": ENV_PASSWORD, "persisted": persisted}
+
+
+def apply_config(prefs: dict, form: dict) -> tuple[dict, list[str]]:
+    """Purely validate and update ``prefs['alerts']`` from the dashboard form."""
+    import copy
+    new = copy.deepcopy(prefs or {})
+    alerts = new.setdefault("alerts", {})
+    errors = []
+    enabled = bool(form.get("enabled"))
+    imap_user = str(form.get("imap_user") or "").strip()
+    imap_host = str(form.get("imap_host") or DEFAULTS["imap_host"]).strip()
+    folder = str(form.get("folder") or DEFAULTS["folder"]).strip()
+    if enabled and (not imap_user or "@" not in imap_user or _CTRL.search(imap_user) or " " in imap_user):
+        errors.append("Enter a valid Gmail / IMAP email address")
+    elif imap_user and ("@" not in imap_user or _CTRL.search(imap_user) or " " in imap_user):
+        errors.append("IMAP email address looks invalid")
+    if not _HOST_RE.fullmatch(imap_host) or "." not in imap_host:
+        errors.append("IMAP server must be a valid hostname (e.g. imap.gmail.com)")
+    if not folder or _CTRL.search(folder) or len(folder) > 120:
+        errors.append("Folder / label name is invalid")
+    try:
+        since_days = int(form.get("since_days") if form.get("since_days") not in (None, "") else DEFAULTS["since_days"])
+        if not 1 <= since_days <= 30:
+            raise ValueError()
+    except (TypeError, ValueError):
+        errors.append("Lookback days must be between 1 and 30")
+        since_days = DEFAULTS["since_days"]
+    if not errors:
+        alerts["enabled"] = enabled
+        alerts["imap_user"] = imap_user
+        alerts["imap_host"] = imap_host
+        alerts["folder"] = folder
+        alerts["since_days"] = since_days
+    return new, errors
+
+
+def test_connection(prefs: dict, password_override: str | None = None, client_factory=imaplib.IMAP4_SSL) -> dict:
+    """Test read-only IMAP login, INBOX access and alerts folder availability. Never leaks password."""
+    cfg = config(prefs)
+    user = str(cfg.get("imap_user") or "").strip()
+    host = str(cfg.get("imap_host") or DEFAULTS["imap_host"]).strip()
+    folder = str(cfg.get("folder") or DEFAULTS["folder"]).strip()
+    raw_pwd = re.sub(r"\s+", "", str(password_override or "")) if password_override else password_from_env()
+    if not user:
+        return {"ok": False, "error": "Enter your Gmail / IMAP email address first"}
+    if not raw_pwd:
+        return {"ok": False, "error": f"{ENV_PASSWORD} is not set — paste your 16-character Gmail App Password"}
+    client = None
+    try:
+        client = client_factory(host)
+        client.login(user, raw_pwd)
+        typ_in, _ = client.select("INBOX", readonly=True)
+        inbox_ok = typ_in == "OK"
+        typ_f, _ = client.select(folder, readonly=True)
+        folder_ok = typ_f == "OK"
+        if folder_ok:
+            note = f"Connected read-only to {user} on {host} (INBOX + '{folder}' ready)"
+        else:
+            note = (f"Connected read-only to {user} on {host} (INBOX ready for application confirmations; "
+                    f"label '{folder}' not found yet — optional for job-alert emails)")
+        return {"ok": True, "inbox_ok": inbox_ok, "folder_ok": folder_ok, "folder": folder, "note": note}
+    except Exception as exc:
+        msg = _scrub(exc, raw_pwd)
+        if re.search(r"auth|invalid credentials|application-specific password|web login required", msg, re.I):
+            msg = "Login rejected — make sure 2-Step Verification is on and you pasted a 16-character Google App Password (not your normal Gmail password)."
+        return {"ok": False, "error": msg[:260]}
+    finally:
+        if client is not None:
+            with contextlib.suppress(Exception):
+                client.logout()

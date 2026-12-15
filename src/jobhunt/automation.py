@@ -409,13 +409,16 @@ def snapshot(c, include_coverage=True):
         reason = (last or {}).get("note") or ""
         why = None
         if key == "daily_scan" and health == "warn":
-            why = ("No job-board API keys (Adzuna / Reed): the 07:30 scan only re-scores the last seed and adds 0 new roles.",
-                   "Add the Adzuna and Reed keys - links in Connections")
-        elif key == "alerts" and health == "stale":
-            why = (f"Last run {int(age_h // 24)} days ago (every {cad}h). Today's Claude check swept outcomes but skipped alert emails.",
-                   "Queue it to run at the next Claude session; it is now part of the daily 07:30 check.")
+            from . import score, sources
+            src_cfg = score.load_prefs().get("sources", {})
+            any_key = any(sources.key_status(n, src_cfg.get(n) or {}).startswith("on") for n in sources.KEY_ENV)
+            if not any_key:
+                why = ("No job-board API keys (Adzuna / Reed): the 07:30 scan only re-scores the last seed and adds 0 new roles.",
+                       "Add the Adzuna and Reed keys - links in Connections")
+            else:
+                why = (reason or "Last daily scan finished with a warning.", "Run now or check the run log")
         elif health == "stale":
-            why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Queue a run")
+            why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Run now" if runner == "local" else "Queue a run")
         elif health == "failed":
             why = (reason or "Last run failed.", "Run again; check the run log")
         if health == "off":

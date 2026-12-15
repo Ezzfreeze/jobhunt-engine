@@ -27,8 +27,24 @@ CSS = r"""
 .auto-view .keyrow,.auto-view .seg-group{flex-wrap:wrap;height:auto;gap:8px}
 .auto-view .chart svg{min-width:560px}.auto-view .ax text{fill:var(--gray-900)}
 .auto-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:18px;align-items:start}
+#gmail-imap{border-radius:17px;scroll-margin-top:92px}
+#gmail-imap .ph{gap:10px}
+#gmail-imap .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em;margin:0}
+#gmail-imap .ph .sub{white-space:normal}
+#gmail-imap .ph .tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+.im-guide{padding:12px 16px;border-top:1px solid var(--gray-300);background:var(--bg-100);font-size:12px;color:var(--gray-900);line-height:1.55}
+.im-guide a{color:var(--blue-900);text-decoration:underline;text-underline-offset:2px}
+.im-form{padding:16px;border-top:1px solid var(--gray-300);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.im-form .full{grid-column:1/-1}
+.im-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--gray-900)}
+.im-form .hint{font-size:12px;font-weight:400;color:var(--gray-700);line-height:1.45}
+.im-form .pf-in{width:100%;box-sizing:border-box;background:var(--bg-200);border:1px solid var(--ctl);border-radius:9px;color:var(--gray-1000);font:400 13px var(--sans);height:36px;padding:0 10px;min-width:0}
+.im-form .pf-in:focus{outline:2px solid var(--blue-700);outline-offset:1px;border-color:var(--blue-700)}
+.im-form .pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;min-height:32px;cursor:pointer}
+.im-form .pf-tog input{accent-color:var(--blue-700);width:16px;height:16px}
+.im-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--gray-300)}
 @media(max-width:1350px){.auto-panels{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}}
+@media(max-width:640px){.auto-view .alert .aw{flex-basis:100%;padding:6px 0}.im-form{grid-template-columns:minmax(0,1fr)}#gmail-imap .btn{min-height:36px}}
 """
 
 PAUSE = '<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>'
@@ -85,6 +101,76 @@ def _boards_connection():
     names = " · ".join(sorted(p.label for p in reg.values()))[:60]
     return ("Job boards", names, f"{len(on)} of {len(reg)} enabled · from ai-job-search's community-portals",
             (f"{len(on)} on", "c-green" if on else "c-gray"))
+
+
+def _missing_api_keys(prefs=None) -> bool:
+    """True only when no keyed job-board API (Adzuna or Reed) is configured."""
+    try:
+        from . import score, sources
+        src = (prefs if prefs is not None else score.load_prefs()).get("sources", {})
+        return not any(sources.key_status(n, src.get(n) or {}).startswith("on") for n in sources.KEY_ENV)
+    except Exception:
+        return False
+
+
+def _gmail_connection(prefs=None):
+    """Connections row for Gmail IMAP: reflects real config + env password state."""
+    try:
+        from . import imap_alerts
+        st = imap_alerts.ui_state(prefs)
+        if st["ready"]:
+            return ("Gmail IMAP", st["imap_user"], f"Read-only · INBOX confirmations + {st['folder']}", ("Connected", "c-green"))
+        if st["enabled"] and not st["password_set"]:
+            return ("Gmail IMAP", st["imap_user"] or _monitored_email(), "App password missing — set it in Gmail IMAP above",
+                    ("No password", "c-amber"))
+        return ("Gmail IMAP", st["default_email"] or _monitored_email(),
+                "Not set up — add a read-only Gmail App Password in Gmail IMAP above", ("Not set", "c-amber"))
+    except Exception:
+        return ("Gmail IMAP", _monitored_email(), "Outcome evidence + job-alert emails", ("Check", "c-amber"))
+
+
+def _imap_card(prefs=None) -> str:
+    """In-app Gmail / IMAP read-only configuration panel."""
+    from . import imap_alerts
+    st = imap_alerts.ui_state(prefs)
+    if st["ready"]:
+        badge = '<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected · read-only</span>'
+    elif st["enabled"] and not st["password_set"]:
+        badge = '<span class="chip c-amber"><i></i>Password missing</span>'
+    else:
+        badge = '<span class="chip c-amber"><i></i>Not configured</span>'
+    pwd_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>JOBHUNT_IMAP_PASSWORD set</span>'
+                 if st["password_set"] else '<span class="chip c-amber"><i></i>JOBHUNT_IMAP_PASSWORD not set</span>')
+    pwd_ph = "Leave blank to keep existing password" if st["password_set"] else "xxxx xxxx xxxx xxxx (16-char Google App Password)"
+    scan_btn = ('<button type="button" class="btn sm" id="im-scan">Scan confirmations now</button>'
+                if st["ready"] else "")
+    return (
+        f'<section class="panel" id="gmail-imap"><div class="ph"><h2>Gmail IMAP</h2>'
+        f'<span class="sub">read-only inbox check for application confirmations &amp; job-alert emails</span>'
+        f'<div class="tools">{badge}</div></div>'
+        '<div class="im-guide">'
+        '1. Make sure <b>2-Step Verification</b> is on in your Google Account. '
+        '2. Create a 16-character App Password named <code>Legwork</code> at '
+        '<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords ↗</a>. '
+        '3. Paste it below, test the connection, and save. Legwork opens your mailbox <b>read-only</b> (never marks read, deletes, or sends).'
+        '</div>'
+        '<div class="im-form">'
+        f'<label>Gmail / IMAP email<input class="pf-in" id="im-user" type="email" value="{e(st["default_email"])}" placeholder="you@gmail.com"></label>'
+        f'<label>IMAP server<input class="pf-in" id="im-host" value="{e(st["imap_host"])}" placeholder="imap.gmail.com"></label>'
+        f'<label>Job-alerts folder / Gmail label<input class="pf-in" id="im-folder" value="{e(st["folder"])}" placeholder="Legwork/Alerts">'
+        '<span class="hint">Used for job-alert emails (<a href="/alerts-setup">set up Gmail filters</a>). Application confirmations always read INBOX.</span></label>'
+        f'<label>Lookback days (job alerts)<input class="pf-in" id="im-days" type="number" min="1" max="30" value="{st["since_days"]}"></label>'
+        f'<label class="full"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Gmail App Password (16 characters) {pwd_badge}</span>'
+        f'<input class="pf-in" id="im-pass" type="password" autocomplete="new-password" placeholder="{e(pwd_ph)}">'
+        '<span class="hint">Spaces are stripped automatically. Saved to your Windows User environment variable <code>JOBHUNT_IMAP_PASSWORD</code> — never written to preferences.json.</span></label>'
+        f'<label class="pf-tog full"><input type="checkbox" id="im-enabled" {"checked" if st["enabled"] else ""}>Enable read-only Gmail IMAP (unattended confirmation detection &amp; alert emails)</label>'
+        '</div>'
+        f'<div class="im-acts">'
+        '<button type="button" class="btn sm" id="im-test">Test connection</button>'
+        '<button type="button" class="btn sm primary" id="im-save">Save Gmail IMAP</button>'
+        f'{scan_btn}'
+        '<span class="ai-status" id="im-status" role="status"></span></div></section>'
+    )
 
 
 def _monitored_email():
@@ -218,15 +304,16 @@ def build(snap, prefs=None):
 
     # ---- alerts (reference: one card per anomaly, the only loud thing on the page)
     alerts = []
+    missing_keys = _missing_api_keys(prefs)
     for i in items:
         if i.get("why"):
             why, fix = i["why"]
-            act = (f'<button class="btn sm" data-run="{i["key"]}">{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}'
-                   f'{"Run now" if i["runner"] == "local" else "Queue run"}</button>' if i["key"] != "daily_scan" else
-                   '<a class="btn sm" href="#connections">Get API keys</a>')
-            short = {"daily_scan": "The scheduled `jobhunt run` harvests (JobSpy only when opted in) and re-scores; browser and inbox sweeps come from your AI assistant",
-                     "alerts": f"Not read for {int((i['age_h'] or 0) // 24)} days - it wasn't in the 07:30 check until today. Next: Sat 07:30, or queue now"}.get(i["key"], why)
-            alerts.append((HEALTH[i["health"]], i["name"], short, why + " " + fix, act))
+            if i["key"] == "daily_scan" and i["health"] == "warn" and missing_keys:
+                act = '<a class="btn sm" href="#connections">Get API keys</a>'
+            else:
+                act = (f'<button class="btn sm" data-run="{i["key"]}">{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}'
+                       f'{"Run now" if i["runner"] == "local" else "Queue run"}</button>')
+            alerts.append((HEALTH[i["health"]], i["name"], why, why + " " + fix, act))
     if snap["late"] and not sched.get("wake"):
         lt = snap["late"]
         times = ", ".join(r["started_at"][11:16] for r in lt[:3])
@@ -311,7 +398,7 @@ def build(snap, prefs=None):
 
     sched_ok = sched.get("state") == "Ready" and sched.get("result") == "0"
     conns = [
-        ("Gmail", _monitored_email(), "Outcome evidence + job-alert emails", ("Connected", "c-green")),
+        _gmail_connection(prefs),
         ("Chrome", "claude-in-chrome", "Reed · Indeed · LinkedIn harvests", ("Connected", "c-green")),
         ("Task Scheduler", TASK_NAME, f"Last ran {ui.when(sched.get('last'))} · exit {sched.get('result', '?')}",
          ("Ready", "c-green") if sched_ok else ("Disabled", "c-gray") if sched.get("state") == "Disabled" else ("Check", "c-amber")),
@@ -340,11 +427,13 @@ def build(snap, prefs=None):
  <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{alerts_hint}{boards_hint}{keys}</section>"""
 
     ai_panel = profile_page.ai_card(prefs)
+    imap_panel = _imap_card(prefs)
     body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="#ai-models">AI &amp; models</a>
+ <a class="btn sm" href="#gmail-imap">Gmail IMAP</a>
  <a class="btn sm" href="#connections">Connections</a></div></div>
-{strip}{alert_panel}{table}{ai_panel}{panel}
+{strip}{alert_panel}{table}{ai_panel}{imap_panel}{panel}
 <div class="auto-panels">{log}{connections}</div></div>"""
     script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
@@ -365,8 +454,29 @@ document.querySelectorAll('[data-toggle]').forEach(b=>b.addEventListener('click'
 (()=>{const t=document.createElement('div');t.id='tip';document.body.appendChild(t);
 document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',ev=>{t.textContent=el.dataset.tip;t.style.opacity=1;
 t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY+14)+'px'});el.addEventListener('mouseleave',()=>t.style.opacity=0)})})();
+(()=>{const g=id=>document.getElementById(id),box=g('gmail-imap');if(!box)return;
+ const setSt=(txt,cls)=>{const s=g('im-status');s.textContent=txt||'';s.className='ai-status'+(cls?' '+cls:'')};
+ const readForm=()=>({enabled:g('im-enabled').checked,imap_user:g('im-user').value.trim(),imap_host:g('im-host').value.trim(),
+  folder:g('im-folder').value.trim(),since_days:g('im-days').value});
+ async function ipost(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
+  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+ g('im-pass').addEventListener('input',()=>{if(g('im-pass').value.trim())g('im-enabled').checked=true});
+ g('im-test').addEventListener('click',async()=>{const b=g('im-test');b.disabled=true;setSt('Testing read-only IMAP login…','');
+  const r=await ipost('imap_test',{form:readForm(),password:g('im-pass').value.trim()||null});b.disabled=false;
+  setSt(r.ok?(r.note||'Connected'):(r.error||'Connection failed'),r.ok?'ok':'err')});
+ g('im-save').addEventListener('click',async()=>{const b=g('im-save');b.disabled=true;setSt('Saving…','');
+  const r=await ipost('imap_save',{form:readForm(),password:g('im-pass').value.trim()||null});
+  if(!r.ok){setSt((r.errors||[r.error]).join(' · ')||'Could not save','err');b.disabled=false;return}
+  toast('Gmail IMAP saved');setTimeout(()=>location.reload(),450)});
+ const sb=g('im-scan');if(sb)sb.addEventListener('click',async()=>{sb.disabled=true;setSt('Scanning INBOX for application confirmations…','');
+  const r=await ipost('imap_scan_confirmations',{dry_run:false});sb.disabled=false;
+  if(!r.ok){setSt(r.error||'Scan failed','err');return}
+  const rec=(r.recorded||[]).length,m=(r.matched||[]).length,sc=r.scanned||0;
+  setSt(`Scanned ${sc} email(s): ${m} confirmation(s) matched, ${rec} newly recorded.`,'ok');
+  if(rec)setTimeout(()=>location.reload(),1200)})})();
 (()=>{const sched=()=>{setTimeout(()=>{
- const f=document.getElementById('ai-prov-form'),d=document.getElementById('aidiff'),m=document.getElementById('ai-models');
- if((f&&!f.hidden)||(d&&!d.hidden)||(m&&m.contains(document.activeElement))){sched();return}
+ const f=document.getElementById('ai-prov-form'),d=document.getElementById('aidiff'),m=document.getElementById('ai-models'),im=document.getElementById('gmail-imap'),imp=document.getElementById('im-pass');
+ if((f&&!f.hidden)||(d&&!d.hidden)||(m&&m.contains(document.activeElement))||(im&&im.contains(document.activeElement))||(imp&&imp.value.trim())){sched();return}
  location.reload()},60000)};sched()})();""" + profile_page.AI_JS
     return body, script

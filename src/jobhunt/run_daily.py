@@ -139,10 +139,12 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
         raw += seed
 
     raw = dedupe(raw)
+    used_seed_fallback = False
     if not raw and not args.seed_only:
         # Daily/unattended fallback: no live sources yet -> rescore the newest seed
         seeds = sorted(glob.glob(str(paths.data_dir() / "seed_*.json")), key=os.path.getmtime)
         if seeds:
+            used_seed_fallback = True
             print(f"no live sources -> falling back to newest seed {os.path.basename(seeds[-1])}")
             raw = dedupe(load_seed(seeds[-1]))
     if not args.seed_only:
@@ -233,6 +235,16 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
         track_record.load_model(conn, prefs=prefs)
     except Exception as e:
         print(f"Track-record refresh skipped: {e}")
+    if not args.seed_only:
+        try:
+            from . import automation
+            status = "warn" if used_seed_fallback else "ok"
+            note = (f"No live sources - rescored old seed · {len(listed)} above bar"
+                    if used_seed_fallback else f"{len(listed)} above bar")
+            automation.log_run(automation.conn(), "daily_scan", len(scored), new_count, note,
+                               status=status, trigger=trigger)
+        except Exception:
+            pass
     return {"scored": len(scored), "new": new_count, "listed": len(listed), "report": os.path.abspath(html_path),
             "advert_read": read}
 

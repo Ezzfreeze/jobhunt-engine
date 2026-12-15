@@ -954,6 +954,33 @@ def handle_action(data: dict) -> tuple[int, dict]:
             from . import ai_routing
             res = ai_routing.save_env_key(str(data.get("env") or ""), str(data.get("value") or ""))
             return 200, res
+        if a == "imap_test":
+            from . import imap_alerts
+            old = profile.load_prefs()
+            cand, errs = imap_alerts.apply_config(old, data.get("form") or {})
+            if errs:
+                return 200, {"ok": False, "error": "; ".join(errs)}
+            res = imap_alerts.test_connection(cand, password_override=data.get("password"))
+            return 200, res
+        if a == "imap_save":
+            from . import imap_alerts
+            old = profile.load_prefs()
+            form = data.get("form") or {}
+            new, errs = imap_alerts.apply_config(old, form)
+            if errs:
+                return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
+            pwd_saved = None
+            raw_pwd = data.get("password")
+            if raw_pwd and str(raw_pwd).strip():
+                pwd_saved = imap_alerts.save_password(str(raw_pwd))
+            diff = profile.settings_diff(old, new)
+            if diff:
+                profile.save_prefs(new, "Gmail IMAP settings updated")
+            return 200, {"ok": True, "saved": bool(diff), "password_saved": pwd_saved}
+        if a == "imap_scan_confirmations":
+            from . import confirmations
+            res = confirmations.scan_imap(days=14, dry_run=bool(data.get("dry_run")), trigger="dashboard")
+            return 200, {"ok": True, **res}
         if a in ("nudge_preview", "nudge_save"):
             n = next((x for x in profile.nudges() if x["id"] == data.get("id") and x.get("patch")), None)
             if not n:

@@ -290,3 +290,95 @@ def test_profile_page_renders_saved_providers_and_preselects_overrides(home, mon
     # The reads task row must have the OAI_SPEC option marked selected (regression test)
     reads_block = html.split('data-ai-task="reads"', 1)[1].split('data-ai-task=', 1)[0]
     assert 'deepseek-v4.1-flash' in reads_block and 'selected>Gateway · Flash</option>' in reads_block
+
+
+def test_daily_scan_alert_only_shows_get_api_keys_when_keys_missing(home, monkeypatch):
+    from jobhunt import automation, automations_page, demo as demo_mod
+    demo_mod.build(home)
+    c = db.init_db()
+    automation.ensure_tables(c)
+    # Force daily_scan to be stale (3 days old)
+    c.execute("DELETE FROM runs WHERE automation='daily_scan'")
+    c.execute("INSERT INTO runs (automation, started_at, finished_at, status, found, new, note, trigger) "
+              "VALUES ('daily_scan','2026-12-01T07:30:00','2026-12-01T07:31:00','ok',50,10,'10 above bar','schedule')")
+    c.commit()
+    # With Reed key set: stale daily_scan must offer Run now, NOT Get API keys
+    monkeypatch.setenv("REED_API_KEY", "test-reed-key")
+    prefs = profile.load_prefs()
+    prefs.setdefault("sources", {}).setdefault("reed", {})["enabled"] = True
+    snap = automation.snapshot(c)
+    html, _ = automations_page.build(snap, prefs=prefs)
+    assert 'data-run="daily_scan"' in html
+    assert 'Get API keys</a>' not in html
+
+    # With NO keys set and status='warn': Get API keys is shown
+    monkeypatch.delenv("REED_API_KEY", raising=False)
+    monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
+    monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
+    c.execute("DELETE FROM runs WHERE automation='daily_scan'")
+    c.execute("INSERT INTO runs (automation, started_at, finished_at, status, found, new, note, trigger) "
+              "VALUES ('daily_scan',?,?,'warn',50,0,'rescored','schedule')",
+              (automation.now(), automation.now()))
+    c.commit()
+    snap2 = automation.snapshot(c)
+    html2, _ = automations_page.build(snap2, prefs=prefs)
+    assert 'Get API keys</a>' in html2
+
+
+def test_gmail_imap_in_app_setup_test_and_secret_safety(home, monkeypatch):
+    from jobhunt import automation, automations_page, imap_alerts
+    monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
+    monkeypatch.setattr(ai_routing, "_persist_windows_user_env", lambda name, val: True)
+
+    class FakeIMAP:
+        def __init__(self, host):
+            self.host = host
+            self.selected = []
+
+        def login(self, user, pwd):
+            if pwd != "abcd1234efgh5678":
+                raise RuntimeError(f"AUTH failed for {pwd}")
+            return "OK", [b"ok"]
+
+        def select(self, folder, readonly=False):
+            assert readonly is True
+            self.selected.append(folder)
+            return ("OK", [b"1"]) if folder == "INBOX" else ("NO", [b"missing"])
+
+        def logout(self):
+            return "BYE", []
+
+    # Space-separated 16-char Google App Password works & strips spaces
+    res_ok = imap_alerts.test_connection(
+        {"alerts": {"imap_user": "user@gmail.com", "imap_host": "imap.gmail.com", "folder": "Legwork/Alerts"}},
+        password_override="abcd 1234 efgh 5678",
+        client_factory=FakeIMAP,
+    )
+    assert res_ok["ok"] and res_ok["inbox_ok"] is True and res_ok["folder_ok"] is False
+    assert "INBOX ready" in res_ok["note"]
+
+    # Bad password scrubs secret from error
+    res_bad = imap_alerts.test_connection(
+        {"alerts": {"imap_user": "user@gmail.com", "imap_host": "imap.gmail.com"}},
+        password_override="wrong-secret-9999",
+        client_factory=FakeIMAP,
+    )
+    assert not res_bad["ok"] and "wrong-secret-9999" not in res_bad["error"]
+
+    # Saving via /profile/action writes config to preferences.json and password ONLY to env
+    code, saved = profile_page.handle_action({
+        "action": "imap_save",
+        "form": {"enabled": True, "imap_user": "user@gmail.com", "imap_host": "imap.gmail.com",
+                 "folder": "Legwork/Alerts", "since_days": 5},
+        "password": "abcd 1234 efgh 5678",
+    })
+    assert code == 200 and saved["ok"] and saved["saved"] is True
+    assert os.environ[imap_alerts.ENV_PASSWORD] == "abcd1234efgh5678"
+    raw = paths.prefs_path().read_text(encoding="utf-8")
+    assert "abcd1234efgh5678" not in raw and '"imap_user": "user@gmail.com"' in raw
+
+    # Automations page shows Gmail IMAP connected
+    c = db.init_db()
+    automation.ensure_tables(c)
+    html, _ = automations_page.build(automation.snapshot(c), prefs=profile.load_prefs())
+    assert 'id="gmail-imap"' in html and "Connected · read-only" in html and "Scan confirmations now" in html
