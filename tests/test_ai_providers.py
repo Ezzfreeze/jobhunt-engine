@@ -475,4 +475,32 @@ def test_cv_shorthand_hex_photo_escape_and_rescore_clear(home):
     assert row["excluded"] == 0 and row["score"] > 0
 
 
+def test_commute_uk_map_and_commute_save(home):
+    from jobhunt import commute_page
+    c = db.init_db()
+    html = commute_page.build(c, profile.load_prefs())
+    assert 'id="cm-svg"' in html and 'id="cm-rad-in"' in html and 'id="cm-autofill"' in html
+    assert "Plymouth" in html and "Bristol" in html and "Edinburgh" in html
+
+    code, res = profile_page.handle_action({
+        "action": "commute_save",
+        "form": {
+            "search_town": "Plymouth",
+            "search_radius_miles": 30,
+            "commutable": ["plymouth", "saltash", "ivybridge"],
+            "commutable_postcodes": ["pl", "tq"],
+            "commute_check": True,
+            "remote_ok": True,
+            "hybrid_ok": True,
+            "relocate": False,
+        },
+    })
+    assert code == 200 and res["ok"] and res["saved"] is True
+    loc = profile.load_prefs()["location"]
+    assert loc["search_town"] == "Plymouth" and loc["search_radius_miles"] == 30
+    assert loc["commutable_postcodes"] == ["PL", "TQ"]
+    assert "saltash" in loc["commutable"]
+
+
+
 

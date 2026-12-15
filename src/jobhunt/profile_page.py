@@ -7,6 +7,7 @@ both same-origin only and requiring the X-JobHunt header (blocks cross-site form
 from __future__ import annotations
 
 import json
+import re
 
 from . import profile, ui
 from .ui import e
@@ -938,6 +939,49 @@ def handle_action(data: dict) -> tuple[int, dict]:
             return 200, {"ok": True}
         if a == "questions":
             return 200, {"ok": True, "job": profile.start_job("questions", _questions_job)}
+        if a == "commute_save":
+            import copy
+            old = profile.load_prefs()
+            new = copy.deepcopy(old)
+            f = data.get("form") if isinstance(data.get("form"), dict) else {}
+            loc = new.setdefault("location", {})
+            errs = []
+            town = str(f.get("search_town") or "").strip()
+            if town:
+                loc["search_town"] = town
+            try:
+                rad = int(f.get("search_radius_miles", loc.get("search_radius_miles") or 25))
+                if not (5 <= rad <= 150):
+                    errs.append("radius must be between 5 and 150 miles")
+                else:
+                    loc["search_radius_miles"] = rad
+            except (TypeError, ValueError):
+                errs.append("radius must be a whole number")
+            if isinstance(f.get("commutable"), list):
+                cleaned = []
+                for x in f["commutable"]:
+                    s = str(x or "").strip().lower()
+                    if s and s not in cleaned:
+                        cleaned.append(s[:80])
+                if town and town.lower() not in cleaned:
+                    cleaned.insert(0, town.lower())
+                loc["commutable"] = cleaned[:80]
+            if isinstance(f.get("commutable_postcodes"), list):
+                pcs = []
+                for x in f["commutable_postcodes"]:
+                    p = re.sub(r"[^A-Za-z]", "", str(x or "")).upper()
+                    if 1 <= len(p) <= 2 and p not in pcs:
+                        pcs.append(p)
+                loc["commutable_postcodes"] = pcs[:30]
+            for k in ("commute_check", "remote_ok", "hybrid_ok", "relocate"):
+                if k in f:
+                    loc[k] = bool(f[k])
+            if errs:
+                return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
+            diff = profile.settings_diff(old, new)
+            if diff or old.get("location") != new.get("location"):
+                profile.save_prefs(new, f"commute zone: {town or 'updated'} ({loc.get('search_radius_miles', 25)} mi)")
+            return 200, {"ok": True, "saved": True}
         if a in ("settings_preview", "settings_save"):
             old = profile.load_prefs()
             new, errs = profile.apply_settings(old, data.get("form") or {})
