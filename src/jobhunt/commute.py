@@ -62,7 +62,7 @@ VERDICTS = ("remote", "local", "reachable", "occasional", "too_far", "unknown")
 
 # "x days a week" / "x days a month" / "one day a week": the frequency patterns.
 # The day count accepts word numbers too, so "two days a month" is read as a month (not a week).
-_D = r"(once|twice|\d{1,2}(?:\.\d)?|one|two|three|four|five|six|seven|eight|nine|ten)\s*days?"
+_D = r"(once|twice|\d{1,2}(?:\.\d)?|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:(?:office|onsite|on-site|site)\s+)?days?"
 _WORD_NUM = {"one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0, "six": 6.0,
              "seven": 7.0, "eight": 8.0, "nine": 9.0, "ten": 10.0}
 _OFFICE = r"(?:the\s+office|office|onsite|on-site|site|head\s+office|hq)"

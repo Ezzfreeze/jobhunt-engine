@@ -85,10 +85,22 @@ def _calibrated(c, job_ids, prefs) -> dict:
 
 
 def _filter_matches(rows: list[dict], applied: set, bar: int, c=None, prefs=None) -> list[dict]:
+    if prefs is None:
+        try:
+            from . import score
+            prefs = score.load_prefs()
+        except Exception:
+            prefs = {}
+    try:
+        min_score = int(((prefs or {}).get("report") or {}).get("min_score_to_list", 45))
+    except (TypeError, ValueError):
+        min_score = 45
     shown = _calibrated(c, [r["job_id"] for r in rows if r.get("likelihood") is not None], prefs)
     out = []
     for r in rows:
         if r["excluded"] or (r["status"] or "new") in HIDDEN or r["job_id"] in applied:
+            continue
+        if r.get("score") is not None and int(r["score"]) < min_score:
             continue
         if r["likelihood"] is None:
             continue

@@ -320,7 +320,10 @@ def score_job(job, prefs=None):
     try:
         from . import commute as commutemod
         if commutemod.enabled(prefs):
-            cv = commutemod.classify(job, prefs)
+            ot = None
+            if job.get("likelihood_override") is not None and job.get("likelihood_reason"):
+                ot = " ".join(str(job.get(k) or "") for k in ("title", "description", "likelihood_reason"))
+            cv = commutemod.classify(job, prefs, office_text=ot)
             if cv["verdict"] == "too_far":
                 commute_note = commutemod.flag_text(cv)
                 commute_flags.append(commute_note)

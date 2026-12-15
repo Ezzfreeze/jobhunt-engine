@@ -111,3 +111,15 @@ def test_card_is_on_the_today_page(demo):
     body, _js = studio.dashboard([], [], set(), lambda j: "", "Alex")
     assert body.index("dg-row") < body.index("coastal") or "No new strong matches" in body
     assert body.index('class="dg"') < body.index('<div class="coastal">')
+
+
+def test_digest_excludes_roles_below_discover_score_bar(demo):
+    """Today must never advertise a 'strong match' that Discover filters out (e.g. far-hybrid capped at 44)."""
+    c, ids = _ids()
+    _read(c, ids[0], 91, "Strong CV fit, but Glasgow requires three office days weekly")
+    _read(c, ids[1], 78, "Strong local match")
+    c.execute("UPDATE jobs SET score=44 WHERE job_id=?", (ids[0],))
+    c.execute("UPDATE jobs SET score=68 WHERE job_id=?", (ids[1],))
+    c.commit()
+    got = digest.new_matches()
+    assert [m["job_id"] for m in got] == [ids[1]]

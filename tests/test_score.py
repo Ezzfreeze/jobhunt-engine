@@ -104,3 +104,16 @@ def test_compact_pay_day_and_hourly_rates_are_not_thousands():
     assert c({"salary_text": "£17.11 per hour"}) == "£17.11/h"
     assert c({"salary_min": 35000, "salary_max": 45000}) == "£35–45k"
     assert c({"salary_min": 38000}) == "£38k"
+
+
+def test_review_office_days_triggers_commute_cap_on_thin_advert():
+    """LinkedIn alerts often have empty descriptions; office days found during the review still cap at 25."""
+    p = prefs()
+    s = score.score_job(
+        job(location="London (Hybrid)", remote="hybrid", description="",
+            likelihood_override=86,
+            likelihood_reason="Strong PMO match, but London hybrid requires two office days weekly."),
+        p,
+    )
+    assert s["score"] <= 25
+    assert any("London" in f for f in s["flags"])
