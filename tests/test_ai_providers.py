@@ -281,7 +281,10 @@ def test_profile_page_renders_saved_providers_and_preselects_overrides(home, mon
     assert not errs
     profile.save_prefs(prefs, "override reads")
 
-    html, _js = profile_page.build(prefs=prefs)
+    from jobhunt import automation, automations_page
+    c = db.init_db()
+    automation.ensure_tables(c)
+    html, _js = automations_page.build(automation.snapshot(c), prefs=prefs)
     assert "Gateway · Luna" in html and "All tasks + Chrome apply" in html
     assert "TEST_GW_API_KEY set" in html
     # The reads task row must have the OAI_SPEC option marked selected (regression test)

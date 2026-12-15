@@ -68,10 +68,13 @@ def test_setup_saves_default(home, monkeypatch):
     assert saved["ai"]["default"] == "rules"
 
 
-def test_ai_panel_renders_routing_rows(monkeypatch):
-    from jobhunt import profile_page
+def test_ai_panel_renders_routing_rows(home, monkeypatch):
+    from jobhunt import automation, automations_page, db
     monkeypatch.setattr(ai_routing.ai_detect, "detect", lambda **kw: [])
-    html, _js = profile_page.build(prefs={"ai": {"default": "claude", "tasks": {"reads": "codex"}}})
+    c = db.init_db()
+    automation.ensure_tables(c)
+    snap = automation.snapshot(c)
+    html, _js = automations_page.build(snap, prefs={"ai": {"default": "claude", "tasks": {"reads": "codex"}}})
     assert 'id="ai-models"' in html
     assert 'data-ai-task="reads"' in html
     assert "override for advert reading" in html

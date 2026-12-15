@@ -75,7 +75,7 @@ def child_env(gw_spec: dict | None = None) -> dict:
         key_env = gw_spec.get("api_key_env") or "ANTHROPIC_API_KEY"
         api_key = os.environ.get(key_env)
         if not api_key:
-            raise RuntimeError(f"{key_env} is not set (add it in Profile -> AI & models)")
+            raise RuntimeError(f"{key_env} is not set (add it in Automations -> AI & models)")
         env["ANTHROPIC_API_KEY"] = api_key
         env["ANTHROPIC_BASE_URL"] = gw_spec["base_url"]
     return env
@@ -339,7 +339,7 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
         exe = worker_exe(key) if key else None
         if not key or not exe:
             return _failed(c, rk, "No AI tool found to hand tasks to (choose Claude Code, a Claude gateway, Codex, "
-                                  "Gemini CLI or Antigravity in Profile -> AI & models) - task left queued")
+                                  "Gemini CLI or Antigravity in Automations -> AI & models) - task left queued")
         cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key),
                           model=(gw["model"] if gw else None))
         if dry_run:

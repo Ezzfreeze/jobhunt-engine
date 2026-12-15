@@ -508,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import automation, automations_page, ui
             automation.ensure_tables(conn)
             snap = automation.snapshot(conn)
-            body, script = automations_page.build(snap)
+            body, script = automations_page.build(snap, prefs=prefs)
             self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs), script=script))
             return
         if self.path.startswith("/state"):

@@ -9,7 +9,7 @@ whenever your usage runs out.
 
 ## Manage models & APIs in the dashboard
 
-Open **Profile → AI & models** (`/profile#ai-models`) to:
+Open **Automations → AI & models** (`/automations#ai-models`) to:
 
 1. **Add an API or gateway** (**+ Add model / API**): pick a preset (Anthropic API, OpenAI, OpenRouter,
    DeepSeek, Google Gemini, local LM Studio/vLLM, or a custom gateway) or enter your own base URL and model.
@@ -43,7 +43,7 @@ jobhunt dispatch status                   # what is queued, and what is with you
 
 ## Override per task
 
-Each task can use a different AI on **Profile → AI & models** (or under `ai.tasks` in
+Each task can use a different AI on **Automations → AI & models** (or under `ai.tasks` in
 `~/.jobhunt/profile/preferences.json`):
 
 | Task | Key (`ai.tasks.<key>`) | Recommended choice |

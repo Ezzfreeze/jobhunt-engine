@@ -306,7 +306,7 @@ class ClaudeChat(ChatProvider):
         if not ok:
             return False, why
         if self.api_key_env and not os.environ.get(self.api_key_env):
-            return False, f"{self.api_key_env} is not set (add it in Profile -> AI & models)"
+            return False, f"{self.api_key_env} is not set (add it in Automations -> AI & models)"
         return True, ""
 
     def _env(self) -> dict | None:
@@ -317,7 +317,7 @@ class ClaudeChat(ChatProvider):
             key = os.environ.get(self.api_key_env)
             if not key:
                 raise ChatError("not_signed_in", f"{self.api_key_env} is not set",
-                                "Add the API key in Profile -> AI & models.")
+                                "Add the API key in Automations -> AI & models.")
             e["ANTHROPIC_API_KEY"] = key
         if self.base_url:
             e["ANTHROPIC_BASE_URL"] = self.base_url
@@ -678,14 +678,14 @@ class OpenAICompatChat(ChatProvider):
         if not self.base_url or not self.model:
             return False, "API model needs a base URL and model name"
         if not os.environ.get(self.api_key_env):
-            return False, f"{self.api_key_env} is not set (add it in Profile -> AI & models)"
+            return False, f"{self.api_key_env} is not set (add it in Automations -> AI & models)"
         return True, ""
 
     def _chat(self, messages, emit, cancel, use_tools):
         api_key = os.environ.get(self.api_key_env)
         if not api_key:
             raise ChatError("not_signed_in", f"{self.api_key_env} is not set",
-                            "Add the API key in Profile -> AI & models.")
+                            "Add the API key in Automations -> AI & models.")
         body = {"model": self.model, "messages": messages, "stream": True, "temperature": 0.2}
         if use_tools:
             body["tools"] = chat_tools.schemas()
@@ -756,7 +756,7 @@ class OpenAICompatChat(ChatProvider):
             if e.code == 400 and use_tools and re.search(r"tool|function", clean, re.I):
                 return self._chat(messages, emit, cancel, False)
             code = "not_signed_in" if e.code in (401, 403) else "provider_exit"
-            hint = "Check the API key and model in Profile -> AI & models." if code == "not_signed_in" else ""
+            hint = "Check the API key and model in Automations -> AI & models." if code == "not_signed_in" else ""
             raise ChatError(code, f"{self.name} HTTP {e.code}: {clean}".strip(), hint) from None
         except Exception as e:
             if "timed out" in str(e).lower():

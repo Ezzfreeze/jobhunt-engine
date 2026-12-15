@@ -127,6 +127,71 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 """
 
 
+AI_CSS = r"""
+#ai-models{border-radius:17px;scroll-margin-top:92px;overflow:visible}
+#ai-models .ph{gap:10px}
+#ai-models .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em;margin:0}
+#ai-models .ph .sub{white-space:normal}
+#ai-models .ph .tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+#ai-models .pf-in{width:100%;box-sizing:border-box;background:var(--bg-200);border:1px solid var(--ctl);border-radius:9px;color:var(--gray-1000);font:400 13px var(--sans);height:36px;padding:0 10px;min-width:0}
+#ai-models .pf-in option{background:var(--bg-200);color:var(--gray-1000)}
+#ai-models .pf-in:focus{outline:2px solid var(--blue-700);outline-offset:1px;border-color:var(--blue-700)}
+#ai-models .pf-tog{flex-direction:row !important;align-items:center;gap:8px !important;color:var(--gray-1000) !important;font-size:13px !important;min-height:32px;cursor:pointer}
+#ai-models .pf-tog input{accent-color:var(--blue-700);width:16px;height:16px}
+#ai-models .pf-acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--gray-300);flex-wrap:wrap}
+#ai-models .pf-acts .note{margin-right:auto;color:var(--gray-700);font-size:12px;overflow-wrap:anywhere}
+#ai-models .pf-diff{border-top:1px solid var(--gray-300);background:var(--bg-100);border-radius:0 0 16px 16px}
+#ai-models .pf-diff[hidden]{display:none}
+#ai-models .pf-dh{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:13px;font-weight:500;flex-wrap:wrap}
+#ai-models .pf-dl{margin:0;padding:4px 16px 10px;list-style:none;font:400 12px/20px var(--mono);color:var(--gray-1000);overflow-wrap:anywhere}
+#ai-models .pf-dl li.add{color:var(--green-700)}#ai-models .pf-dl li.rm{color:var(--red-700)}
+#ai-models .pf-prog{display:flex;align-items:center;gap:10px;padding:12px 16px;color:var(--gray-900);font-size:12px}
+.ai-quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--gray-300);background:var(--bg-100)}
+.ai-quick .ql{font-size:12px;font-weight:500;color:var(--gray-700);margin-right:4px}
+.ai-qbtn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:9px;border:1px solid var(--gray-300);background:var(--bg-200);color:var(--gray-1000);font:500 12px var(--sans);cursor:pointer;transition:background .12s,border-color .12s}
+.ai-qbtn:hover:not(:disabled){background:var(--gray-100);border-color:var(--gray-400)}
+.ai-qbtn.on{border-color:var(--blue-700);background:color-mix(in srgb,var(--blue-700) 11%,var(--bg-200));color:var(--blue-900);cursor:default}
+.ai-qbtn .dot{width:6px;height:6px;border-radius:50%;background:var(--green-700);flex:none}
+.ai-provs{border-top:1px solid var(--gray-300)}
+.ai-provs-empty{padding:14px 16px;font-size:13px;color:var(--gray-700)}
+.ai-prov{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--gray-300);transition:background .12s}
+.ai-prov:first-child{border-top:0}
+.ai-prov:hover{background:color-mix(in srgb,var(--green-700) 5%,transparent)}
+.ai-prov .meta{min-width:0;flex:1 1 280px}
+.ai-prov .title{font-weight:500;font-size:13px;color:var(--gray-1000);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ai-prov .cap{font-size:12px;color:var(--gray-700);font-weight:400}
+.ai-prov .sub{font:400 12px/1.45 var(--mono);color:var(--gray-700);margin-top:3px;word-break:break-word}
+.ai-prov .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ai-prov-form{margin:12px 16px;border:1px solid var(--gray-300);border-radius:13px;background:var(--bg-100);padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.ai-prov-form[hidden]{display:none}
+.ai-prov-form .full{grid-column:1/-1}
+.ai-prov-form h3{margin:0;font:400 18px/1.2 Georgia,serif;letter-spacing:-.02em;color:var(--gray-1000)}
+.ai-prov-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--gray-900)}
+.ai-prov-form .hint{font-size:12px;font-weight:400;color:var(--gray-700);line-height:1.45}
+.ai-mwrap{display:flex;gap:8px;align-items:center}.ai-mwrap input{flex:1;min-width:0}
+.ai-status{font-size:12px;line-height:1.45;min-height:16px;overflow-wrap:anywhere}.ai-status.ok{color:var(--green-700)}.ai-status.err{color:var(--red-700)}
+.ai-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:4px 16px;padding:12px 16px;border-top:1px solid var(--gray-300);align-items:center;transition:background .12s}
+.ai-route:hover{background:color-mix(in srgb,var(--green-700) 5%,transparent)}
+.ai-route .meta{min-width:0}.ai-route .model{font-weight:500;font-size:13px;color:var(--gray-1000)}.ai-route .why,.ai-route .rec{font-size:12px;color:var(--gray-700);line-height:1.5;overflow-wrap:anywhere}
+.ai-route .rec{grid-column:1/-1;margin-top:2px}
+.ai-route select{width:100%}
+.ai-tasks-wrap{border-top:1px solid var(--gray-300)}
+.ai-tasks-wrap>summary{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;list-style:none;font-size:13px;font-weight:500;color:var(--gray-1000);user-select:none}
+.ai-tasks-wrap>summary::-webkit-details-marker{display:none}
+.ai-tasks-wrap>summary::before{content:"▸";color:var(--gray-700);font-size:12px;transition:transform .12s}
+.ai-tasks-wrap[open]>summary::before{content:"▾"}
+.ai-tasks-wrap>summary:hover{background:color-mix(in srgb,var(--green-700) 5%,transparent)}
+.ai-tasks-wrap>summary .sub{font-weight:400;font-size:12px;color:var(--gray-700);margin-left:4px;overflow-wrap:anywhere}
+@media(max-width:640px){
+ .ai-route,.ai-prov-form{grid-template-columns:minmax(0,1fr)}
+ .ai-prov-form{margin:10px 12px;padding:12px}
+ .ai-qbtn,#ai-models .btn{min-height:36px}
+ .ai-mwrap{flex-direction:column;align-items:stretch}
+ .ai-mwrap input{flex:none;height:36px}
+}
+"""
+
+
 def _strip(s: dict, hist_n: int) -> str:
     upd = ui.ago(s["updated"]) if s["updated"] else "never"
     todo = s["todo"] + s["unverified"]
@@ -328,40 +393,44 @@ def _ai_card(prefs: dict) -> str:
         if isinstance(spec, dict) or spec in ("claude", "codex", "gemini", "antigravity"):
             seen_q.add(ident)
             active = ident == default_ident
-            cls = "btn xs primary" if active else "btn xs"
-            suffix = " (active)" if active else ""
+            cls = "ai-qbtn on" if active else "ai-qbtn"
+            dot_html = '<span class="dot"></span>' if active else ""
             quick_btns.append(f'<button type="button" class="{cls}" data-aiquick="{e(_spec_json(spec))}"'
-                              f'{" disabled" if active else ""}>{e(label + suffix)}</button>')
-    quick_html = (f'<div class="ai-quick" id="ai-quick"><span class="ql">Quick switch default:</span>'
+                              f'{" disabled aria-current=\"true\"" if active else ""}>{dot_html}{e(label)}</button>')
+    quick_html = (f'<div class="ai-quick" id="ai-quick"><span class="ql">Quick switch default</span>'
                   f'{"".join(quick_btns)}</div>') if quick_btns else ""
 
-    # Saved custom providers list
+    # Saved custom providers list (Automations quiet aesthetic: dots for healthy, amber chip only for missing key)
     prov_cards = []
     for idx, pspec in enumerate(saved_provs):
         caps = ai_routing.spec_capabilities(pspec)
         kst = ai_routing.env_key_status(pspec["api_key_env"])
-        cap_cls = "c-green" if caps["chrome_handoff"] else "c-blue"
-        key_cls = "c-green" if kst["set"] else "c-amber"
-        key_txt = f"{pspec['api_key_env']} set" if kst["set"] else f"{pspec['api_key_env']} missing"
+        if kst["set"]:
+            key_badge = (f'<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>'
+                         f'{e(pspec["api_key_env"])} set</span>')
+        else:
+            key_badge = f'<span class="chip c-amber"><i></i>{e(pspec["api_key_env"])} missing</span>'
+        cap_badge = (f'<span class="chip c-green"><i></i>{e(caps["summary"])}</span>'
+                     if caps["chrome_handoff"] else f'<span class="cap">{e(caps["summary"])}</span>')
         is_def = ai_routing.spec_identity(pspec) == default_ident
+        def_btn = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Active default</span>'
+                   if is_def else
+                   f'<button type="button" class="btn sm" data-aiquick="{e(_spec_json(pspec))}">Use as default</button>')
         prov_cards.append(
             f'<div class="ai-prov" data-aiprov-idx="{idx}"><div class="meta">'
             f'<div class="title"><span>{e(ai_routing.provider_name(pspec))}</span>'
-            f'<span class="chip {cap_cls}">{e(caps["summary"])}</span>'
-            f'<span class="chip {key_cls}">{e(key_txt)}</span></div>'
+            f'{cap_badge}{key_badge}</div>'
             f'<div class="sub">{e(pspec["model"])} · {e(pspec["base_url"])}</div>'
             f'<div class="ai-status" data-aiprov-msg="{idx}"></div></div>'
             f'<div class="acts">'
-            f'<button type="button" class="btn xs" data-aiprov-test="{idx}">Test</button>'
-            f'<button type="button" class="btn xs{" primary" if not is_def else ""}" '
-            f'data-aiquick="{e(_spec_json(pspec))}"{" disabled" if is_def else ""}>'
-            f'{"Active default" if is_def else "Use as default"}</button>'
-            f'<button type="button" class="btn xs" data-aiprov-edit="{idx}">Edit</button>'
-            f'<button type="button" class="btn xs ghost" data-aiprov-del="{idx}">Remove</button>'
+            f'<button type="button" class="btn sm" data-aiprov-test="{idx}">Test</button>'
+            f'{def_btn}'
+            f'<button type="button" class="btn sm" data-aiprov-edit="{idx}">Edit</button>'
+            f'<button type="button" class="btn sm ghost" data-aiprov-del="{idx}">Remove</button>'
             f'</div></div>')
     if not prov_cards:
-        prov_cards.append('<div class="why" style="padding:2px 0">No custom API models or gateways saved yet. '
-                          'Add one to switch off Claude Max whenever your quota runs out.</div>')
+        prov_cards.append('<div class="ai-provs-empty">No custom API models or gateways saved yet. '
+                          'Use <b>+ Add model / API</b> above to switch off Claude Max whenever your quota runs out.</div>')
 
     preset_opts = ['<option value="">Choose a preset (optional)…</option>'] + [
         f'<option value="{e(pr["id"])}">{e(pr["name"])}</option>' for pr in ai_routing.PRESETS]
@@ -371,6 +440,7 @@ def _ai_card(prefs: dict) -> str:
     prov_form = (
         '<div class="ai-prov-form" id="ai-prov-form" hidden>'
         '<input type="hidden" id="aip-idx" value="">'
+        '<div class="full"><h3 id="aip-heading">Add a model or API</h3></div>'
         f'<label class="full">Preset<select class="pf-in" id="aip-preset">{"".join(preset_opts)}</select>'
         '<span class="hint" id="aip-note">Pick a preset to fill the URL and key variable, or enter any OpenAI / Anthropic-compatible endpoint.</span></label>'
         '<label>Provider type<select class="pf-in" id="aip-type">'
@@ -395,20 +465,31 @@ def _ai_card(prefs: dict) -> str:
         '<span class="ai-status" id="aip-status" role="status"></span></div>'
         '</div>')
 
+    custom_tasks = [r["label"] for r in rows if task_cfg.get(r["task"]) not in (None, "", "default")]
+    if custom_tasks:
+        summary_note = f'{len(custom_tasks)} custom ({", ".join(custom_tasks[:3])}{"…" if len(custom_tasks) > 3 else ""}), {len(rows) - len(custom_tasks)} using default'
+    else:
+        summary_note = f'all {len(rows)} tasks follow default'
+
     return (f'<section class="panel" id="ai-models"><div class="ph"><h2>AI &amp; models</h2>'
-            f'<span class="sub">add APIs or gateways and switch any time Claude runs out</span></div>'
+            f'<span class="sub">add APIs or gateways and switch any time Claude runs out</span>'
+            f'<div class="tools"><button type="button" class="btn sm" data-aiprov-add>+ Add model / API</button></div></div>'
             f'{quick_html}'
-            f'<div class="ai-provs" id="ai-providers"><div class="ai-provs-h">'
-            f'<h3>Saved API models &amp; gateways</h3>'
-            f'<button type="button" class="btn sm" data-aiprov-add>+ Add model / API</button></div>'
-            f'{"".join(prov_cards)}{prov_form}</div>'
+            f'<div class="ai-provs" id="ai-providers">{"".join(prov_cards)}{prov_form}</div>'
             f'<div class="ai-route"><div class="meta"><div class="model">Default: {e(ai_routing.provider_name(default))}</div>'
             f'<div class="why">{e(default_why)}</div></div>'
             f'<select class="pf-in" id="ai-default" aria-label="Default AI">{"".join(default_options)}</select></div>'
-            f'{"".join(task_rows)}<div class="pf-acts"><span class="note" id="aierr"></span>'
-            f'<button class="btn sm" data-aiprev>Review AI changes</button></div>'
+            f'<details class="ai-tasks-wrap"><summary>Per-task routing<span class="sub">{e(summary_note)}</span></summary>'
+            f'{"".join(task_rows)}</details>'
+            f'<div class="pf-acts"><span class="note" id="aierr"></span>'
+            f'<button type="button" class="btn sm" data-aiprev>Review AI changes</button></div>'
             f'<div class="pf-diff" id="aidiff" hidden></div>'
             f'<script type="application/json" id="ai-meta">{ai_meta}</script></section>')
+
+
+def ai_card(prefs: dict) -> str:
+    """Public AI & models management panel (rendered on Automations)."""
+    return _ai_card(prefs)
 
 
 def _history_card(hist: list) -> str:
@@ -439,12 +520,12 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
             f'<div class="head"><div><h1>Profile</h1><p class="lede">Keep your CV facts, what you want and your search '
             f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div>'
             f'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm primary" href="/cv-studio">CV Studio</a>'
-            f'<a class="btn sm" href="#ai-models">AI &amp; models</a>'
+            f'<a class="btn sm" href="/automations#ai-models">AI &amp; models →</a>'
             f'<a class="btn sm" href="#settings">Search settings</a><a class="btn sm" href="#history">History</a>'
             f'<a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
             f'{_strip(s, len(hist))}{_nudges(ns)}'
             f'<div class="pf-g"><div>{_cv_card(s, content)}</div><div>{_interview_card(qa)}</div></div>'
-            f'{_settings_card(sv)}{_ai_card(prefs)}{_history_card(hist)}')
+            f'{_settings_card(sv)}{_history_card(hist)}')
     return body, COMMON_JS + PROFILE_JS + SETTINGS_JS + HISTORY_JS
 
 
@@ -566,9 +647,19 @@ document.querySelectorAll('[data-chips]').forEach(box=>{const inp=box.querySelec
  box.addEventListener('click',ev=>{const x=ev.target.closest('.chip button');if(x)x.parentElement.remove();else inp.focus()})});
 """
 
-SETTINGS_JS = r"""
-const aiDefault=document.getElementById('ai-default');
-if(aiDefault){
+AI_JS = r"""
+(()=>{
+ const aiDefault=document.getElementById('ai-default');if(!aiDefault)return;
+ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
+  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+ function show(id,html){const b=document.getElementById(id);if(!b)return;b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}
+ function difflist(lines){if(!lines||!lines.length)return '<div class="pf-prog">No changes.</div>';
+  return '<ul class="pf-dl">'+lines.map(l=>{const c=l.startsWith('+')?'add':l.startsWith('-')?'rm':'';return `<li class="${c}">${esc(l)}</li>`}).join('')+'</ul>'}
+ function confirmBar(id,label,attr){return `<div class="pf-acts"><span class="note">Saved changes can be undone from Profile → History.</span>
+  <button type="button" class="btn sm" data-aidiff-cancel="${id}">Cancel</button><button type="button" class="btn sm primary" ${attr}>${esc(label)}</button></div>`}
+ document.addEventListener('click',e=>{const c=e.target.closest('[data-aidiff-cancel]');if(c)show(c.dataset.aidiffCancel,'')});
  const parseSpec=v=>{try{return JSON.parse(v)}catch(err){return v}};
  const readRouting=()=>{const out={default:parseSpec(aiDefault.value),tasks:{}};
   document.querySelectorAll('[data-ai-task]').forEach(r=>{const v=r.querySelector('select').value;out.tasks[r.dataset.aiTask]=v==='default'?'default':parseSpec(v)});return out};
@@ -589,6 +680,7 @@ if(aiDefault){
   const readProv=()=>({provider:g('aip-type').value,label:g('aip-label').value.trim(),base_url:g('aip-url').value.trim(),
    model:g('aip-model').value.trim(),api_key_env:g('aip-env').value.trim()});
   const openForm=(idx,spec)=>{g('aip-idx').value=idx==null?'':String(idx);g('aip-preset').value='';
+   const hd=g('aip-heading');if(hd)hd.textContent=idx==null?'Add a model or API':'Edit saved model';
    g('aip-type').value=(spec&&spec.provider)||'claude-gateway';g('aip-label').value=(spec&&spec.label)||'';
    g('aip-url').value=(spec&&spec.base_url)||'';g('aip-model').value=(spec&&spec.model)||'';
    g('aip-env').value=(spec&&spec.api_key_env)||'';g('aip-key').value='';g('aip-setdef').checked=false;
@@ -623,12 +715,15 @@ if(aiDefault){
     const r=await pact('ai_provider_test',{provider:sp});tb.disabled=false;
     if(msg){msg.textContent=r.ok?`Connected (${r.ms}ms): ${r.reply||'OK'}`:(r.error||'Test failed');msg.className='ai-status '+(r.ok?'ok':'err')}return}
    const db=e.target.closest('[data-aiprov-del]');if(db){const i=+db.dataset.aiprovDel;
-    if(!confirm('Remove this saved model from Legwork? (You can restore it from History.)'))return;
+    if(!confirm('Remove this saved model from Legwork? (You can restore it from Profile → History.)'))return;
     db.disabled=true;const r=await pact('ai_provider_delete',{index:i});
     if(!r.ok){toast(r.error||'Could not remove');db.disabled=false;return}
     toast('Model removed');setTimeout(()=>location.reload(),450)}});
  }
-}
+})();
+"""
+
+SETTINGS_JS = r"""
 document.getElementById('setform').addEventListener('submit',e=>e.preventDefault());
 function form(){const f=document.getElementById('setform');const o={};
  f.querySelectorAll('input.pf-in,select.pf-in,input[type=hidden]').forEach(i=>{if(i.name)o[i.name]=i.value});

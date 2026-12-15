@@ -43,8 +43,10 @@ def _worker_label():
         if not k:
             return "none found"
         if k == "claude":
+            gw = dispatch.gateway_spec()
             st = ai_session.trust_state("claude")
-            return "claude · " + {True: "folder trusted", False: "needs one-time trust", None: "trust unknown"}[st]
+            prefix = f"claude ({gw['model']})" if gw else "claude"
+            return prefix + " · " + {True: "folder trusted", False: "needs one-time trust", None: "trust unknown"}[st]
         return k
     except Exception:
         return "unknown"
@@ -198,7 +200,9 @@ def every(i, sched):
     return f'<select class="sel" data-cadence="{i["key"]}" title="How often it should run">{opts}</select>'
 
 
-def build(snap):
+def build(snap, prefs=None):
+    from . import profile, profile_page
+    prefs = prefs if prefs is not None else profile.load_prefs()
     items, runs, sched = snap["items"], snap["runs"], snap["sched"]
     now = dt.datetime.now()
     healthy = sum(1 for i in items if i["health"] == "healthy")
@@ -335,9 +339,12 @@ def build(snap):
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections</h2><span class="sub">{len(conns)}</span></div>
  <table class="t fixed two"><tbody>{conn_rows}</tbody></table>{ai_btn}{alerts_hint}{boards_hint}{keys}</section>"""
 
-    body = f"""<style>{CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
- <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div></div>
-{strip}{alert_panel}{table}{panel}
+    ai_panel = profile_page.ai_card(prefs)
+    body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
+ <p class="lede">Every sweep that feeds the board: what ran, what it found, and what needs a nudge.</p></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="#ai-models">AI &amp; models</a>
+ <a class="btn sm" href="#connections">Connections</a></div></div>
+{strip}{alert_panel}{table}{ai_panel}{panel}
 <div class="auto-panels">{log}{connections}</div></div>"""
     script = """document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
@@ -358,5 +365,8 @@ document.querySelectorAll('[data-toggle]').forEach(b=>b.addEventListener('click'
 (()=>{const t=document.createElement('div');t.id='tip';document.body.appendChild(t);
 document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',ev=>{t.textContent=el.dataset.tip;t.style.opacity=1;
 t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY+14)+'px'});el.addEventListener('mouseleave',()=>t.style.opacity=0)})})();
-setTimeout(()=>location.reload(),60000);"""
+(()=>{const sched=()=>{setTimeout(()=>{
+ const f=document.getElementById('ai-prov-form'),d=document.getElementById('aidiff'),m=document.getElementById('ai-models');
+ if((f&&!f.hidden)||(d&&!d.hidden)||(m&&m.contains(document.activeElement))){sched();return}
+ location.reload()},60000)};sched()})();""" + profile_page.AI_JS
     return body, script
