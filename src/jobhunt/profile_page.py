@@ -587,7 +587,7 @@ def build_studio(prefs=None) -> tuple[str, str]:
             '<section class="panel canvas"><div class="ph"><h2>Preview</h2>'
             '<span class="sub" id="tplheading" aria-live="polite"></span></div>'
             '<p id="tplhint">Select a layout to see your CV.</p>'
-            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" loading="lazy" hidden></iframe>'
+            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>'
             '<div class="pf-acts" style="justify-content:flex-start"><span class="note">PDF uses this exact visual layout · Word (.docx) uses an editable ATS-safe version.</span></div>'
             '</section></div>'
             f'<script type="application/json" id="pfdata">{blob}</script>')
@@ -595,12 +595,12 @@ def build_studio(prefs=None) -> tuple[str, str]:
 
 
 STUDIO_CSS = '''
-#cv-workspace{display:grid;grid-template-columns:minmax(320px, 39%) minmax(0,1fr);align-items:start;gap:22px}
+#cv-workspace{display:grid;grid-template-columns:minmax(280px, 40%) minmax(0,1fr);align-items:start;gap:22px}
 #cv-workspace #setform{padding:18px}#cv-workspace .pf-palette{grid-template-columns:1fr}
 #cv-workspace .pf-palette label{display:grid;gap:6px;color:var(--gray-900);font-size:13px}
-#cv-workspace .canvas{position:sticky;top:16px}#cv-workspace .pf-prev{display:block;width:100%;height:76vh;margin:0;border:0}
+#cv-workspace .canvas{position:sticky;top:16px}#cv-workspace .pf-prev{display:block;width:100%;height:76vh;margin:0;border:0;transition:opacity .15s}
 #cv-workspace .pf-prev[hidden]{display:none}#tplhint{padding:32px;text-align:center;color:var(--gray-700)}
-@container jhmain (max-width:880px){#cv-workspace{grid-template-columns:minmax(0,1fr)}#cv-workspace .canvas{position:static}}
+@container jhmain (max-width:740px){#cv-workspace{grid-template-columns:minmax(0,1fr)}#cv-workspace .canvas{position:static;order:-1}#cv-workspace .pf-prev{height:62vh}}
 '''
 
 
@@ -811,14 +811,17 @@ const PF=JSON.parse(document.getElementById('pfdata').textContent);
  filter.addEventListener('change',update);
  if(!hid.value&&buttons.length){hid.value=(PF.templates.find(t=>t.name==='modern')||PF.templates[0]).name}
  update();
+ const injectCsp=(html)=>{const tag='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:">';
+  return html.includes('<head>')?html.replace('<head>','<head>'+tag):tag+html};
  let previewRequest;
- const prev=async()=>{update();const f=document.getElementById('tplprev');previewRequest?.abort();f.hidden=true;
-  if(!hid.value)return;previewRequest=new AbortController();const {signal}=previewRequest;
-  try{const res=await fetch('/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value),{signal});
+ const prev=async()=>{update();const f=document.getElementById('tplprev');previewRequest?.abort();
+  if(!hid.value){f.hidden=true;return}
+  f.style.opacity='.45';previewRequest=new AbortController();const {signal}=previewRequest;
+  try{const res=await fetch('/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value),{signal,cache:'no-store'});
    if(!res.ok)throw Error('Preview unavailable');const html=await res.text();if(signal.aborted)return;
    document.getElementById('tplhint').hidden=true;
-   f.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:">`+html;f.hidden=false;
-  }catch(err){if(!signal.aborted)document.getElementById('tplheading').textContent='Preview unavailable. Try another layout.'}};
+   f.hidden=false;f.srcdoc=injectCsp(html);f.style.opacity='1';
+  }catch(err){if(!signal.aborted){f.style.opacity='1';document.getElementById('tplheading').textContent='Preview unavailable. Try another layout.'}}};
  fill(hid.value);if(hid.value)prev();
  document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{
   hid.value=b.dataset.tpl;fill(b.dataset.tpl);prev()}));

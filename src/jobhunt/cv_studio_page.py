@@ -97,10 +97,11 @@ async function csact(action,payload){const r=await fetch('/cv-studio/action',{me
  let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
 let draft=null;
 const status=t=>{$('csstatus').textContent=t||''};
-function showPreview(id,n){const f=$('tplprev');if(!f)return;$('tplhint').hidden=true;
+function showPreview(id,n){const f=$('tplprev');if(!f)return;$('tplhint').hidden=true;f.style.opacity='.45';
  fetch('/cv-studio/draft-preview?d='+encodeURIComponent(id)+'&v='+n,{cache:'no-store'}).then(r=>r.ok?r.text():Promise.reject())
- .then(h=>{f.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:">`+h;
-  f.hidden=false;$('tplheading').textContent='your design (v'+(n+1)+')'}).catch(()=>{$('tplheading').textContent='Preview unavailable'})}
+ .then(h=>{const tag='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:">';
+  f.hidden=false;f.srcdoc=h.includes('<head>')?h.replace('<head>','<head>'+tag):tag+h;f.style.opacity='1';
+  $('tplheading').textContent='your design (v'+(n+1)+')'}).catch(()=>{f.style.opacity='1';$('tplheading').textContent='Preview unavailable'})}
 function render(d){draft=d;const box=$('csdraft');const now=d.now;if(!now){box.hidden=true;return}
  const vers=d.versions.map(v=>`<button class="btn xs ${v.n===d.current?'on':''}" data-csv="${v.n}" title="${esc(v.prompt)}">v${v.n+1}</button>`).join('');
  const checks=now.contrast.map(c=>`<span class="cs-badge ${c.ok?'ok':'warn'}" title="palette contrast ${c.ratio}:1 (AA needs 4.5)">${esc(c.label)} ${c.ok?'✓':'✗'} ${c.ratio}</span>`).join('');
