@@ -224,16 +224,18 @@ def trust_banner(conn=None) -> str:
 
 def ai_button() -> str:
     """Top-bar button to start an interactive session with the user's AI any time."""
-    from . import dispatch, ai_session
+    from . import dispatch, ai_session, ui
     try:
         key = dispatch.worker_key()
+        gw = dispatch.gateway_spec() if key == "claude" else None
     except Exception:
-        key = None
+        key, gw = None, None
     if not key:
         return ""
     name = ai_session.CLI_NAMES.get(key, key)
-    return (f'<button class="btn" data-openai title="Open a {name} session in your Legwork folder - watch or steer '
-            f'the work">Open {name} session</button>')
+    label = f"{name} ({gw['model']})" if gw else name
+    return (f'<button class="btn" data-openai title="Open a {ui.e(label)} session in your Legwork folder - watch or steer '
+            f'the work">Open {ui.e(label)} session</button>')
 
 
 def chat_opts(page_ctx=None):
@@ -710,7 +712,11 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(ln) or b"{}")
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad JSON"})
-        return self._json(*profile_page.handle_action(data))
+        code, res = profile_page.handle_action(data)
+        if code == 200 and CHAT is not None and data.get("action") in (
+                "ai_save", "ai_provider_save", "ai_provider_delete", "ai_env_save", "restore"):
+            CHAT._provider_cache = None
+        return self._json(code, res)
 
     def do_POST(self):
         route = self.path.split("?")[0]
@@ -803,16 +809,16 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/chat/cancel":
             self._json(200, {"ok": CHAT.cancel(str(d.get("turn_id") or ""))})
         elif route == "/chat/consent":
-            chat_store.give_consent(c, str(d.get("provider_key") or "")[:20])
+            chat_store.give_consent(c, str(d.get("provider_key") or "")[:80])
             self._json(200, {"ok": True})
         elif route == "/chat/provider":
             key = str(d.get("provider_key") or "")
-            if key not in ("claude", "codex", "gemini", "antigravity", "ollama", "default"):
+            from . import chat_providers
+            if key not in chat_providers.valid_choice_keys():
                 self._json(400, {"ok": False, "error": "unknown provider"})
                 return
             chat_store.viewer_set(c, "provider", "" if key == "default" else key)
             CHAT._provider_cache = None
-            from . import chat_providers
             if "agy_unisolated_ok" in d:       # older pages
                 d.setdefault("optin", d.get("agy_unisolated_ok"))
             if "optin" in d and key in chat_providers.OPTIN:

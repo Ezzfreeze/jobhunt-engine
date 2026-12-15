@@ -84,7 +84,7 @@ def intro_lines(key: str, needs_trust: bool) -> list[str]:
 
 
 def launch_command(key: str, exe: str, home, platform: str | None = None, which=shutil.which,
-                   needs_trust: bool = False) -> dict | None:
+                   needs_trust: bool = False, model: str | None = None, chrome: bool = False) -> dict | None:
     """How to open a NEW, visible terminal running the AI's CLI in `home`. None = no terminal found
     (print the command instead). Never includes a flag that skips trust or permissions.
     The window shows a short note first and closes itself when the AI exits."""
@@ -92,18 +92,24 @@ def launch_command(key: str, exe: str, home, platform: str | None = None, which=
     home = str(home)
     title = f"Legwork-{CLI_NAMES.get(key, key)}"   # no spaces: cmd would keep the quotes in the title
     lines = intro_lines(key, needs_trust)
+    extra = []
+    if key == "claude" and model:
+        extra += ["--model", model]
+    if key == "claude" and chrome:
+        extra += ["--chrome"]
     if platform.startswith("win"):
         argv = ["cmd.exe", "/c", "title", title]
         for ln in lines:
             argv += ["&&", "echo", ln]
-        argv += ["&&", "echo.", "&&", exe]
+        argv += ["&&", "echo.", "&&", exe, *extra]
         return {"argv": argv, "cwd": home, "new_console": True}
+    cmd_sh = " ".join(shlex.quote(x) for x in [exe, *extra])
     echo = "; ".join(f"echo {shlex.quote(ln)}" for ln in lines)
     if platform == "darwin":
-        script = f"cd {shlex.quote(home)} && {echo}; echo; {shlex.quote(exe)}; exit"
+        script = f"cd {shlex.quote(home)} && {echo}; echo; {cmd_sh}; exit"
         return {"argv": ["osascript", "-e", f'tell application "Terminal" to do script "{script}"',
                          "-e", 'tell application "Terminal" to activate'], "cwd": home, "new_console": False}
-    sh = ["sh", "-c", f"{echo}; echo; {shlex.quote(exe)}"]
+    sh = ["sh", "-c", f"{echo}; echo; {cmd_sh}"]
     for term, args in (("x-terminal-emulator", ["-e"] + sh), ("gnome-terminal", ["--working-directory", home, "--"] + sh),
                        ("konsole", ["--workdir", home, "-e"] + sh), ("xterm", ["-e"] + sh)):
         if which(term):
@@ -119,24 +125,32 @@ def open_session(key: str | None = None, dry_run: bool = False, popen=None) -> d
     """Open a visible terminal with the AI's CLI in the JobHunt home. The person drives it."""
     from . import dispatch
     key = key or dispatch.worker_key() or "claude"
+    gw = dispatch.gateway_spec() if key == "claude" else None
     exe = dispatch.worker_exe(key)
     if not exe:
         return {"ok": False, "error": f"{CLI_NAMES.get(key, key)} isn't installed (or not on PATH)"}
     home = paths.home()
     needs_trust = key == "claude" and trust_state("claude") is not True
-    spec = launch_command(key, exe, home, needs_trust=needs_trust)
+    spec = launch_command(key, exe, home, needs_trust=needs_trust,
+                          model=(gw["model"] if gw else None), chrome=bool(gw))
     manual = manual_command(exe, home)
     if dry_run or spec is None:
         return {"ok": spec is not None or dry_run, "launched": False, "key": key, "spec": spec, "manual": manual,
                 "message": "Run this in a terminal: " + manual if spec is None else "dry run - nothing opened"}
     kw = {"cwd": spec["cwd"]}
+    if gw:
+        try:
+            kw["env"] = dispatch.child_env(gw)
+        except RuntimeError as e:
+            return {"ok": False, "error": str(e)}
     if spec["new_console"]:
         kw["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
     try:
         (popen or subprocess.Popen)(spec["argv"], **kw)
     except OSError as e:
         return {"ok": False, "error": f"couldn't open a terminal ({e}). Run this yourself: {manual}", "manual": manual}
-    msg = (f"Opened {CLI_NAMES.get(key, key)} in {home}. "
+    shown = f"{CLI_NAMES.get(key, key)} ({gw['model']})" if gw else CLI_NAMES.get(key, key)
+    msg = (f"Opened {shown} in {home}. "
            + ("If it asks whether to trust this folder, choose Yes - it's a one-time step." if key == "claude" else ""))
     return {"ok": True, "launched": True, "key": key, "manual": manual, "message": msg.strip(),
             "needs_trust": needs_trust}

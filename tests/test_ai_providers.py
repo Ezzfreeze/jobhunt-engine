@@ -1,0 +1,289 @@
+"""Custom API models, Claude-compatible gateways, OpenAI-compat chat and Profile UI actions.
+
+Network-free: HTTP calls use monkeypatched `urlopen` or a loopback test server.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import threading
+import types
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from jobhunt import ai_routing, ai_runner, ai_session, chat_providers as cp
+from jobhunt import chat_store, chat_tools, db, dispatch, paths, profile, profile_page
+
+GW_SPEC = {
+    "provider": "claude-gateway",
+    "model": "gpt-6-luna",
+    "base_url": "https://api.example-gw.ai",
+    "api_key_env": "TEST_GW_API_KEY",
+    "label": "Gateway · Luna",
+}
+OAI_SPEC = {
+    "provider": "openai-compat",
+    "model": "deepseek-v4.1-flash",
+    "base_url": "https://api.example-gw.ai/v1",
+    "api_key_env": "TEST_GW_API_KEY",
+    "label": "Gateway · Flash",
+}
+SECRET = "sk-super-secret-do-not-leak-8421"
+
+
+class _Resp:
+    def __init__(self, payload, headers=None):
+        self._body = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        self.headers = headers or {"Content-Type": "application/json"}
+
+    def read(self, *a):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_claude_gateway_spec_validation_and_crud():
+    norm = ai_routing.validate_spec(dict(GW_SPEC, base_url="https://api.example-gw.ai/"))
+    assert norm["provider"] == "claude-gateway"
+    assert norm["base_url"] == "https://api.example-gw.ai"
+    assert norm["label"] == "Gateway · Luna"
+    assert ai_routing.provider_name(norm) == "Gateway · Luna"
+    assert ai_routing.spec_provider(norm) == "claude-gateway"
+    assert ai_routing.spec_capabilities(norm)["chrome_handoff"] is True
+    assert ai_routing.spec_capabilities(OAI_SPEC)["chrome_handoff"] is False
+    assert ai_routing.spec_key(norm).startswith("gw:")
+    assert ai_routing.spec_key(OAI_SPEC).startswith("api:")
+
+    prefs, errs = ai_routing.upsert_provider({}, GW_SPEC, set_default=True)
+    assert not errs
+    assert prefs["ai"]["default"] == norm
+    assert len(prefs["ai"]["providers"]) == 1
+
+    # Editing an entry also syncs ai.default if it pointed at the old identity
+    edited = dict(GW_SPEC, model="gpt-6-luna-v2")
+    prefs2, errs = ai_routing.upsert_provider(prefs, edited, index=0)
+    assert not errs
+    assert prefs2["ai"]["default"]["model"] == "gpt-6-luna-v2"
+    assert prefs2["ai"]["providers"][0]["model"] == "gpt-6-luna-v2"
+
+    prefs3, errs = ai_routing.delete_provider(prefs2, 0)
+    assert not errs
+    assert "providers" not in prefs3["ai"]
+
+
+def test_save_env_key_guards_and_sets_process_env(monkeypatch):
+    monkeypatch.delenv("MY_CUSTOM_API_KEY", raising=False)
+    for bad_name in ("PATH", "JOBHUNT_HOME", "123BAD", "PLAIN_NAME"):
+        with pytest.raises(ValueError):
+            ai_routing.save_env_key(bad_name, SECRET, persist=False)
+    with pytest.raises(ValueError):
+        ai_routing.save_env_key("MY_CUSTOM_API_KEY", "bad\nline", persist=False)
+
+    res = ai_routing.save_env_key("MY_CUSTOM_API_KEY", SECRET, persist=False)
+    assert res["ok"] is True and res["env"] == "MY_CUSTOM_API_KEY"
+    assert SECRET not in json.dumps(res)
+    assert os.environ["MY_CUSTOM_API_KEY"] == SECRET
+    assert ai_routing.env_key_status("MY_CUSTOM_API_KEY")["set"] is True
+
+
+def test_list_models_and_test_provider_redact_secrets(monkeypatch):
+    monkeypatch.setenv("TEST_GW_API_KEY", SECRET)
+    seen = []
+
+    def fake_urlopen(req, timeout=None):
+        seen.append((req.full_url, dict(req.header_items())))
+        if req.full_url.endswith("/models"):
+            return _Resp({"data": [{"id": "gpt-6-luna"}, {"id": "deepseek-v4.1-flash"}]})
+        if req.full_url.endswith("/chat/completions"):
+            return _Resp({"choices": [{"message": {"content": "OK"}}]})
+        if req.full_url.endswith("/v1/messages"):
+            return _Resp({"content": [{"type": "text", "text": "OK"}]})
+        raise AssertionError(req.full_url)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+
+    ml = ai_routing.list_models(OAI_SPEC["base_url"], OAI_SPEC["api_key_env"])
+    assert ml["ok"] and ml["models"] == ["deepseek-v4.1-flash", "gpt-6-luna"]
+
+    t_oai = ai_routing.test_provider(OAI_SPEC)
+    assert t_oai["ok"] and t_oai["reply"] == "OK"
+
+    t_gw = ai_routing.test_provider(GW_SPEC)
+    assert t_gw["ok"] and t_gw["cli_found"] is True
+
+    # Error responses echoing the secret must redact it
+    def err_urlopen(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {},
+                                     io.BytesIO(f"invalid {SECRET}".encode()))
+
+    monkeypatch.setattr(urllib.request, "urlopen", err_urlopen)
+    bad = ai_routing.test_provider(GW_SPEC)
+    assert not bad["ok"] and SECRET not in bad["error"] and "401" in bad["error"]
+
+
+def test_claude_gateway_ai_runner_injects_env_and_never_stores_key(monkeypatch):
+    monkeypatch.setenv("TEST_GW_API_KEY", SECRET)
+    monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+    monkeypatch.setattr(ai_runner.ai_detect, "detect", lambda **kw: [])
+    prov = ai_routing.provider_from_spec(GW_SPEC)
+    assert isinstance(prov, ai_runner.ClaudeProvider)
+    assert SECRET not in repr(prov)
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"], seen["env"] = cmd, kw["env"]
+        return types.SimpleNamespace(returncode=0, stdout=json.dumps({"result": '{"ok": true}'}), stderr="")
+
+    monkeypatch.setattr(ai_runner.subprocess, "run", fake_run)
+    assert prov.json("hi") == {"ok": True}
+    assert "--model" in seen["cmd"] and "gpt-6-luna" in seen["cmd"]
+    assert seen["env"]["ANTHROPIC_BASE_URL"] == "https://api.example-gw.ai"
+    assert seen["env"]["ANTHROPIC_API_KEY"] == SECRET
+
+
+def test_dispatch_and_session_use_claude_gateway_for_chrome_handoffs(home, monkeypatch):
+    from jobhunt import demo as demo_mod
+    demo_mod.build(home)
+    dispatch._fail.update(msg=None, at=None)
+    monkeypatch.setenv("TEST_GW_API_KEY", SECRET)
+    monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+    prefs = profile.load_prefs()
+    prefs["ai"] = {"default": GW_SPEC, "providers": [GW_SPEC]}
+    profile.save_prefs(prefs, "switch to gateway")
+
+    assert dispatch.worker_key(task="handoffs") == "claude"
+    assert dispatch.worker_key(task="browser_reads") == "claude"
+    assert dispatch.gateway_spec(task="handoffs")["model"] == "gpt-6-luna"
+
+    c = db.init_db()
+    job_id = c.execute("SELECT job_id FROM jobs LIMIT 1").fetchone()["job_id"]
+    c.execute("DELETE FROM agent_tasks")
+    c.commit()
+    db.enqueue_task(c, job_id, "apply")
+
+    calls = []
+
+    def runner(cmd, **kw):
+        calls.append((cmd, kw))
+        return types.SimpleNamespace(returncode=0, stdout="Started 99aabbcc", stderr="")
+
+    res = dispatch.kick(runner=runner)
+    assert res["state"] == "dispatched" and res["ref"] == "99aabbcc"
+    cmd, kw = calls[0]
+    assert "--chrome" in cmd and "--model" in cmd and "gpt-6-luna" in cmd
+    assert kw["env"]["ANTHROPIC_BASE_URL"] == "https://api.example-gw.ai"
+    assert kw["env"]["ANTHROPIC_API_KEY"] == SECRET
+
+    # Interactive terminal session passes gateway key ONLY in env, never in argv
+    opened = {}
+    monkeypatch.setattr(ai_session, "launch_command",
+                        lambda key, exe, h, **kw: {"argv": ["term", exe, "--model", kw["model"]], "cwd": str(h), "new_console": False})
+    r_open = ai_session.open_session(popen=lambda argv, **kw: opened.update(argv=argv, kw=kw))
+    assert r_open["ok"] and "gpt-6-luna" in opened["argv"]
+    assert SECRET not in " ".join(opened["argv"])
+    assert opened["kw"]["env"]["ANTHROPIC_API_KEY"] == SECRET
+
+
+class _OpenAIServer(BaseHTTPRequestHandler):
+    script = []
+    seen = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).seen.append((self.path, self.headers.get("Authorization"), body))
+        step = type(self).script.pop(0) if type(self).script else {"content": "done"}
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        if step.get("tool"):
+            args_str = json.dumps(step.get("args", {}))
+            chunks = [
+                {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                                                        "function": {"name": step["tool"], "arguments": args_str[:4]}}]}}]},
+                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": args_str[4:]}}]}}]},
+            ]
+        else:
+            chunks = [{"choices": [{"delta": {"content": step.get("content", "")}}]}]
+        for ch in chunks:
+            self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
+        self.wfile.write(b"data: [DONE]\n\n")
+
+
+def test_openai_compat_chat_streaming_tools_and_routing(in_demo, monkeypatch):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _OpenAIServer)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+        _OpenAIServer.script = [
+            {"tool": "list_board", "args": {"limit": 2}},
+            {"content": "Here are your top two matches."},
+        ]
+        _OpenAIServer.seen = []
+        monkeypatch.setenv("TEST_OAI_KEY", SECRET)
+        spec = {"provider": "openai-compat", "model": "gpt-6-luna", "base_url": base,
+                "api_key_env": "TEST_OAI_KEY", "label": "Local Test API"}
+        prefs = profile.load_prefs()
+        prefs["ai"] = {"default": spec, "providers": [spec]}
+        profile.save_prefs(prefs, "use api chat")
+
+        chosen, reason, listing = cp.choose(found=set())
+        assert isinstance(chosen, cp.OpenAICompatChat) and reason == ""
+        assert chosen.local is True
+        assert any(row["key"] == chosen.key and row["ok"] for row in listing)
+        assert chosen.key in cp.valid_choice_keys()
+
+        c = chat_store.conn()
+        cid = chat_store.new_conv(c, chosen.key)
+        ctx = chat_tools.TurnCtx(conv_id=cid, turn_id=chat_store.start_turn(c, cid, chosen.key), store=c)
+        evs = []
+        reply = chosen.run("show my top jobs", ctx, evs.append, threading.Event(), {}, system="SYS")
+        assert reply == "Here are your top two matches."
+        assert any(e["e"] == "tool" and e["name"] == "list_board" and e["status"] == "ok" for e in evs)
+        assert _OpenAIServer.seen[0][1] == f"Bearer {SECRET}"
+    finally:
+        srv.shutdown()
+
+
+def test_profile_page_renders_saved_providers_and_preselects_overrides(home, monkeypatch):
+    monkeypatch.setattr(ai_routing.ai_detect, "detect", lambda **kw: [])
+    monkeypatch.delenv("TEST_GW_API_KEY", raising=False)
+    monkeypatch.setattr(ai_routing, "_persist_windows_user_env", lambda name, val: True)
+
+    code, res = profile_page.handle_action({
+        "action": "ai_provider_save",
+        "provider": GW_SPEC,
+        "api_key": SECRET,
+        "set_default": True,
+    })
+    assert code == 200 and res["ok"] and res["saved"] is True
+    assert os.environ["TEST_GW_API_KEY"] == SECRET
+    # The secret itself must NEVER be written to preferences.json
+    raw_prefs = paths.prefs_path().read_text(encoding="utf-8")
+    assert SECRET not in raw_prefs and "TEST_GW_API_KEY" in raw_prefs
+
+    # Add an override for reads and verify the rendered HTML pre-selects it
+    prefs = profile.load_prefs()
+    prefs, errs = ai_routing.upsert_provider(prefs, OAI_SPEC)
+    assert not errs
+    prefs, errs = ai_routing.apply_config(prefs, tasks={"reads": OAI_SPEC})
+    assert not errs
+    profile.save_prefs(prefs, "override reads")
+
+    html, _js = profile_page.build(prefs=prefs)
+    assert "Gateway · Luna" in html and "All tasks + Chrome apply" in html
+    assert "TEST_GW_API_KEY set" in html
+    # The reads task row must have the OAI_SPEC option marked selected (regression test)
+    reads_block = html.split('data-ai-task="reads"', 1)[1].split('data-ai-task=', 1)[0]
+    assert 'deepseek-v4.1-flash' in reads_block and 'selected>Gateway · Flash</option>' in reads_block

@@ -84,27 +84,66 @@ class _CLIProvider(Provider):
     def argv(self) -> list[str]:
         raise NotImplementedError
 
+    def env(self) -> dict | None:
+        return None
+
+    def redact(self, text: str) -> str:
+        return text
+
     def unwrap(self, stdout: str) -> str:
         return stdout
 
     def complete(self, prompt, timeout=DEFAULT_TIMEOUT):
+        run_env = self.env()
         # ignore_cleanup_errors: on Windows a child the CLI spawned can still hold the folder for a moment
         # after it exits (WinError 32) - that must not throw away an answer we already have.
         with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
             try:
                 r = subprocess.run(self.argv(), input=prompt, capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", timeout=timeout, cwd=cwd)
+                                   errors="replace", timeout=timeout, cwd=cwd, env=run_env)
             except subprocess.TimeoutExpired as e:
                 raise AIError(f"{self.name} timed out after {timeout}s") from e
             except OSError as e:
-                raise AIError(f"could not start {self.name}: {e}") from e
+                raise AIError(self.redact(f"could not start {self.name}: {e}")) from e
         if r.returncode != 0:
-            raise AIError(f"{self.name} exited {r.returncode}: {(r.stderr or r.stdout)[:300]}")
+            raise AIError(self.redact(f"{self.name} exited {r.returncode}: {(r.stderr or r.stdout)[:300]}"))
         return self.unwrap(r.stdout)
 
 
 class ClaudeProvider(_CLIProvider):
     key, name = "claude", "Claude Code"
+
+    def __init__(self, exe, model=None, base_url=None, api_key_env=None):
+        super().__init__(exe, model)
+        self.base_url = (base_url or "").rstrip("/") or None
+        self.api_key_env = api_key_env or None
+        if self.base_url:
+            self.key = "claude-gateway"
+            self.name = f"Claude gateway ({model})" if model else "Claude gateway"
+
+    def __repr__(self):
+        return (f"{type(self).__name__}(model={self.model!r}, base_url={self.base_url!r}, "
+                f"api_key_env={self.api_key_env!r})")
+
+    def env(self) -> dict | None:
+        if not self.base_url and not self.api_key_env:
+            return None
+        e = dict(os.environ)
+        if self.api_key_env:
+            api_key = os.environ.get(self.api_key_env)
+            if not api_key:
+                raise AIError(f"{self.api_key_env} is not set")
+            e["ANTHROPIC_API_KEY"] = api_key
+        if self.base_url:
+            e["ANTHROPIC_BASE_URL"] = self.base_url
+        return e
+
+    def redact(self, text: str) -> str:
+        if self.api_key_env:
+            secret = os.environ.get(self.api_key_env)
+            if secret and secret in text:
+                return text.replace(secret, "[redacted]")
+        return text
 
     def argv(self):
         a = [self.exe, "-p", "Follow the instructions in the input exactly. Reply with JSON only.",
@@ -116,7 +155,7 @@ class ClaudeProvider(_CLIProvider):
             d = json.loads(stdout)
             if isinstance(d, dict) and "result" in d:
                 if d.get("is_error"):
-                    raise AIError(f"Claude Code error: {str(d.get('result'))[:300]}")
+                    raise AIError(self.redact(f"Claude Code error: {str(d.get('result'))[:300]}"))
                 return d["result"]
         except ValueError:
             pass
@@ -250,13 +289,25 @@ ORDER = ["claude", "codex", "gemini", "antigravity", "ollama"]
 
 
 def get(key: str, tools=None, model=None, base_url=None, api_key_env=None) -> Provider:
-    """Build a provider by key (claude|codex|gemini|antigravity|ollama|openai-compat|fake)."""
+    """Build a provider by key (claude|claude-gateway|codex|gemini|antigravity|ollama|openai-compat|fake)."""
     if key == "fake":
         return FakeProvider(fn=_fake_from_env())
     if key == "openai-compat":
         if not base_url:
             raise AIError("openai-compat needs base_url")
         return OpenAICompatProvider(model, base_url, api_key_env or "OPENAI_API_KEY")
+    if key == "claude-gateway":
+        if not base_url or not model:
+            raise AIError("claude-gateway needs base_url and model")
+        tools = tools if tools is not None else ai_detect.detect(check_versions=False)
+        t = next((x for x in tools if x.key == "claude" and x.found), None)
+        exe = t.path if t else None
+        if not exe:
+            from . import dispatch
+            exe = dispatch.worker_exe("claude")
+        if not exe:
+            raise AIError("claude is not installed (or not on PATH)")
+        return ClaudeProvider(exe, model=model, base_url=base_url, api_key_env=api_key_env or "ANTHROPIC_API_KEY")
     tools = tools if tools is not None else ai_detect.detect(check_versions=False)
     t = next((x for x in tools if x.key == key and x.found), None)
     if key == "ollama":

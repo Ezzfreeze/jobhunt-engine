@@ -68,9 +68,9 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .ph+.pf-qa{border-top:0}
 .pf-qa .q{font-size:12px;color:var(--gray-900);line-height:18px}
 .pf-g>div,.pf-form>*{min-width:0}
-.pf-g .panel,#history,#settings,#nudges{border-radius:17px;scroll-margin-top:92px}
-.pf-g .ph h2,#history h2,#settings h2,#nudges h2,#studio h3{font:400 23px/1.2 Georgia,serif;letter-spacing:-.035em;margin:0}
-.pf-g .ph .sub,#history .ph .sub,#settings .ph .sub,#nudges .ph .sub{white-space:normal}
+.pf-g .panel,#history,#settings,#nudges,#ai-models{border-radius:17px;scroll-margin-top:92px}
+.pf-g .ph h2,#history h2,#settings h2,#nudges h2,#ai-models h2,#studio h3{font:400 23px/1.2 Georgia,serif;letter-spacing:-.035em;margin:0}
+.pf-g .ph .sub,#history .ph .sub,#settings .ph .sub,#nudges .ph .sub,#ai-models .ph .sub{white-space:normal}
 .pf-g .panel,#history{overflow-x:auto}
 .pf-g .pf-bl li,.pf-qa .q,.pf-form label{font-size:13px;line-height:1.5}
 .pf-in,.pf-ta,.pf-chipin{border-radius:9px;background:var(--bg-100);min-width:0}
@@ -103,7 +103,23 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .ai-route{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,280px);gap:6px 16px;padding:12px 16px;border-top:1px solid var(--gray-300);align-items:center}
 .ai-route .meta{min-width:0}.ai-route .model{font-weight:500}.ai-route .why,.ai-route .rec{font-size:12px;color:var(--gray-700);line-height:1.5;overflow-wrap:anywhere}.ai-route .rec{grid-column:1/-1;color:var(--blue-800)}
 .ai-route select{width:100%}
-@media(max-width:640px){.ai-route{grid-template-columns:minmax(0,1fr)}}
+.ai-quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--gray-300);background:color-mix(in srgb,var(--gray-200) 35%,transparent)}
+.ai-quick .ql{font-size:12px;color:var(--gray-900);margin-right:4px}
+.ai-provs{padding:12px 16px;border-top:1px solid var(--gray-300);display:flex;flex-direction:column;gap:10px}
+.ai-provs-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ai-provs-h h3{margin:0;font-size:13px;font-weight:600;color:var(--gray-1000)}
+.ai-prov{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--gray-300);border-radius:10px;background:var(--bg-100)}
+.ai-prov .meta{min-width:0;flex:1}.ai-prov .title{font-weight:500;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ai-prov .sub{font:400 11px var(--mono);color:var(--gray-700);margin-top:3px;word-break:break-all}
+.ai-prov .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ai-prov-form{border:1px solid var(--gray-300);border-radius:12px;background:var(--bg-100);padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.ai-prov-form[hidden]{display:none}
+.ai-prov-form .full{grid-column:1/-1}
+.ai-prov-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--gray-900)}
+.ai-prov-form .hint{font-size:11px;color:var(--gray-700);line-height:1.4}
+.ai-mwrap{display:flex;gap:6px;align-items:center}.ai-mwrap input{flex:1;min-width:0}
+.ai-status{font-size:12px;line-height:1.4;min-height:16px}.ai-status.ok{color:var(--green-700)}.ai-status.err{color:var(--red-700)}
+@media(max-width:640px){.ai-route,.ai-prov-form{grid-template-columns:minmax(0,1fr)}}
 .pf-more{background:none;border:0;color:var(--gray-700);font:400 12px var(--sans);cursor:pointer;padding:0 4px}
 .pf-more:hover{color:var(--gray-1000)}
 .pf-chips [hidden]{display:none}
@@ -248,31 +264,47 @@ def _settings_card(sv: dict) -> str:
             f'<div class="pf-diff" id="setdiff" hidden></div></section>')
 
 
+def _spec_json(spec) -> str:
+    return json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
+
+
 def _ai_card(prefs: dict) -> str:
     from . import ai_routing
-    rows = ai_routing.routing_table(prefs)
-    opts = ai_routing.options(prefs)
-    default, default_why = ai_routing.resolve("default", prefs)
-    option_html = ['<option value="default">Use default</option>']
-    for spec, label in opts:
-        value = json.dumps(spec, ensure_ascii=False, separators=(",", ":"))
-        option_html.append(f'<option value="{e(value)}">{e(label)}</option>')
-    no_ai_value = json.dumps("rules")
-    option_html.append(f'<option value="{e(no_ai_value)}">No AI</option>')
-    select_options = "".join(option_html)
+    try:
+        tools = ai_routing.ai_detect.detect(check_versions=False)
+    except TypeError:
+        tools = ai_routing.ai_detect.detect()
+    rows = ai_routing.routing_table(prefs, tools=tools)
+    opts = ai_routing.options(prefs, tools=tools)
+    saved_provs = ai_routing.configured_providers(prefs)
+    default, default_why = ai_routing.resolve("default", prefs, tools=tools)
+    default_ident = ai_routing.spec_identity(default)
+    no_ai_value = _spec_json("rules")
+
+    def render_task_options(current_spec) -> str:
+        is_def = current_spec in (None, "", "default")
+        cur_ident = None if is_def else ai_routing.spec_identity(current_spec)
+        parts = [f'<option value="default"{" selected" if is_def else ""}>Use default</option>']
+        matched = is_def
+        for spec, label in opts:
+            sel = not is_def and ai_routing.spec_identity(spec) == cur_ident
+            if sel:
+                matched = True
+            parts.append(f'<option value="{e(_spec_json(spec))}"{" selected" if sel else ""}>{e(label)}</option>')
+        sel_none = not is_def and cur_ident in ("rules", "template")
+        if sel_none:
+            matched = True
+        parts.append(f'<option value="{e(no_ai_value)}"{" selected" if sel_none else ""}>No AI</option>')
+        if not matched and current_spec not in (None, "", "default"):
+            parts.append(f'<option value="{e(_spec_json(current_spec))}" selected>'
+                         f'{e(ai_routing.provider_name(current_spec))}</option>')
+        return "".join(parts)
+
     task_rows = []
+    task_cfg = (prefs.get("ai") or {}).get("tasks") or {}
     for row in rows:
-        task_cfg = (prefs.get("ai") or {}).get("tasks") or {}
         current = task_cfg.get(row["task"], "default")
-        current_value = "default" if current in (None, "") else json.dumps(current, ensure_ascii=False, separators=(",", ":"))
-        rendered_options = select_options.replace('value="default"',
-                                                   'value="default"' + (' selected' if current_value == "default" else ''), 1)
-        rendered_options = rendered_options.replace('value="' + e(no_ai_value) + '"',
-                                                     'value="' + e(no_ai_value) + '"' + (' selected' if current_value == no_ai_value else ''), 1)
-        # Mark a concrete spec's detected/configured option as selected without interpolating raw data.
-        if current_value not in ("default", no_ai_value) and all(e(current_value) not in x for x in option_html):
-            rendered_options = rendered_options.replace('value="' + e(current_value) + '"',
-                                                         'value="' + e(current_value) + '" selected', 1)
+        rendered_options = render_task_options(current)
         recommendation = ('<div class="rec">' + e(row["recommended"]) + '</div>') if row["recommended"] else ""
         task_rows.append(
             f'<div class="ai-route" data-ai-task="{e(row["task"])}"><div class="meta">'
@@ -280,24 +312,103 @@ def _ai_card(prefs: dict) -> str:
             f'<div class="why">{e(row["why"])}</div></div>'
             f'<select class="pf-in ai-choice" aria-label="AI for {e(row["label"])}">{rendered_options}</select>'
             f'{recommendation}</div>')
-    default_options = [f'<option value="{e(no_ai_value)}">No AI</option>']
-    default_options.extend(f'<option value="{e(json.dumps(spec, ensure_ascii=False, separators=(",", ":")))}">{e(label)}</option>'
-                           for spec, label in opts)
-    default_value = json.dumps(default, ensure_ascii=False, separators=(",", ":"))
-    if default_value == no_ai_value:
-        default_options[0] = default_options[0].replace('value="' + e(no_ai_value) + '"',
-                                                        'value="' + e(no_ai_value) + '" selected', 1)
-    else:
-        default_options = [x.replace('value="' + e(default_value) + '"',
-                                     'value="' + e(default_value) + '" selected', 1) for x in default_options]
+
+    default_options = [f'<option value="{e(no_ai_value)}"{" selected" if default_ident in ("rules", "template") else ""}>No AI</option>']
+    for spec, label in opts:
+        sel = ai_routing.spec_identity(spec) == default_ident
+        default_options.append(f'<option value="{e(_spec_json(spec))}"{" selected" if sel else ""}>{e(label)}</option>')
+
+    # Quick-switch pills: detected CLI workers + saved gateways/APIs
+    quick_btns = []
+    seen_q = set()
+    for spec, label in opts:
+        ident = ai_routing.spec_identity(spec)
+        if ident in seen_q:
+            continue
+        if isinstance(spec, dict) or spec in ("claude", "codex", "gemini", "antigravity"):
+            seen_q.add(ident)
+            active = ident == default_ident
+            cls = "btn xs primary" if active else "btn xs"
+            suffix = " (active)" if active else ""
+            quick_btns.append(f'<button type="button" class="{cls}" data-aiquick="{e(_spec_json(spec))}"'
+                              f'{" disabled" if active else ""}>{e(label + suffix)}</button>')
+    quick_html = (f'<div class="ai-quick" id="ai-quick"><span class="ql">Quick switch default:</span>'
+                  f'{"".join(quick_btns)}</div>') if quick_btns else ""
+
+    # Saved custom providers list
+    prov_cards = []
+    for idx, pspec in enumerate(saved_provs):
+        caps = ai_routing.spec_capabilities(pspec)
+        kst = ai_routing.env_key_status(pspec["api_key_env"])
+        cap_cls = "c-green" if caps["chrome_handoff"] else "c-blue"
+        key_cls = "c-green" if kst["set"] else "c-amber"
+        key_txt = f"{pspec['api_key_env']} set" if kst["set"] else f"{pspec['api_key_env']} missing"
+        is_def = ai_routing.spec_identity(pspec) == default_ident
+        prov_cards.append(
+            f'<div class="ai-prov" data-aiprov-idx="{idx}"><div class="meta">'
+            f'<div class="title"><span>{e(ai_routing.provider_name(pspec))}</span>'
+            f'<span class="chip {cap_cls}">{e(caps["summary"])}</span>'
+            f'<span class="chip {key_cls}">{e(key_txt)}</span></div>'
+            f'<div class="sub">{e(pspec["model"])} · {e(pspec["base_url"])}</div>'
+            f'<div class="ai-status" data-aiprov-msg="{idx}"></div></div>'
+            f'<div class="acts">'
+            f'<button type="button" class="btn xs" data-aiprov-test="{idx}">Test</button>'
+            f'<button type="button" class="btn xs{" primary" if not is_def else ""}" '
+            f'data-aiquick="{e(_spec_json(pspec))}"{" disabled" if is_def else ""}>'
+            f'{"Active default" if is_def else "Use as default"}</button>'
+            f'<button type="button" class="btn xs" data-aiprov-edit="{idx}">Edit</button>'
+            f'<button type="button" class="btn xs ghost" data-aiprov-del="{idx}">Remove</button>'
+            f'</div></div>')
+    if not prov_cards:
+        prov_cards.append('<div class="why" style="padding:2px 0">No custom API models or gateways saved yet. '
+                          'Add one to switch off Claude Max whenever your quota runs out.</div>')
+
+    preset_opts = ['<option value="">Choose a preset (optional)…</option>'] + [
+        f'<option value="{e(pr["id"])}">{e(pr["name"])}</option>' for pr in ai_routing.PRESETS]
+    ai_meta = json.dumps({"presets": list(ai_routing.PRESETS), "providers": saved_provs},
+                         ensure_ascii=False).replace("<", r"\u003c")
+
+    prov_form = (
+        '<div class="ai-prov-form" id="ai-prov-form" hidden>'
+        '<input type="hidden" id="aip-idx" value="">'
+        f'<label class="full">Preset<select class="pf-in" id="aip-preset">{"".join(preset_opts)}</select>'
+        '<span class="hint" id="aip-note">Pick a preset to fill the URL and key variable, or enter any OpenAI / Anthropic-compatible endpoint.</span></label>'
+        '<label>Provider type<select class="pf-in" id="aip-type">'
+        '<option value="claude-gateway">Claude gateway (all tasks + Chrome apply)</option>'
+        '<option value="openai-compat">OpenAI-compatible API (reads, cover letters, prep, chat)</option>'
+        '</select><span class="hint">Choose Claude gateway to keep Chrome form-filling working when Claude Max runs out.</span></label>'
+        '<label>Display name (optional)<input class="pf-in" id="aip-label" maxlength="60" placeholder="e.g. Experiential · gpt-6-luna"></label>'
+        '<label>Base URL<input class="pf-in" id="aip-url" placeholder="https://api.experientiallabs.ai">'
+        '<span class="hint">Claude gateways usually omit /v1; OpenAI-compatible APIs usually end in /v1.</span></label>'
+        '<label>Model ID<div class="ai-mwrap"><input class="pf-in" id="aip-model" list="ai-models-dl" placeholder="e.g. gpt-6-luna or gpt-4o">'
+        '<button type="button" class="btn sm" id="aip-fetch">Fetch models</button></div>'
+        '<datalist id="ai-models-dl"></datalist></label>'
+        '<label>API key env variable<input class="pf-in" id="aip-env" placeholder="EXPLABS_API_KEY">'
+        '<span class="hint">Stored in preferences.json by variable name only — never the secret itself.</span></label>'
+        '<label>API key value (optional)<input class="pf-in" id="aip-key" type="password" autocomplete="new-password" placeholder="Leave blank if already set">'
+        '<span class="hint">If entered, saved to your Windows User environment variable (never written to preferences.json).</span></label>'
+        '<label class="pf-tog full"><input type="checkbox" id="aip-setdef">Also set as my default AI</label>'
+        '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+        '<button type="button" class="btn sm" id="aip-test">Test connection</button>'
+        '<button type="button" class="btn sm primary" id="aip-save">Save model</button>'
+        '<button type="button" class="btn sm ghost" data-aiprov-cancel>Cancel</button>'
+        '<span class="ai-status" id="aip-status" role="status"></span></div>'
+        '</div>')
+
     return (f'<section class="panel" id="ai-models"><div class="ph"><h2>AI &amp; models</h2>'
-            f'<span class="sub">your setup choice is the default for every task</span></div>'
+            f'<span class="sub">add APIs or gateways and switch any time Claude runs out</span></div>'
+            f'{quick_html}'
+            f'<div class="ai-provs" id="ai-providers"><div class="ai-provs-h">'
+            f'<h3>Saved API models &amp; gateways</h3>'
+            f'<button type="button" class="btn sm" data-aiprov-add>+ Add model / API</button></div>'
+            f'{"".join(prov_cards)}{prov_form}</div>'
             f'<div class="ai-route"><div class="meta"><div class="model">Default: {e(ai_routing.provider_name(default))}</div>'
             f'<div class="why">{e(default_why)}</div></div>'
             f'<select class="pf-in" id="ai-default" aria-label="Default AI">{"".join(default_options)}</select></div>'
             f'{"".join(task_rows)}<div class="pf-acts"><span class="note" id="aierr"></span>'
             f'<button class="btn sm" data-aiprev>Review AI changes</button></div>'
-            f'<div class="pf-diff" id="aidiff" hidden></div></section>')
+            f'<div class="pf-diff" id="aidiff" hidden></div>'
+            f'<script type="application/json" id="ai-meta">{ai_meta}</script></section>')
 
 
 def _history_card(hist: list) -> str:
@@ -328,6 +439,7 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
             f'<div class="head"><div><h1>Profile</h1><p class="lede">Keep your CV facts, what you want and your search '
             f'settings current. Nothing changes until you confirm, and every save can be undone.</p></div>'
             f'<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm primary" href="/cv-studio">CV Studio</a>'
+            f'<a class="btn sm" href="#ai-models">AI &amp; models</a>'
             f'<a class="btn sm" href="#settings">Search settings</a><a class="btn sm" href="#history">History</a>'
             f'<a class="btn sm" href="/stories" title="STAR stories for interview answers">Story bank</a></div></div>'
             f'{_strip(s, len(hist))}{_nudges(ns)}'
@@ -456,18 +568,66 @@ document.querySelectorAll('[data-chips]').forEach(box=>{const inp=box.querySelec
 
 SETTINGS_JS = r"""
 const aiDefault=document.getElementById('ai-default');
-if(aiDefault){document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiprev]');if(!b)return;
- const spec=v=>{try{return JSON.parse(v)}catch(err){return v}};
- const changes={default:spec(aiDefault.value),tasks:{}};
- document.querySelectorAll('[data-ai-task]').forEach(r=>{changes.tasks[r.dataset.aiTask]=r.querySelector('select').value==='default'?'default':spec(r.querySelector('select').value)});
- const r=await pact('ai_preview',{routing:changes});document.getElementById('aierr').textContent=(r.errors||[]).join(' · ');
- if(!r.ok){show('aidiff','');return}show('aidiff','<div class="pf-dh">Proposed AI routing changes</div>'+difflist(r.diff)+
- (r.diff.length?confirmBar('aidiff','Save AI routing','data-aisave'):''))});
+if(aiDefault){
+ const parseSpec=v=>{try{return JSON.parse(v)}catch(err){return v}};
+ const readRouting=()=>{const out={default:parseSpec(aiDefault.value),tasks:{}};
+  document.querySelectorAll('[data-ai-task]').forEach(r=>{const v=r.querySelector('select').value;out.tasks[r.dataset.aiTask]=v==='default'?'default':parseSpec(v)});return out};
+ const previewAi=async()=>{const r=await pact('ai_preview',{routing:readRouting()});document.getElementById('aierr').textContent=(r.errors||[]).join(' · ');
+  if(!r.ok){show('aidiff','');return}show('aidiff','<div class="pf-dh">Proposed AI routing changes</div>'+difflist(r.diff)+
+  (r.diff.length?confirmBar('aidiff','Save AI routing','data-aisave'):''))};
+ document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiprev]');if(!b)return;await previewAi()});
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-aisave]');if(!b)return;b.disabled=true;
- const spec=v=>{try{return JSON.parse(v)}catch(err){return v}};const routing={default:spec(aiDefault.value),tasks:{}};
- document.querySelectorAll('[data-ai-task]').forEach(r=>{routing.tasks[r.dataset.aiTask]=r.querySelector('select').value==='default'?'default':spec(r.querySelector('select').value)});
- const r=await pact('ai_save',{routing});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
- toast('AI routing saved');setTimeout(()=>location.reload(),500)});
+  const r=await pact('ai_save',{routing:readRouting()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
+  toast('AI routing saved');setTimeout(()=>location.reload(),500)});
+ document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiquick]');if(!b||b.disabled)return;
+  aiDefault.value=b.dataset.aiquick;await previewAi();const d=document.getElementById('aidiff');if(d&&!d.hidden)d.scrollIntoView({behavior:'smooth',block:'nearest'})});
+ const metaEl=document.getElementById('ai-meta'),provForm=document.getElementById('ai-prov-form');
+ if(metaEl&&provForm){
+  const AIM=JSON.parse(metaEl.textContent);
+  const g=id=>document.getElementById(id);
+  const setStatus=(txt,cls)=>{const s=g('aip-status');s.textContent=txt||'';s.className='ai-status'+(cls?' '+cls:'')};
+  const readProv=()=>({provider:g('aip-type').value,label:g('aip-label').value.trim(),base_url:g('aip-url').value.trim(),
+   model:g('aip-model').value.trim(),api_key_env:g('aip-env').value.trim()});
+  const openForm=(idx,spec)=>{g('aip-idx').value=idx==null?'':String(idx);g('aip-preset').value='';
+   g('aip-type').value=(spec&&spec.provider)||'claude-gateway';g('aip-label').value=(spec&&spec.label)||'';
+   g('aip-url').value=(spec&&spec.base_url)||'';g('aip-model').value=(spec&&spec.model)||'';
+   g('aip-env').value=(spec&&spec.api_key_env)||'';g('aip-key').value='';g('aip-setdef').checked=false;
+   g('aip-note').textContent='Pick a preset to fill the URL and key variable, or enter any OpenAI / Anthropic-compatible endpoint.';
+   setStatus('','');provForm.hidden=false;g('aip-url').focus()};
+  g('aip-preset').addEventListener('change',()=>{const pr=(AIM.presets||[]).find(x=>x.id===g('aip-preset').value);if(!pr)return;
+   g('aip-type').value=pr.provider;g('aip-url').value=pr.base_url;g('aip-model').value=pr.model;
+   g('aip-env').value=pr.api_key_env;g('aip-label').value=pr.label;g('aip-note').textContent=pr.note||''});
+  document.addEventListener('click',e=>{if(e.target.closest('[data-aiprov-add]'))openForm(null,null);
+   else if(e.target.closest('[data-aiprov-cancel]')){provForm.hidden=true;setStatus('','')}
+   else{const ed=e.target.closest('[data-aiprov-edit]');if(ed){const i=+ed.dataset.aiprovEdit;openForm(i,(AIM.providers||[])[i])}}});
+  g('aip-fetch').addEventListener('click',async()=>{const b=g('aip-fetch');b.disabled=true;setStatus('Fetching models…','');
+   const r=await pact('ai_provider_models',{base_url:g('aip-url').value.trim(),api_key_env:g('aip-env').value.trim(),
+    provider:g('aip-type').value,api_key:g('aip-key').value.trim()||null});b.disabled=false;
+   if(!r.ok){setStatus(r.error||'Could not fetch models','err');return}
+   const dl=g('ai-models-dl');dl.innerHTML=(r.models||[]).map(m=>`<option value="${esc(m)}"></option>`).join('');
+   setStatus((r.models||[]).length?`Found ${r.models.length} model(s) — pick from the Model ID box`:'Endpoint returned no model IDs','ok')});
+  g('aip-test').addEventListener('click',async()=>{const b=g('aip-test');b.disabled=true;setStatus('Testing connection…','');
+   const r=await pact('ai_provider_test',{provider:readProv(),api_key:g('aip-key').value.trim()||null});b.disabled=false;
+   if(!r.ok){setStatus(r.error||'Test failed','err');return}
+   setStatus(`Connected (${r.ms}ms): ${r.reply||'OK'}`,'ok')});
+  g('aip-save').addEventListener('click',async()=>{const b=g('aip-save');b.disabled=true;setStatus('Saving…','');
+   const idxVal=g('aip-idx').value;const payload={provider:readProv(),index:idxVal===''?null:+idxVal,
+    api_key:g('aip-key').value.trim()||null,set_default:g('aip-setdef').checked};
+   const r=await pact('ai_provider_save',payload);
+   if(!r.ok){setStatus((r.errors||[r.error]).join(' · ')||'Could not save','err');b.disabled=false;return}
+   toast('Model saved');setTimeout(()=>location.reload(),450)});
+  document.addEventListener('click',async e=>{
+   const tb=e.target.closest('[data-aiprov-test]');if(tb){const i=+tb.dataset.aiprovTest,sp=(AIM.providers||[])[i];if(!sp)return;
+    const msg=document.querySelector(`[data-aiprov-msg="${i}"]`);tb.disabled=true;
+    if(msg){msg.textContent='Testing…';msg.className='ai-status'}
+    const r=await pact('ai_provider_test',{provider:sp});tb.disabled=false;
+    if(msg){msg.textContent=r.ok?`Connected (${r.ms}ms): ${r.reply||'OK'}`:(r.error||'Test failed');msg.className='ai-status '+(r.ok?'ok':'err')}return}
+   const db=e.target.closest('[data-aiprov-del]');if(db){const i=+db.dataset.aiprovDel;
+    if(!confirm('Remove this saved model from Legwork? (You can restore it from History.)'))return;
+    db.disabled=true;const r=await pact('ai_provider_delete',{index:i});
+    if(!r.ok){toast(r.error||'Could not remove');db.disabled=false;return}
+    toast('Model removed');setTimeout(()=>location.reload(),450)}});
+ }
 }
 document.getElementById('setform').addEventListener('submit',e=>e.preventDefault());
 function form(){const f=document.getElementById('setform');const o={};
@@ -646,6 +806,56 @@ def handle_action(data: dict) -> tuple[int, dict]:
                     profile.save_prefs(new, "AI routing: " + "; ".join(diff)[:150])
                 return 200, {"ok": True, "saved": bool(diff)}
             return 200, {"ok": True, "diff": diff, "errors": []}
+        if a == "ai_provider_save":
+            from . import ai_routing
+            spec = data.get("provider")
+            idx = data.get("index")
+            if idx is not None and not isinstance(idx, int):
+                return 400, {"ok": False, "error": "bad provider index"}
+            old = profile.load_prefs()
+            new, errs = ai_routing.upsert_provider(old, spec, index=idx, set_default=bool(data.get("set_default")))
+            if errs:
+                return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
+            key_saved = None
+            raw_key = data.get("api_key")
+            if raw_key and str(raw_key).strip():
+                norm_spec = ai_routing.validate_spec(spec)
+                key_saved = ai_routing.save_env_key(norm_spec["api_key_env"], str(raw_key))
+            diff = profile.settings_diff(old, new)
+            if diff:
+                norm_spec = ai_routing.validate_spec(spec)
+                profile.save_prefs(new, f"AI model saved: {ai_routing.provider_name(norm_spec)}")
+            return 200, {"ok": True, "saved": bool(diff), "key_saved": key_saved}
+        if a == "ai_provider_delete":
+            from . import ai_routing
+            idx = data.get("index")
+            if not isinstance(idx, int):
+                return 400, {"ok": False, "error": "bad provider index"}
+            old = profile.load_prefs()
+            new, errs = ai_routing.delete_provider(old, idx)
+            if errs:
+                return 400, {"ok": False, "error": "; ".join(errs)}
+            diff = profile.settings_diff(old, new)
+            if diff:
+                profile.save_prefs(new, "AI model removed")
+            return 200, {"ok": True, "saved": bool(diff)}
+        if a == "ai_provider_test":
+            from . import ai_routing
+            res = ai_routing.test_provider(data.get("provider"), api_key_override=data.get("api_key"))
+            return 200, res
+        if a == "ai_provider_models":
+            from . import ai_routing
+            res = ai_routing.list_models(
+                data.get("base_url") or "",
+                data.get("api_key_env") or "OPENAI_API_KEY",
+                provider=str(data.get("provider") or "openai-compat"),
+                api_key_override=data.get("api_key"),
+            )
+            return 200, res
+        if a == "ai_env_save":
+            from . import ai_routing
+            res = ai_routing.save_env_key(str(data.get("env") or ""), str(data.get("value") or ""))
+            return 200, res
         if a in ("nudge_preview", "nudge_save"):
             n = next((x for x in profile.nudges() if x["id"] == data.get("id") and x.get("patch")), None)
             if not n:

@@ -65,11 +65,19 @@ def cli_hint() -> str:
             "(or use the Legwork MCP tools); do not search the disk for it.")
 
 
-def child_env() -> dict:
-    """Environment for hand-off workers: the app's own Scripts/bin folder first on PATH."""
+def child_env(gw_spec: dict | None = None) -> dict:
+    """Environment for hand-off workers: the app's own Scripts/bin folder first on PATH,
+    plus gateway credentials (ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY) when a claude-gateway is active."""
     import sys
     env = dict(os.environ)
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    if isinstance(gw_spec, dict) and gw_spec.get("provider") == "claude-gateway":
+        key_env = gw_spec.get("api_key_env") or "ANTHROPIC_API_KEY"
+        api_key = os.environ.get(key_env)
+        if not api_key:
+            raise RuntimeError(f"{key_env} is not set (add it in Profile -> AI & models)")
+        env["ANTHROPIC_API_KEY"] = api_key
+        env["ANTHROPIC_BASE_URL"] = gw_spec["base_url"]
     return env
 
 
@@ -122,6 +130,26 @@ def conn():
 _detect_cache: dict = {}
 
 
+def gateway_spec(prefs=None, task="handoffs") -> dict | None:
+    """Return the active ``claude-gateway`` spec for a hand-off / browser-read task, or None."""
+    try:
+        from . import ai_routing
+        p = prefs
+        if p is None:
+            from . import score
+            p = score.load_prefs()
+        ai = (p or {}).get("ai") or {}
+        task_name = str(task or "handoffs")
+        route_task = "browser_reads" if task_name in ("browser_read", "browser_reads") else "handoffs"
+        if "default" in ai or (ai.get("tasks") or {}).get(route_task) is not None:
+            spec, _why = ai_routing.resolve(route_task, p)
+            if isinstance(spec, dict) and spec.get("provider") == "claude-gateway":
+                return spec
+    except Exception:
+        pass
+    return None
+
+
 def worker_key(prefs=None, tools=None, task="handoffs") -> str | None:
     """The selected worker for hand-offs (or the browser-read task), via shared routing."""
     try:
@@ -135,13 +163,11 @@ def worker_key(prefs=None, tools=None, task="handoffs") -> str | None:
         route_task = "browser_reads" if task_name in ("browser_read", "browser_reads") else "handoffs"
         if "default" in ai or (ai.get("tasks") or {}).get(route_task) is not None:
             spec, _why = ai_routing.resolve(route_task, p)
+            if isinstance(spec, dict) and spec.get("provider") == "claude-gateway":
+                return "claude"
             key = ai_routing.spec_provider(spec) if spec not in ("rules", "template") else None
             return key if key in WORKERS else None
         if route_task == "browser_reads":
-            if "default" in ai or (ai.get("tasks") or {}).get("browser_reads") is not None:
-                spec, _why = ai_routing.resolve("browser_reads", p)
-                key = ai_routing.spec_provider(spec) if spec not in ("rules", "template") else None
-                return key if key == "claude" else None
             # Legacy homes without a dedicated browser route kept the old Claude-only behavior.
             legacy_worker = ai.get("worker")
             if legacy_worker:
@@ -151,6 +177,8 @@ def worker_key(prefs=None, tools=None, task="handoffs") -> str | None:
         if chosen in ("none", "off", ""):
             return None
         if chosen:
+            if isinstance(chosen, dict) and chosen.get("provider") == "claude-gateway":
+                return "claude"
             return ai_routing.spec_provider(chosen)
     except Exception:
         pass
@@ -260,9 +288,12 @@ def prompt_for(c, task, key: str) -> str:
             " (finishing also writes the run log).")
 
 
-def command_for(key: str, exe: str, name: str, prompt: str) -> list[str]:
+def command_for(key: str, exe: str, name: str, prompt: str, model: str | None = None) -> list[str]:
     if key == "claude":
-        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto", "-n", name, prompt]
+        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto"]
+        if model:
+            cmd += ["--model", model]
+        cmd += ["-n", name, prompt]
     elif key == "codex":
         cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", prompt]
     elif key == "gemini":
@@ -304,22 +335,34 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
             return {"ok": False, "state": "backoff", "error": _fail["msg"]}
         rk = run_key(task)
         key = worker_key(task=rk)
+        gw = gateway_spec(task=rk) if key == "claude" else None
         exe = worker_exe(key) if key else None
         if not key or not exe:
-            return _failed(c, rk, "No AI tool found to hand tasks to (install Claude Code, Codex, Gemini CLI or "
-                                  "Antigravity, or set ai.default / ai.tasks.handoffs in preferences) - task left queued")
-        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key))
+            return _failed(c, rk, "No AI tool found to hand tasks to (choose Claude Code, a Claude gateway, Codex, "
+                                  "Gemini CLI or Antigravity in Profile -> AI & models) - task left queued")
+        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key),
+                          model=(gw["model"] if gw else None))
         if dry_run:
-            return {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
+            out_d = {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
+            if gw:
+                out_d["model"] = gw["model"]
+            return out_d
+        label = f"{key} ({gw['model']})" if gw else key
         try:
+            env = child_env(gw)
             if key == "claude":
                 run = runner or subprocess.run
                 p = run(cmd, cwd=str(paths.home()), capture_output=True, text=True, encoding="utf-8",
-                        errors="replace", timeout=90, env=child_env(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                        errors="replace", timeout=90, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 out = f"{p.stdout or ''}\n{p.stderr or ''}"
                 m = re.search(r"\b([0-9a-f]{8})\b", out)
                 if p.returncode != 0 or not m:
-                    raise RuntimeError(_explain(key, out) if out.strip() else f"exit {p.returncode}")
+                    err_txt = _explain(key, out) if out.strip() else f"exit {p.returncode}"
+                    if gw:
+                        secret = os.environ.get(gw.get("api_key_env") or "")
+                        if secret and secret in err_txt:
+                            err_txt = err_txt.replace(secret, "[redacted]")
+                    raise RuntimeError(err_txt)
                 ref, hint = m.group(1), f"claude attach {m.group(1)}"
             else:
                 logdir = paths.data_dir() / "worker_logs"
@@ -327,22 +370,27 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 log = logdir / f"task_{task['task_id']}_{key}.log"
                 fh = open(log, "w", encoding="utf-8")
                 proc = subprocess.Popen(cmd, cwd=str(paths.home()), stdout=fh, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL, env=child_env(),
+                                        stdin=subprocess.DEVNULL, env=env,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 _popen[task["task_id"]] = proc
                 ref, hint = f"pid {proc.pid}", f"log: {log}"
             c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? WHERE task_id=?",
-                      (f"with {key} - {hint}", now(), task["task_id"]))
+                      (f"with {label} - {hint}", now(), task["task_id"]))
             c.commit()
             if key != "claude":   # watch only once 'doing' is committed: a worker that exits at once must still close it
                 threading.Thread(target=_watch, args=(task["task_id"], proc, fh, log), daemon=True).start()
-            automation.log_run(c, rk, None, None, f"Handed to {key} ({ref}) - task #{task['task_id']}",
+            automation.log_run(c, rk, None, None, f"Handed to {label} ({ref}) - task #{task['task_id']}",
                                "ok", "dashboard -> ai")
             _fail.update(msg=None, at=None)
             return {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
                     "task_id": task["task_id"]}
         except Exception as e:
-            return _failed(c, rk, f"Hand-off to {key} failed: {e}")
+            msg = f"Hand-off to {label} failed: {e}"
+            if gw:
+                secret = os.environ.get(gw.get("api_key_env") or "")
+                if secret and secret in msg:
+                    msg = msg.replace(secret, "[redacted]")
+            return _failed(c, rk, msg)
 
 
 def _failed(c, rk, msg):
