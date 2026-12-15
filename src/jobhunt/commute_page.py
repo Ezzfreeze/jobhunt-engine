@@ -214,14 +214,27 @@ def _table(rows, empty) -> str:
 
 
 CSS = r"""
-.cm-grid{display:grid;grid-template-columns:minmax(300px,430px) minmax(0,1fr);gap:18px;align-items:stretch;margin-bottom:18px}
+.cm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,370px);gap:18px;align-items:start;margin-bottom:18px}
+.cm-ctl{position:sticky;top:16px}
+.cm-archive .ph{border-bottom:0}
+.cm-acc{border-top:1px solid var(--gray-300)}
+.cm-acc>summary{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;list-style:none;font-size:13px;min-height:44px}
+.cm-acc>summary::-webkit-details-marker{display:none}
+.cm-acc>summary::after{content:"▸";margin-left:auto;color:var(--gray-700);flex:none}
+.cm-acc[open]>summary::after{content:"▾"}
+.cm-acc>summary:hover{background:var(--bg-100)}
+.cm-acc>summary b{font-weight:600;white-space:nowrap}
+.cm-acc>summary .sub{color:var(--gray-700);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cm-acc-body{overflow-x:auto;border-top:1px solid var(--gray-300)}
+.cm-acc-body .t{min-width:640px}
+.cm-acc-body .keyrow{height:auto;padding:10px 16px}
 .cm-map-card{display:flex;flex-direction:column;overflow:hidden}
 .cm-map-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--gray-300);background:var(--bg-100);font-size:12px;color:var(--gray-700)}
 .cm-zgrp{display:inline-flex;border:1px solid var(--ctl);border-radius:8px;overflow:hidden;background:var(--bg-200)}
 .cm-zbtn{border:0;background:transparent;color:var(--gray-900);font:500 12px var(--sans);padding:5px 10px;cursor:pointer;min-height:28px}
 .cm-zbtn.on{background:var(--blue-700);color:var(--bg-200)}
-.cm-map-wrap{position:relative;flex:1;min-height:420px;background:color-mix(in srgb,var(--blue-700) 5%,var(--bg-100));display:flex;align-items:center;justify-content:center;padding:8px}
-.cm-svg{width:100%;height:auto;max-height:520px;display:block;user-select:none}
+.cm-map-wrap{position:relative;height:calc(100vh - 260px);min-height:560px;max-height:920px;background:color-mix(in srgb,var(--blue-700) 5%,var(--bg-100));display:flex;align-items:center;justify-content:center;padding:10px}
+.cm-svg{width:100%;height:100%;display:block;user-select:none}
 .cm-land{fill:var(--bg-200);stroke:var(--gray-400);stroke-width:1.1;stroke-linejoin:round}
 .cm-rad{fill:color-mix(in srgb,var(--green-700) 14%,transparent);stroke:var(--green-700);stroke-width:1.4;stroke-dasharray:4 3;transition:r .15s ease,cx .15s ease,cy .15s ease}
 .cm-rad.off{opacity:.25;stroke-dasharray:2 4}
@@ -241,7 +254,7 @@ CSS = r"""
 .cm-legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .cm-legend span{display:inline-flex;align-items:center;gap:5px}
 .cm-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
-.cm-form{padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+.cm-form{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .cm-form .full{grid-column:1/-1}
 .cm-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:500;color:var(--gray-900)}
 .cm-in{width:100%;box-sizing:border-box;background:var(--bg-200);border:1px solid var(--ctl);border-radius:9px;color:var(--gray-1000);font:400 13px var(--sans);height:36px;padding:0 10px;min-width:0}
@@ -266,7 +279,7 @@ CSS = r"""
 .cm-det>summary{padding:12px 16px;cursor:pointer;font-size:13px;font-weight:500;color:var(--gray-900);list-style:none}
 .cm-det>summary::-webkit-details-marker{display:none}
 .cm-det>summary::before{content:"▸ ";margin-right:4px}.cm-det[open]>summary::before{content:"▾ "}
-@media(max-width:940px){.cm-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:940px){.cm-grid{grid-template-columns:minmax(0,1fr)}.cm-ctl{position:static}.cm-map-wrap{height:72vh;min-height:420px}}
 @media(max-width:640px){.cm-form{grid-template-columns:minmax(0,1fr)}.cm-acts .btn{min-height:40px}.cm-chips .chip{min-height:32px}.cm-chips .chip button{min-width:32px;min-height:32px}}
 """
 
@@ -370,7 +383,7 @@ def build(conn=None, prefs=None) -> str:
         '</div>'
         '<span class="mono" id="cm-in-count"></span>'
         '</div></section>'
-        '<section class="panel">'
+        '<section class="panel cm-ctl">'
         '<div class="ph"><h2>Commute zone &amp; rules</h2><span class="sub">changes save to preferences &amp; snapshot to History</span></div>'
         '<form class="cm-form" id="cm-form" autocomplete="off">'
         f'<label>Home town<input class="cm-in" id="cm-home-in" list="uk-towns-list" value="{e(home_town)}" placeholder="e.g. Plymouth or Bristol"><datalist id="uk-towns-list">{datalist}</datalist></label>'
@@ -426,18 +439,37 @@ def build(conn=None, prefs=None) -> str:
         f'<th>Reason</th></tr></thead>{_table(reachable, "No local or reachable office roles right now.")}</table></details></section>'
     )
 
+    def acc(key, title, sub, rs, empty, open_=False):
+        chip = VERDICT_CHIP.get(key, "c-gray")
+        return (f'<details class="cm-acc"{" open" if open_ else ""}><summary>'
+                f'<span class="chip {chip}"><i></i>{len(rs)}</span><b>{e(title)}</b><span class="sub">{e(sub)}</span></summary>'
+                f'<div class="cm-acc-body"><table class="t fixed"><colgroup><col style="width:104px"><col><col style="width:150px">'
+                f'<col style="width:96px"><col style="width:38%"></colgroup>'
+                f'<thead><tr><th>Verdict</th><th>Role · company</th><th>Office</th><th class="r">Days</th>'
+                f'<th>Reason</th></tr></thead>{_table(rs, empty)}</table></div></details>')
+
+    archive = (
+        '<section class="panel cm-archive"><div class="ph"><h2>Role verdicts</h2>'
+        '<span class="sub">every open role\'s commute check · expand a row to inspect</span></div>'
+        + acc("too_far", "Too far", VERDICT_HELP["too_far"], too_far,
+              "Nothing skipped - every open role is within reach or remote.")
+        + acc("occasional", "Occasional travel", VERDICT_HELP["occasional"], occasional,
+              "No occasional-travel roles right now.")
+        + acc("unknown", "Not clear", VERDICT_HELP["unknown"], unclear, "Every advert was clear enough to judge.")
+        + acc("local", "Local & reachable", VERDICT_HELP["local"], reachable,
+              "No local or reachable office roles right now.")
+        + '<details class="cm-acc"><summary><span class="chip c-gray"><i></i>?</span><b>How the check works</b>'
+        '<span class="sub">preferences → location.commute_check</span></summary><div class="cm-acc-body">'
+        f'<div class="keyrow"><span>{state}</span></div>'
+        '<div class="keyrow"><span class="dimmer">Before any AI read, adverts naming regular office days in a place '
+        'outside this list are skipped - the run note says how many. On the board they stay visible but are capped '
+        'at a score of 25 with the flag "office days too far", so a deliberate search still finds them.</span></div>'
+        '</div></details></section>')
+
     body = (f'<style>{CSS}</style>'
             f'<div class="head"><div><h1>Commute</h1>'
-            f'<p class="lede">Visualise your UK commute reach, set your radius and towns, and see which office days '
-            f'you can actually attend before any AI read is spent.</p></div></div>'
-            + strip + map_panel + explain
-            + panel("Too far", f"{len(too_far)} role(s) with office days you cannot reach",
-                    too_far, "Nothing skipped - every open role is within reach or remote.")
-            + panel("Occasional travel", f"{len(occasional)} role(s) with rare travel",
-                    occasional, "No occasional-travel roles right now.")
-            + panel("Not clear", f"{len(unclear)} role(s) the advert doesn't pin down",
-                    unclear, "Every advert was clear enough to judge.")
-            + local_panel
+            f'<p class="lede">Your UK commute reach at a glance - set your radius and towns, then save to re-check every role.</p></div></div>'
+            + strip + map_panel + archive
             + f'<script type="application/json" id="cm-data">{blob}</script>'
             + f'<script>{JS}</script>')
     return body
