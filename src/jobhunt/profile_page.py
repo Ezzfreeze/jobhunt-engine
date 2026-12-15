@@ -671,7 +671,10 @@ AI_JS = r"""
   const r=await pact('ai_save',{routing:readRouting()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
   toast('AI routing saved');setTimeout(()=>location.reload(),500)});
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiquick]');if(!b||b.disabled)return;
-  aiDefault.value=b.dataset.aiquick;await previewAi();const d=document.getElementById('aidiff');if(d&&!d.hidden)d.scrollIntoView({behavior:'smooth',block:'nearest'})});
+  b.disabled=true;const chosen=parseSpec(b.dataset.aiquick);
+  const r=await pact('ai_save',{routing:{default:chosen}});
+  if(!r.ok){toast((r.errors||[r.error]).join(' · ')||'Could not switch');b.disabled=false;return}
+  toast('Default AI switched to '+b.textContent.trim());setTimeout(()=>location.reload(),350)});
  const metaEl=document.getElementById('ai-meta'),provForm=document.getElementById('ai-prov-form');
  if(metaEl&&provForm){
   const AIM=JSON.parse(metaEl.textContent);
