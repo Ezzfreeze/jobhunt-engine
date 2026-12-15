@@ -226,12 +226,15 @@ def _slug(s):
 
 def cv_sent(job, app) -> str:
     """The CV file that went with this application (tailored if one was built), else the variant name."""
+    v = str((app or {}).get("cv_variant") or "").strip()
+    if v and (paths.cv_dir() / v).exists():
+        return os.path.basename(v)
     pat = f"*_{_slug(job.get('company'))}_{_slug(job.get('title'))}"
     for ext in (".pdf", ".docx"):
         hits = [h for h in glob.glob(os.path.join(str(paths.cv_dir()), pat + ext)) if "_cover" not in h]
         if hits:
-            return os.path.basename(sorted(hits)[-1])
-    v = (app or {}).get("cv_variant") or "your main"
+            return os.path.basename(max(hits, key=os.path.getmtime))
+    v = v or "your main"
     return v if "cv" in v.lower() else f"{v} CV"
 
 

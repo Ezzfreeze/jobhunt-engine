@@ -1,11 +1,24 @@
-:root{ --body: var(--serif); --heading: var(--serif); --fs: 10pt; }
-.tpl-executive .cv-head{ flex-direction: column; align-items: center; text-align: center; padding-bottom: 8pt;
-  border-bottom: 3pt double var(--accent); }
-.tpl-executive .contact{ justify-content: center; }
-.tpl-executive .photo{ order: -1; }
-.tpl-executive .name{ font-size: 23pt; font-weight: 600; letter-spacing: 1.2pt; text-transform: uppercase; }
-.tpl-executive .headline{ font-style: italic; font-weight: 400; color: var(--muted); }
-.tpl-executive .sec-title{ text-transform: none; font-variant: small-caps; letter-spacing: 1.6pt; font-size: 12pt; font-weight: 600;
-  text-align: center; border-bottom: 0; color: var(--accent); }
-.tpl-executive .sec-title span{ padding: 0 8pt; }
-.tpl-executive .bullets li::before{ background: var(--muted); }
+/* Boardroom Executive — centred editorial serif nameplate, double accent rule, flanked hairline headings */
+:root{ --body: var(--serif); --heading: var(--serif); --fs: 10pt; --lh: 1.48; --gap: 13pt; }
+.tpl-executive .cv-head{ flex-direction: column; align-items: center; text-align: center; padding-bottom: 10pt;
+  border-bottom: 3pt double var(--accent); margin-bottom: 12pt; }
+.tpl-executive .contact{ justify-content: center; font-family: var(--sans); font-size: 8.7pt; margin-top: 4pt; }
+.tpl-executive .photo{ order: -1; border: 1.5pt solid var(--accent-2, var(--accent)); padding: 1.5pt; }
+.tpl-executive .name{ font-size: 25pt; font-weight: 600; letter-spacing: 1.8pt; text-transform: uppercase; }
+.tpl-executive .headline{ font-style: italic; font-weight: 400; color: var(--accent); font-size: 11pt; margin-top: 4pt; }
+.tpl-executive .sec-title{ display: flex; align-items: center; gap: 10pt; text-transform: none;
+  font-variant: small-caps; letter-spacing: 1.6pt; font-size: 11.4pt; font-weight: 600;
+  border-bottom: 0; padding-bottom: 0; margin-bottom: 7pt; color: var(--accent); }
+.tpl-executive .sec-title::before, .tpl-executive .sec-title::after{ content: ""; flex: 1; height: 0.6pt;
+  background: var(--rule); }
+.tpl-executive .sec-title span{ padding: 0 2pt; }
+.tpl-executive .sec-profile .sec-body{ border-left: 2pt solid var(--accent-2, var(--accent));
+  background: var(--tint); padding: 7pt 11pt; }
+.tpl-executive .sec-profile .text{ margin-bottom: 0; font-style: italic; }
+.tpl-executive .role{ padding-top: 8pt; margin-top: 8pt; border-top: 0.5pt solid var(--rule); }
+.tpl-executive .role:first-child{ padding-top: 0; margin-top: 0; border-top: 0; }
+.tpl-executive .role-title{ font-size: 10.8pt; font-weight: 700; }
+.tpl-executive .role-org{ font-style: italic; font-weight: 400; color: var(--muted); }
+.tpl-executive .role-dates{ font-family: var(--sans); font-style: normal; font-size: 8.5pt; letter-spacing: 0.2pt; }
+.tpl-executive .bullets li::before{ border-radius: 0; width: 3.4pt; height: 3.4pt; top: 0.58em;
+  background: var(--accent-2, var(--accent)); transform: rotate(45deg); }

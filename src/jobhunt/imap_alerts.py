@@ -125,6 +125,16 @@ def _since_token(days, today=None):
     return day.strftime("%d-%b-%Y")          # IMAP wants 12-Jul-2026
 
 
+IMAP_TIMEOUT = 20
+
+
+def _open_imap(host: str, client_factory=imaplib.IMAP4_SSL, timeout: int = IMAP_TIMEOUT):
+    """Open an IMAP4_SSL connection with an explicit socket timeout when using stdlib IMAP4_SSL."""
+    if client_factory is imaplib.IMAP4_SSL:
+        return client_factory(host, timeout=timeout)
+    return client_factory(host)
+
+
 def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     """Log in, read ONE folder read-only, and return the alert emails as ``email.message.Message``.
 
@@ -139,7 +149,7 @@ def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     if not pwd:
         raise RuntimeError(ENV_PASSWORD + " is not set")
 
-    client = client_factory(str(cfg["imap_host"]).strip())
+    client = _open_imap(str(cfg["imap_host"]).strip(), client_factory)
     try:
         client.login(user, pwd)
         # Read-only SELECT: the folder is quoted by imaplib itself (Legwork/Alerts -> "Legwork/Alerts").
@@ -667,7 +677,7 @@ def test_connection(prefs: dict, password_override: str | None = None, client_fa
         return {"ok": False, "error": f"{ENV_PASSWORD} is not set — paste your 16-character Gmail App Password"}
     client = None
     try:
-        client = client_factory(host)
+        client = _open_imap(host, client_factory)
         client.login(user, raw_pwd)
         typ_in, _ = client.select("INBOX", readonly=True)
         inbox_ok = typ_in == "OK"

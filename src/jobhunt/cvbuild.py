@@ -153,6 +153,8 @@ DOCX_STYLES = {
 
 def _rgb(hex_):
     h = hex_.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
     return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
@@ -302,7 +304,7 @@ def build(job=None, out_base=None, variant=None, content_path=None, template=Non
                                       photo_shape=photo_shape, fmt="pdf", out=out_base + ".pdf")
     except cv_render.BrowserNotFound as e:
         res["pdf"] = render_pdf(model, out_base + ".pdf")
-        res["notes"].append(f"{e} - used the built-in classic PDF instead")
+        res["notes"].append(f"{e} - used the built-in classic PDF instead (visual template not applied)")
     if photo:
         res["notes"].append(cv_render.UK_PHOTO_NOTE)
     return res

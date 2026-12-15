@@ -234,10 +234,16 @@ def _contact_html(items: list[str], links_row: bool) -> str:
     return out
 
 
+_DATA_IMG_RE = re.compile(r"^data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=\s]+$")
+
+
 def _photo_html(photo: str | None, shape: str) -> str:
     if not photo:
         return ""
-    return f'<img class="photo photo-{e(shape)}" src="{photo}" alt="Photo">'
+    ph = str(photo).strip()
+    if ph.startswith("data:") and not _DATA_IMG_RE.match(ph):
+        raise ValueError("photo data URI must be base64 jpeg, png or webp")
+    return f'<img class="photo photo-{e(shape)}" src="{e(ph)}" alt="Photo">'
 
 
 def photo_data_uri(path: str | os.PathLike) -> str:
@@ -251,6 +257,21 @@ def photo_data_uri(path: str | os.PathLike) -> str:
     data = p.read_bytes()
     if len(data) > 5 * 1024 * 1024:
         raise ValueError("photo is larger than 5 MB - use a smaller image")
+    # Downscale oversized photos for crisp, lightweight HTML/PDF embedding
+    try:
+        import io as _io
+        from PIL import Image
+        with Image.open(_io.BytesIO(data)) as im:
+            if max(im.size) > 640:
+                im.thumbnail((640, 640))
+                buf = _io.BytesIO()
+                fmt = "JPEG" if mime == "image/jpeg" else ("WEBP" if mime == "image/webp" else "PNG")
+                if fmt == "JPEG" and im.mode not in ("RGB", "L"):
+                    im = im.convert("RGB")
+                im.save(buf, format=fmt, quality=88)
+                data = buf.getvalue()
+    except Exception:
+        pass
     return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
 
 

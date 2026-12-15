@@ -1,1 +1,13 @@
-.tpl-classic .cv-head{ border-bottom: 1.6pt solid var(--accent); padding-bottom: 8pt; }
+/* Editorial Classic — refined serif display nameplate, subtle tinted summary, crisp double-rule hierarchy */
+.tpl-classic .cv-head{ border-bottom: 1.8pt solid var(--accent); padding-bottom: 9pt; position: relative; }
+.tpl-classic .name{ font-family: var(--serif); font-size: 24pt; font-weight: 700; letter-spacing: -0.3pt; }
+.tpl-classic .headline{ font-size: 10.6pt; font-weight: 600; color: var(--accent); margin-top: 3pt; }
+.tpl-classic .sec-profile .sec-body{ background: var(--tint); border-left: 2.5pt solid var(--accent);
+  padding: 6.5pt 10pt; border-radius: 0 3pt 3pt 0; }
+.tpl-classic .sec-profile .text{ margin-bottom: 0; }
+.tpl-classic .sec-title{ border-bottom: 0.9pt solid var(--accent); padding-bottom: 3pt; letter-spacing: 1pt; font-size: 9.6pt; }
+.tpl-classic .sec-highlights .sec-body{ background: var(--tint); padding: 6pt 10pt; border-radius: 3pt; }
+.tpl-classic .role{ padding-top: 7.5pt; margin-top: 7.5pt; border-top: 0.5pt solid var(--rule); }
+.tpl-classic .role:first-child{ padding-top: 0; margin-top: 0; border-top: 0; }
+.tpl-classic .role-title{ font-family: var(--serif); font-size: 10.8pt; }
+.tpl-classic .role-dates{ font-style: normal; font-weight: 500; color: var(--muted); }

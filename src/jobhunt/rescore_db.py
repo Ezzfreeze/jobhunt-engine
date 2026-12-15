@@ -60,7 +60,7 @@ def rescore(c):
             job.update(likelihood_override=read["likelihood"], likelihood_reason=read["reason"],
                        likelihood_haves=read["haves"], likelihood_gaps=read["gaps"])
         s = scoremod.score_job(job, prefs)
-        excluded = 1 if (row["excluded"] or s["excluded"]) else 0
+        excluded = 1 if s["excluded"] else 0
         c.execute("UPDATE jobs SET score=?, breakdown_json=?, reasons_json=?, flags_json=?, excluded=? WHERE job_id=?",
                   (0 if excluded else s["score"], json.dumps(s["breakdown"]), json.dumps(s["reasons"]),
                    json.dumps(s["flags"]), excluded, row["job_id"]))

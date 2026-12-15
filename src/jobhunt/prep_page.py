@@ -532,9 +532,11 @@ function list(){const nav=$('pr-list');nav.replaceChildren();PR.questions.forEac
  sc.className='sc'+(at?(at.score<=2?' w':at.score>=4?' g':''):'');sc.textContent=at?at.score+'/5':'—';
  const tx=document.createElement('span');tx.textContent=q;a.append(sc,tx);
  a.addEventListener('click',ev=>{ev.preventDefault();show(i)});nav.append(a)})}
-function show(i){qi=Math.max(0,Math.min(PR.questions.length-1,i));$('pr-q').textContent=PR.questions[qi];
+const drafts={};
+function show(i){if($('pr-a')&&typeof qi==='number')drafts[String(qi)]=$('pr-a').value;
+ qi=Math.max(0,Math.min(PR.questions.length-1,i));$('pr-q').textContent=PR.questions[qi];
  $('pr-n').textContent='Question '+(qi+1)+' of '+PR.questions.length;const at=PR.attempts[String(qi)];
- $('pr-a').value=at?at.answer:'';const fb=$('pr-fb');fb.replaceChildren();fb.hidden=!at;if(at)fb.append(fbHtml(at));
+ $('pr-a').value=Object.prototype.hasOwnProperty.call(drafts,String(qi))?drafts[String(qi)]:(at?at.answer:'');const fb=$('pr-fb');fb.replaceChildren();fb.hidden=!at;if(at)fb.append(fbHtml(at));
  history.replaceState(null,'','?q='+qi);resetTimer();list()}
 function resetTimer(){clearInterval(tick);tick=null;t0=null;$('pr-timer').textContent='0:00'}
 function startTimer(){if(!$('pr-usetimer').checked||tick)return;t0=Date.now();tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);

@@ -90,11 +90,17 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-tpl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(154px,100%),1fr));gap:10px}
 .pf-tpl button{text-align:left;border:1px solid var(--gray-300);border-radius:6px;background:transparent;color:var(--gray-1000);padding:8px 10px;cursor:pointer;font:400 12px var(--sans);display:flex;flex-direction:column;gap:2px;min-width:0}
 .pf-tpl button:hover{border-color:var(--gray-400);background:var(--gray-100)}
-.pf-tpl button{position:relative;padding:15px 14px;gap:6px;min-height:86px;border-radius:13px;overflow-wrap:anywhere;background:var(--bg-100)}
+.pf-tpl button{position:relative;padding:12px;gap:10px;min-height:76px;border-radius:13px;overflow-wrap:anywhere;background:var(--bg-100);flex-direction:row;align-items:center}
+.pf-tpl button .th{width:34px;height:44px;flex:none;border-radius:4px;border:1px solid var(--gray-300);background:var(--bg-200);color:var(--blue-700);overflow:hidden}
+.pf-tpl button .tx{display:flex;flex-direction:column;gap:3px;min-width:0;padding-right:12px}
 .pf-tpl button[hidden]{display:none}
 .pf-tpl button.on{border-color:var(--green-700);box-shadow:inset 0 0 0 1px var(--green-700);background:color-mix(in srgb,var(--green-700) 8%,var(--bg-200))}
-.pf-tpl button.on::after{content:'✓';position:absolute;top:12px;right:12px;font:bold 15px var(--sans);color:var(--green-700)}
-.pf-tpl button .n{font:400 18px/1.2 Georgia,serif;padding-right:14px}.pf-tpl button .m{font:400 12px var(--sans);color:var(--gray-900)}
+.pf-tpl button.on::after{content:'✓';position:absolute;top:10px;right:10px;font:bold 14px var(--sans);color:var(--green-700)}
+.pf-tpl button .n{font:400 16px/1.2 Georgia,serif}.pf-tpl button .m{font:400 12px var(--sans);color:var(--gray-900)}
+.pf-swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center}
+.pf-sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--bg-200);box-shadow:0 0 0 1px var(--ctl);cursor:pointer;padding:0;transition:transform .1s,box-shadow .1s}
+.pf-sw:hover{transform:scale(1.1)}
+.pf-sw.on{box-shadow:0 0 0 2px var(--blue-700);transform:scale(1.1)}
 #studio .pf-prev{display:block;height:clamp(400px,70vh,820px);border-radius:14px;margin-top:16px;color-scheme:light}#studio .pf-prev[hidden]{display:none}
 #studio .pf-preview-title{margin:18px 0 0;font-weight:600;color:var(--green-700)}
 @media(hover:none){.pf-bl li .btn{opacity:1}}
@@ -292,6 +298,28 @@ def _chips_input(name: str, items: list, placeholder: str) -> str:
     return f'<div class="pf-chipin" data-chips="{name}">{chips}<input placeholder="{e(placeholder)}" aria-label="{e(placeholder)}"></div>'
 
 
+def _tpl_thumb(t: dict) -> str:
+    """Crisp miniature A4 wireframe SVG matching each template's visual silhouette."""
+    n = (t.get("name") or "").lower()
+    if n == "sidebar" or (t.get("structure") == "sidebar" and n != "creative"):
+        inner = '<rect x="0" y="0" width="11" height="44" fill="currentColor" opacity=".82"/><rect x="14" y="5" width="16" height="3" rx="1" fill="currentColor"/><rect x="14" y="11" width="16" height="1.5" fill="currentColor" opacity=".28"/><rect x="14" y="16" width="16" height="1.5" fill="currentColor" opacity=".22"/><rect x="14" y="21" width="14" height="1.5" fill="currentColor" opacity=".22"/><rect x="14" y="28" width="16" height="1.5" fill="currentColor" opacity=".22"/>'
+    elif n == "creative":
+        inner = '<rect x="22" y="4" width="10" height="36" rx="2" fill="currentColor" opacity=".18"/><rect x="3" y="5" width="16" height="3.5" rx="1" fill="currentColor"/><rect x="3" y="12" width="16" height="1.5" fill="currentColor" opacity=".28"/><rect x="3" y="18" width="15" height="1.5" fill="currentColor" opacity=".22"/><rect x="3" y="25" width="16" height="1.5" fill="currentColor" opacity=".22"/>'
+    elif n == "band":
+        inner = '<rect x="0" y="0" width="34" height="12" fill="currentColor" opacity=".88"/><rect x="4" y="4" width="16" height="2.5" rx="1" fill="#fff"/><rect x="4" y="16" width="12" height="1.8" fill="currentColor" opacity=".7"/><rect x="4" y="21" width="26" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="26" width="24" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="33" width="26" height="1.5" fill="currentColor" opacity=".24"/>'
+    elif n == "executive":
+        inner = '<rect x="9" y="5" width="16" height="2.8" rx="1" fill="currentColor"/><line x1="4" y1="11.5" x2="30" y2="11.5" stroke="currentColor" stroke-width="1.2"/><line x1="4" y1="13.2" x2="30" y2="13.2" stroke="currentColor" stroke-width=".5"/><line x1="4" y1="18" x2="11" y2="18" stroke="currentColor" stroke-width=".6" opacity=".45"/><rect x="13" y="17" width="8" height="2" rx=".8" fill="currentColor" opacity=".75"/><line x1="23" y1="18" x2="30" y2="18" stroke="currentColor" stroke-width=".6" opacity=".45"/><rect x="4" y="23" width="26" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="28" width="24" height="1.5" fill="currentColor" opacity=".24"/>'
+    elif n == "modern":
+        inner = '<rect x="4" y="5" width="2.2" height="8" rx=".8" fill="currentColor"/><rect x="8.5" y="5" width="18" height="3" rx="1" fill="currentColor"/><rect x="8.5" y="10" width="12" height="1.6" fill="currentColor" opacity=".45"/><rect x="4" y="17" width="4" height="4" rx=".8" fill="currentColor"/><rect x="10" y="18" width="14" height="1.8" fill="currentColor" opacity=".6"/><rect x="4" y="24" width="26" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="29" width="22" height="1.5" fill="currentColor" opacity=".24"/>'
+    elif n == "split":
+        inner = '<rect x="4" y="5" width="14" height="3" rx="1" fill="currentColor"/><line x1="21" y1="5" x2="21" y2="12" stroke="currentColor" stroke-width=".7" opacity=".45"/><rect x="23" y="5.5" width="7" height="1.3" fill="currentColor" opacity=".4"/><rect x="23" y="8.5" width="7" height="1.3" fill="currentColor" opacity=".4"/><line x1="4" y1="14" x2="30" y2="14" stroke="currentColor" stroke-width="1"/><rect x="4" y="18" width="26" height="3" rx="1" fill="currentColor" opacity=".15"/><rect x="4" y="24" width="24" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="29" width="26" height="1.5" fill="currentColor" opacity=".24"/>'
+    elif n == "timeline":
+        inner = '<rect x="4" y="5" width="18" height="2.8" rx="1" fill="currentColor"/><line x1="12" y1="13" x2="12" y2="39" stroke="currentColor" stroke-width=".9" opacity=".45"/><circle cx="12" cy="17" r="2" fill="currentColor"/><circle cx="12" cy="28" r="2" fill="currentColor"/><rect x="16" y="16" width="14" height="1.6" fill="currentColor" opacity=".32"/><rect x="16" y="20" width="12" height="1.4" fill="currentColor" opacity=".2"/><rect x="16" y="27" width="14" height="1.6" fill="currentColor" opacity=".32"/>'
+    else:
+        inner = '<rect x="4" y="5" width="18" height="3" rx="1" fill="currentColor"/><line x1="4" y1="11.5" x2="30" y2="11.5" stroke="currentColor" stroke-width="1"/><rect x="4" y="15" width="26" height="5" rx="1" fill="currentColor" opacity=".1"/><rect x="4" y="23" width="11" height="1.6" fill="currentColor" opacity=".7"/><rect x="4" y="27" width="26" height="1.5" fill="currentColor" opacity=".24"/><rect x="4" y="32" width="24" height="1.5" fill="currentColor" opacity=".24"/>'
+    return f'<svg class="th" viewBox="0 0 34 44" aria-hidden="true">{inner}</svg>'
+
+
 def _template_picker(sv: dict, tpls) -> str:
     if tpls is None:
         return ('<div class="pf-empty" style="padding:0">CV templates are coming soon - your CVs use the standard '
@@ -300,15 +328,16 @@ def _template_picker(sv: dict, tpls) -> str:
         return '<div class="pf-empty" style="padding:0">No CV templates installed.</div>'
     btns = "".join(
         f'<button type="button" data-tpl="{e(t["name"])}" class="{"on" if t["name"] == sv["cv_template"] else ""}">'
-        f'<span class="n">{e(t["label"] or t["name"])}</span>'
-        f'<span class="m">{"ATS-safe" if t["ats_safe"] else "designed"}{" · photo" if t["photo"] else ""}</span></button>'
+        f'{_tpl_thumb(t)}<span class="tx"><span class="n">{e(t["label"] or t["name"])}</span>'
+        f'<span class="m">{"ATS-safe" if t["ats_safe"] else "designed"}{" · photo" if t["photo"] else ""}</span></span></button>'
         for t in tpls)
     return (f'<div class="pf-browse"><label>Show <select class="pf-in" id="tplfilter" aria-label="Filter templates">'
             f'<option value="all">All templates</option><option value="ats_safe">ATS-safe</option>'
             f'<option value="photo">Photo layouts</option></select></label>'
             f'<span id="tplcount" aria-live="polite">{len(tpls)} templates</span></div>'
             f'<div class="pf-tpl">{btns}</div>'
-            f'<div class="pf-palette"><label>Colour scheme<select class="pf-in" name="cv_palette" id="palette"></select></label>'
+            f'<div class="pf-palette"><label>Colour scheme<select class="pf-in" name="cv_palette" id="palette"></select>'
+            f'<div class="pf-swatches" id="pal-swatches" role="group" aria-label="Colour swatches"></div></label>'
             f'<label style="flex:1">Photo (optional, file path)<input class="pf-in" name="cv_photo" value="{e(sv["cv_photo"])}" placeholder="off - recommended in the UK"></label></div>'
             f'<input type="hidden" name="cv_template" value="{e(sv["cv_template"])}">')
 
@@ -538,7 +567,12 @@ def build(prefs=None, stats=None) -> tuple[str, str]:
 def build_studio(prefs=None) -> tuple[str, str]:
     sv = profile.settings_view(prefs if prefs is not None else profile.load_prefs())
     templates = profile.templates()
-    data = {'templates': templates or [], 'palette': sv['cv_palette']}
+    try:
+        from . import cv_render
+        pal_hex = {k: v.get("accent", "#1c3664") for k, v in cv_render.palettes().items()}
+    except Exception:
+        pal_hex = {}
+    data = {'templates': templates or [], 'palette': sv['cv_palette'], 'palHex': pal_hex}
     blob = json.dumps(data, ensure_ascii=False).replace('<', r'\u003c')
     body = (f'<style>{CSS}{STUDIO_CSS}</style>'
             '<div class="head"><div><h1>CV Studio</h1>'
@@ -554,6 +588,7 @@ def build_studio(prefs=None) -> tuple[str, str]:
             '<span class="sub" id="tplheading" aria-live="polite"></span></div>'
             '<p id="tplhint">Select a layout to see your CV.</p>'
             '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" loading="lazy" hidden></iframe>'
+            '<div class="pf-acts" style="justify-content:flex-start"><span class="note">PDF uses this exact visual layout · Word (.docx) uses an editable ATS-safe version.</span></div>'
             '</section></div>'
             f'<script type="application/json" id="pfdata">{blob}</script>')
     return body, COMMON_JS + SETTINGS_JS + STUDIO_JS
@@ -751,18 +786,31 @@ STUDIO_JS = r"""
 const PF=JSON.parse(document.getElementById('pfdata').textContent);
 // template picker (only when cv_render is installed)
 (function(){const pal=document.getElementById('palette');if(!pal)return;const hid=document.querySelector('input[name=cv_template]');
- const fill=name=>{const t=PF.templates.find(x=>x.name===name);pal.innerHTML='<option value="">default</option>'+((t&&t.palettes)||[]).map(p=>`<option ${p===PF.palette?'selected':''}>${esc(p)}</option>`).join('')};
+ const sw=document.getElementById('pal-swatches');
+ const renderSwatches=(list)=>{if(!sw)return;
+  sw.innerHTML=(list||[]).map(p=>{const c=(PF.palHex&&PF.palHex[p])||'#1c3664';const on=(pal.value||list[0])===p;
+   return `<button type="button" class="pf-sw${on?' on':''}" data-sw="${esc(p)}" style="background:${esc(c)}" title="${esc(p)}" aria-label="Colour ${esc(p)}" aria-pressed="${on}"></button>`}).join('');
+  sw.querySelectorAll('[data-sw]').forEach(b=>b.addEventListener('click',()=>{pal.value=b.dataset.sw;PF.palette=b.dataset.sw;renderSwatches(list);prev()}));
+ };
+ const fill=name=>{const t=PF.templates.find(x=>x.name===name);const list=(t&&t.palettes)||[];
+  pal.innerHTML='<option value="">default</option>'+list.map(p=>`<option ${p===PF.palette?'selected':''}>${esc(p)}</option>`).join('');
+  renderSwatches(list);
+ };
  const filter=document.getElementById('tplfilter');
  const buttons=[...document.querySelectorAll('[data-tpl]')];
  const update=()=>{
   for(const b of buttons){const t=PF.templates.find(x=>x.name===b.dataset.tpl);
    b.hidden=filter.value!=='all'&&!t?.[filter.value];
+   b.classList.toggle('on',b.dataset.tpl===hid.value);
    b.setAttribute('aria-pressed',String(b.dataset.tpl===hid.value))}
   document.getElementById('tplcount').textContent=`${buttons.filter(b=>!b.hidden).length} of ${buttons.length} templates`;
   const current=PF.templates.find(t=>t.name===hid.value);
-  document.getElementById('tplheading').textContent=current?'Preview · '+(current.label||current.name):'';
+  const pName=pal.value||(current&&current.palettes&&current.palettes[0])||'';
+  document.getElementById('tplheading').textContent=current?`${current.label||current.name}${pName?' · '+pName:''}`:'';
  };
- filter.addEventListener('change',update);update();
+ filter.addEventListener('change',update);
+ if(!hid.value&&buttons.length){hid.value=(PF.templates.find(t=>t.name==='modern')||PF.templates[0]).name}
+ update();
  let previewRequest;
  const prev=async()=>{update();const f=document.getElementById('tplprev');previewRequest?.abort();f.hidden=true;
   if(!hid.value)return;previewRequest=new AbortController();const {signal}=previewRequest;
@@ -772,8 +820,9 @@ const PF=JSON.parse(document.getElementById('pfdata').textContent);
    f.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:">`+html;f.hidden=false;
   }catch(err){if(!signal.aborted)document.getElementById('tplheading').textContent='Preview unavailable. Try another layout.'}};
  fill(hid.value);if(hid.value)prev();
- document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tpl]').forEach(x=>x.classList.remove('on'));
-  b.classList.add('on');hid.value=b.dataset.tpl;fill(b.dataset.tpl);prev()}));pal.addEventListener('change',prev)})();
+ document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{
+  hid.value=b.dataset.tpl;fill(b.dataset.tpl);prev()}));
+ pal.addEventListener('change',()=>{PF.palette=pal.value;const t=PF.templates.find(x=>x.name===hid.value);renderSwatches((t&&t.palettes)||[]);prev()})})();
 """
 
 HISTORY_JS = r"""

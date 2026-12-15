@@ -179,6 +179,7 @@ def run(args) -> int:
     nearby = _ask("Nearby towns you would commute to (comma separated)", ", ".join(_split(args.nearby)), interactive)
     radius = _ask("Local search radius in miles", args.radius, interactive, int)
     remote_ok = _ask_bool("Open to remote roles?", not args.no_remote, interactive)
+    hybrid_ok = _ask_bool("Open to hybrid roles?", not getattr(args, "no_hybrid", False), interactive)
     floor = _ask("Lowest salary you would accept (GBP/year)", args.floor, interactive, int)
     target = _ask("Target salary", args.target or round(floor * 1.1 / 1000) * 1000, interactive, int)
     main_family = _ask_family("\nMain track - the kind of role you most want:", args.main_family, interactive)
@@ -204,9 +205,9 @@ def run(args) -> int:
         print("  Open that file and replace every TODO with your real wording. Nothing was invented.")
 
     prefs = build_prefs(name=name, email=email, monitored_email=monitored, phone=phone, town=town, nearby=nearby,
-                        radius=radius, remote_ok=remote_ok, floor=floor, target=target, main_family=main_family,
-                        stopgap_family=stop_family, main_titles=main_titles, stopgap_titles=stop_titles,
-                        skills=args.skills or imported_skills or (), excludes=excludes)
+                        radius=radius, remote_ok=remote_ok, hybrid_ok=hybrid_ok, floor=floor, target=target,
+                        main_family=main_family, stopgap_family=stop_family, main_titles=main_titles,
+                        stopgap_titles=stop_titles, skills=args.skills or imported_skills or (), excludes=excludes)
     if dest.exists():
         dest.replace(dest.with_suffix(".json.bak"))
     dest.write_text(json.dumps(prefs, indent=1, ensure_ascii=False), encoding="utf-8")

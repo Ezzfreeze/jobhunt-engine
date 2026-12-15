@@ -289,7 +289,10 @@ def validate_colours(d, base: str = "navy") -> tuple[dict, list[str]]:
         if k not in PALETTE_KEYS:
             continue
         if isinstance(v, str) and HEX.match(v.strip()):
-            out[k] = v.strip().lower()
+            h = v.strip().lower().lstrip("#")
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            out[k] = "#" + h
         else:
             notes.append(f"colour {k} '{str(v)[:20]}' isn't a #hex colour - kept the default")
     return out, notes

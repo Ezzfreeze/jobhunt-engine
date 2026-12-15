@@ -91,6 +91,7 @@ def harvest(hours, per, sites, prefs=None, pause=3):
             df = scrape_jobs(**kw)
         except Exception as e:
             log.append(f"{term}/{mode}: ERROR {e}")
+            time.sleep(pause)
             continue
         n = 0
         for row in df.to_dict("records"):

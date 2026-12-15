@@ -164,7 +164,7 @@ def fetch_adzuna(prefs, cfg):
         }
         if where:
             params["where"] = where
-            params["distance"] = str(prefs["location"].get("commute_minutes_max", 40))
+            params["distance"] = str(prefs["location"].get("search_radius_miles", 25))
         url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urllib.parse.urlencode(params)
         try:
             data = _get_json(url)

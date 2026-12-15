@@ -451,3 +451,28 @@ def test_get_automations_includes_recent_runs_and_degraded_ask_ai_button(home):
     assert "data-askrun" in script and "jhChat.open()" in script
 
 
+def test_cv_shorthand_hex_photo_escape_and_rescore_clear(home):
+    from jobhunt import cv_designs, cv_render, cvbuild, rescore_db
+    # 3-digit hex normalizes to 6-digit and works in DOCX RGB conversion
+    cols, notes = cv_designs.validate_colours({"accent": "#abc"})
+    assert cols["accent"] == "#aabbcc" and not notes
+    assert cvbuild._rgb("#abc") == cvbuild._rgb("#aabbcc")
+
+    # Bad data: photo URI is rejected rather than injected into HTML
+    with pytest.raises(ValueError):
+        cv_render._photo_html('data:text/html,<script>alert(1)</script>', "round")
+
+    # Rescoring clears an old exclusion when the job is now allowed
+    db.init_db()
+    c = rescore_db.conn()
+    c.execute("INSERT INTO jobs (job_id,source,title,company,location,workstyle,salary_min,salary_max,"
+              "salary_text,url,description,posted,track,score,breakdown_json,reasons_json,flags_json,excluded,status) "
+              "VALUES ('j1','reed','Business Analyst','Acme','Bristol','remote',36000,42000,'£36-42k',"
+              "'https://example.com/j1','Process mapping and SQL','2026-12-15','dream',0,'{}','[]','[]',1,'new')")
+    c.commit()
+    rescore_db.rescore(c)
+    row = c.execute("SELECT excluded, score FROM jobs WHERE job_id='j1'").fetchone()
+    assert row["excluded"] == 0 and row["score"] > 0
+
+
+

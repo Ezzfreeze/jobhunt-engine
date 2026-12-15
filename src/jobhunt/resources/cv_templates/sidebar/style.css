@@ -1,15 +1,26 @@
+/* Executive Sidebar — full-bleed dark rail with translucent skill tags and crisp main column */
 @page{ margin: 0; }
-.tpl-sidebar .side-bg{ display:block; position: fixed; top: 0; bottom: 0; left: 0; width: 66mm; background: var(--side-bg); z-index: 0; }
-.tpl-sidebar .cols{ position: relative; z-index: 1; }
-.tpl-sidebar .cols{ grid-template-columns: 66mm 1fr; column-gap: 0; }
+.tpl-sidebar .side-bg{ display:block; position: fixed; top: 0; bottom: 0; left: 0; width: 66mm;
+  background: linear-gradient(180deg, var(--side-bg) 0%, var(--accent) 100%); z-index: 0; }
+.tpl-sidebar .cols{ position: relative; z-index: 1; grid-template-columns: 66mm 1fr; column-gap: 0; }
 .tpl-sidebar .side{ color: var(--side-ink); padding: 14mm 7mm 12mm 8mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.tpl-sidebar .main{ padding: 14mm 14mm 12mm 9mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.tpl-sidebar .side .sec-title{ color: var(--side-ink); border-bottom-color: rgba(255,255,255,.28); font-size: 9.4pt; }
-.tpl-sidebar .side .contact, .tpl-sidebar .side .contact a{ color: var(--side-muted); font-size: 8.6pt; }
-.tpl-sidebar .side .kv .k{ color: var(--side-ink); }
-.tpl-sidebar .side .kv .v, .tpl-sidebar .side .items{ color: var(--side-muted); font-size: 8.8pt; }
-.tpl-sidebar .side .items li{ margin-bottom: 3pt; }
-.tpl-sidebar .side .photo{ border: 2pt solid rgba(255,255,255,.6); }
-.tpl-sidebar .cv-head{ margin-bottom: 4pt; }
-.tpl-sidebar .name{ font-size: 23pt; }
-.tpl-sidebar .main .sec:first-of-type{ margin-top: 6pt; }
+.tpl-sidebar .main{ padding: 14mm 14mm 12mm 10mm; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.tpl-sidebar .side .sec-title{ color: var(--side-ink); border-bottom-color: rgba(255,255,255,.26);
+  font-size: 8.8pt; letter-spacing: 1.2pt; }
+.tpl-sidebar .side .contact, .tpl-sidebar .side .contact a{ color: var(--side-muted); font-size: 8.5pt; line-height: 1.45; }
+.tpl-sidebar .side .kv{ margin-bottom: 6pt; }
+.tpl-sidebar .side .kv .k{ color: var(--side-ink); font-size: 8.5pt; text-transform: uppercase;
+  letter-spacing: 0.5pt; margin-bottom: 3pt; }
+.tpl-sidebar .side .kv .v{ display: flex; flex-wrap: wrap; gap: 2.5pt; color: var(--side-ink); font-size: 8.2pt; }
+.tpl-sidebar .side .kv .sep{ display: none; }
+.tpl-sidebar .side .kv .tok{ background: rgba(255,255,255,.13); border: 0.5pt solid rgba(255,255,255,.2);
+  border-radius: 3pt; padding: 1pt 5pt; color: var(--side-ink); }
+.tpl-sidebar .side .items{ color: var(--side-muted); font-size: 8.6pt; }
+.tpl-sidebar .side .items li{ margin-bottom: 3.5pt; }
+.tpl-sidebar .side .photo{ border: 2pt solid rgba(255,255,255,.72); }
+.tpl-sidebar .cv-head{ margin-bottom: 6pt; padding-bottom: 7pt; border-bottom: 1.2pt solid var(--rule); }
+.tpl-sidebar .name{ font-family: var(--serif); font-size: 24pt; }
+.tpl-sidebar .main .sec:first-of-type{ margin-top: 8pt; }
+.tpl-sidebar .role-head{ justify-content: space-between; }
+.tpl-sidebar .role-title{ font-size: 10.2pt; }
+.tpl-sidebar .role-dates{ font-style: normal; font-size: 8.4pt; }
