@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legwork Companion</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="panel">
+    <header class="brand">
+      <img src="icons/icon-48.png" alt="" width="32" height="32">
+      <div><p class="eyebrow">LEGWORK STUDIO</p><h1>Browser Companion</h1></div>
+    </header>
+    <section class="status-card" aria-live="polite">
+      <span class="status-dot" id="status-dot"></span>
+      <div><strong id="connection-label">Not connected</strong><p id="model-label">Connect to your local Legwork bridge.</p></div>
+    </section>
+    <form id="connection-form">
+      <label for="bridge-url">Local bridge URL</label>
+      <input id="bridge-url" name="bridgeUrl" type="url" value="http://127.0.0.1:8765" spellcheck="false" autocomplete="url">
+      <label for="token">Bridge token</label>
+      <input id="token" name="token" type="password" autocomplete="off" placeholder="Paste the token from Legwork">
+      <div class="button-row">
+        <button class="primary" type="submit">Connect</button>
+        <button class="secondary" type="button" id="test-button">Test</button>
+      </div>
+    </form>
+    <div class="button-row controls">
+      <button class="secondary" type="button" id="pause-button">Pause</button>
+      <button class="primary" type="button" id="send-tab-button">Send current tab to Legwork</button>
+    </div>
+    <p class="note" id="note" role="status">Legwork fills fields for you. You review everything and submit yourself.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
