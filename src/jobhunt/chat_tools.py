@@ -168,7 +168,12 @@ def _get_automations(args, ctx):
     items = [{"key": i["key"], "name": i["name"], "health": i["health"],
               "last_run": (i["last"] or {}).get("started_at"), "every_hours": i["cadence"],
               "note": untrusted((i["last"] or {}).get("note") or "", "run_note", i["key"])} for i in snap["items"]]
-    return {"automations": items, "queue": snap["queue"]}
+    recent = [{"started_at": r.get("started_at"), "automation": r.get("automation"),
+               "status": r.get("status"), "found": r.get("found"), "new": r.get("new"),
+               "trigger": r.get("trigger"),
+               "note": untrusted((r.get("note") or "")[:300], "run_note", f"{r.get('automation','')}:{r.get('started_at','')}")}
+              for r in (snap.get("runs") or [])[:25]]
+    return {"automations": items, "recent_runs": recent, "queue": snap["queue"]}
 
 
 def _recent_errors(args, ctx):
@@ -350,7 +355,7 @@ REGISTRY = {
     "explain_score": ("read", "Why a job has its displayed likelihood and which ranking factors matter (reasons and flags).", S(job_id=JOB), _explain_score, ["job_id"]),
     "list_applications": ("read", "Applications and their stage (untrusted text).", S(limit=INT(1, 50)), _list_applications, []),
     "get_insights": ("read", "What is converting, from logged outcomes.", S(), _get_insights, []),
-    "get_automations": ("read", "Automation health and last-run notes (untrusted).", S(), _get_automations, []),
+    "get_automations": ("read", "Automation health, last-run notes, and latest 25 run-log entries (untrusted).", S(), _get_automations, []),
     "recent_errors": ("read", "Recent errors from the local error log, already redacted.", S(limit=INT(1, 20)), _recent_errors, []),
     "doctor_report": ("read", "Install and setup checks, plus the Claude-in-Chrome checklist.", S(), _doctor_report, []),
     "ai_status": ("read", "Which AI tools are installed and connected (no file paths).", S(), _ai_status, []),

@@ -366,6 +366,9 @@ def build(snap, prefs=None):
             else:
                 act = (f'<button class="btn sm" data-run="{i["key"]}">{ui.ICONS["play"] if i["runner"] == "local" else CLOCK}'
                        f'{"Run now" if i["runner"] == "local" else "Queue run"}</button>')
+            if i["health"] in ("warn", "failed"):
+                ask_q = f"Why is '{i['name']}' {HEALTH[i['health']][0].lower()}? Check get_automations, recent_errors and doctor_report, explain what went wrong, and tell me how to fix it."
+                act = f'<button class="btn sm ghost" data-askrun="{e(ask_q)}">Ask AI</button> ' + act
             alerts.append((HEALTH[i["health"]], i["name"], why, why + " " + fix, act))
     if snap["late"] and not sched.get("wake"):
         lt = snap["late"]
@@ -436,14 +439,25 @@ def build(snap, prefs=None):
  <div class="ph"><h2>Harvest</h2><span class="sub">new roles kept per day, all sources</span><div class="tools">{legend}</div></div>
  <div class="chart">{area(snap['harvest'], 140)}</div></section>"""
 
-    log_rows = "".join(
-        f'<tr style="opacity:{max(.7, 1 - k * .04):.2f}"><td class="mono dimmer">{e(ui.when(r["started_at"]))}</td><td class="trunc dim">{e(names.get(r["automation"], r["automation"]))}</td>'
-        + (f'<td><span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>Success</span></td>' if r["status"] == "ok" else
-           f'<td><span class="chip {RUN_STATUS.get(r["status"], ("", "c-gray"))[1]}"><i></i>{RUN_STATUS.get(r["status"], (r["status"],))[0]}</span></td>')
-        + f'<td class="r mono dim">{r["new"] if r["new"] is not None else "—"}</td>'
-        f'<td class="dimmer trunc" title="{e(r["note"])}">{e(r["note"])}</td>'
-        f'<td class="dimmer">{e({"claude session": "claude", "schedule (late)": "schedule"}.get(r["trigger"], r["trigger"]))}</td></tr>'
-        for k, r in enumerate(runs[:25]))
+    def _log_row(k, r):
+        label = names.get(r["automation"], r["automation"])
+        when_s = ui.when(r["started_at"])
+        trig = {"claude session": "claude", "schedule (late)": "schedule"}.get(r["trigger"], r["trigger"])
+        if r["status"] == "ok":
+            st_cell = '<td><span class="quiet"><span class="dot" style="background:var(--gray-500)"></span>Success</span></td>'
+            trig_cell = f'<td class="dimmer">{e(trig)}</td>'
+        else:
+            st_lbl, st_cls = RUN_STATUS.get(r["status"], (r["status"], "c-gray"))
+            st_cell = f'<td><span class="chip {st_cls}"><i></i>{e(st_lbl)}</span></td>'
+            ask_q = (f"Why was '{label}' {st_lbl.lower()} on {when_s} ({(r.get('started_at') or '')[:16]})? "
+                     f"Check get_automations (including recent_runs), recent_errors and doctor_report, explain what went wrong, and tell me how to fix it.")
+            trig_cell = f'<td class="r"><button class="btn xs ghost" data-askrun="{e(ask_q)}" title="Ask your AI why this run was {e(st_lbl.lower())}">Ask AI</button></td>'
+        return (f'<tr style="opacity:{max(.7, 1 - k * .04):.2f}"><td class="mono dimmer">{e(when_s)}</td>'
+                f'<td class="trunc dim">{e(label)}</td>{st_cell}'
+                f'<td class="r mono dim">{r["new"] if r["new"] is not None else "—"}</td>'
+                f'<td class="dimmer trunc" title="{e(r["note"])}">{e(r["note"])}</td>{trig_cell}</tr>')
+
+    log_rows = "".join(_log_row(k, r) for k, r in enumerate(runs[:25]))
     log = f"""<section class="panel">
  <div class="ph"><h2>Run log</h2><span class="sub">latest {min(25, len(runs))} of {len(runs)}</span></div>
  <table class="t dense fixed"><colgroup><col style="width:136px"><col style="width:168px"><col style="width:108px"><col style="width:72px"><col><col style="width:88px"></colgroup><thead><tr><th>When</th><th>Automation</th><th>Result</th><th class="r">New</th><th>Note</th><th>Trigger</th></tr></thead>
@@ -542,6 +556,12 @@ def build(snap, prefs=None):
  syncHash();
  window.__autoActiveTab=()=>active;
 })();
+document.querySelectorAll('[data-askrun]').forEach(b=>b.addEventListener('click',()=>{
+ if(!window.jhChat){toast('Ask AI panel is off');return}
+ window.jhChat.open();
+ const inp=document.getElementById('jhchat-in');
+ if(inp){inp.value=b.dataset.askrun||'';inp.dispatchEvent(new Event('input',{bubbles:true}));inp.focus()}
+}));
 document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
  b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
  toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));

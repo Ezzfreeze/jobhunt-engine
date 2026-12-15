@@ -427,3 +427,27 @@ def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
     assert "Interactive terminal session" in html
     assert "data-autotab" in html and "ArrowRight" in script
 
+
+def test_get_automations_includes_recent_runs_and_degraded_ask_ai_button(home):
+    from jobhunt import automation, automations_page, chat_tools
+    c = db.init_db()
+    automation.ensure_tables(c)
+    # Seed an older degraded run followed by a newer successful run
+    c.execute("INSERT INTO runs (automation,started_at,finished_at,status,found,new,note,trigger) "
+              "VALUES ('daily_scan','2026-12-14T07:30:00','2026-12-14T07:31:00','warn',10,0,'API quota hit','schedule')")
+    c.execute("INSERT INTO runs (automation,started_at,finished_at,status,found,new,note,trigger) "
+              "VALUES ('daily_scan','2026-12-15T07:30:00','2026-12-15T07:31:00','ok',12,3,'all good','schedule')")
+    c.commit()
+
+    ctx = chat_tools.TurnCtx()
+    out = chat_tools.call("get_automations", {}, ctx)
+    assert ctx.tainted is True
+    assert len(out["recent_runs"]) >= 2
+    warn_rows = [r for r in out["recent_runs"] if r["status"] == "warn"]
+    assert warn_rows and "<untrusted" in warn_rows[0]["note"] and "API quota hit" in warn_rows[0]["note"]
+
+    html, script = automations_page.build(automation.snapshot(c), prefs=profile.load_prefs())
+    assert 'data-askrun=' in html and "Ask AI</button>" in html
+    assert "data-askrun" in script and "jhChat.open()" in script
+
+
