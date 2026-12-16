@@ -147,3 +147,10 @@ def test_fresh_serve_page_shows_demo_and_setup_guidance(home, monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_install_sh_never_puts_a_heredoc_inside_command_substitution():
+    """macOS /bin/bash 3.2 fails to parse $(cat <<EOF ... case ...) ... EOF) - CI caught it on 16 Dec."""
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
+    assert "$(cat <<" not in text

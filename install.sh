@@ -157,13 +157,10 @@ raise SystemExit(1)
 PY
 }
 
-if [ "$UNINSTALL" -eq 1 ]; then
-    STEP='uninstall'
-    printf '%s\n' 'Step 1/1: Remove the Legwork virtual environment and launchers.'
-    marker=$(read_marker) || fail "no valid Legwork install marker at $INSTALL_DIR; nothing was removed"
-    case "$SYSTEM_KIND" in
-        windows)
-            expected_launcher=$(cat <<'LAUNCHER_EOF'
+# Launcher text lives in functions: macOS /bin/bash 3.2 cannot parse a here-document that contains
+# 'case ... )' patterns inside $( ... ), so never inline these into a command substitution.
+launcher_text_any() {
+    cat <<'LAUNCHER_EOF'
 #!/bin/sh
 SOURCE=$0
 while [ -L "$SOURCE" ]; do
@@ -178,15 +175,10 @@ case "$(uname -s)" in
     *) exec "$INSTALL_ROOT/venv/bin/legwork" "$@" ;;
 esac
 LAUNCHER_EOF
-)
-            [ -f "$LAUNCHER" ] && [ -f "$USER_LAUNCHER" ] || fail 'launchers missing; nothing was removed'
-            [ "$(cat "$LAUNCHER")" = "$expected_launcher" ] || fail 'private launcher changed; nothing was removed'
-            [ "$(cat "$USER_LAUNCHER")" = "$expected_launcher" ] || fail 'user launcher changed; nothing was removed'
-            ;;
-        unix)
-            if [ -e "$LAUNCHER" ] || [ -L "$LAUNCHER" ]; then
-                [ ! -L "$LAUNCHER" ] || fail 'private launcher became a symlink; nothing was removed'
-                expected_private=$(cat <<'LAUNCHER_EOF'
+}
+
+launcher_text_unix() {
+    cat <<'LAUNCHER_EOF'
 #!/bin/sh
 SOURCE=$0
 while [ -L "$SOURCE" ]; do
@@ -198,7 +190,23 @@ SCRIPT_DIR=$(CDPATH= cd -P -- "$(dirname "$SOURCE")" && pwd)
 INSTALL_ROOT=$(CDPATH= cd -P -- "$SCRIPT_DIR/.." && pwd)
 exec "$INSTALL_ROOT/venv/bin/legwork" "$@"
 LAUNCHER_EOF
-)
+}
+
+if [ "$UNINSTALL" -eq 1 ]; then
+    STEP='uninstall'
+    printf '%s\n' 'Step 1/1: Remove the Legwork virtual environment and launchers.'
+    marker=$(read_marker) || fail "no valid Legwork install marker at $INSTALL_DIR; nothing was removed"
+    case "$SYSTEM_KIND" in
+        windows)
+            expected_launcher=$(launcher_text_any)
+            [ -f "$LAUNCHER" ] && [ -f "$USER_LAUNCHER" ] || fail 'launchers missing; nothing was removed'
+            [ "$(cat "$LAUNCHER")" = "$expected_launcher" ] || fail 'private launcher changed; nothing was removed'
+            [ "$(cat "$USER_LAUNCHER")" = "$expected_launcher" ] || fail 'user launcher changed; nothing was removed'
+            ;;
+        unix)
+            if [ -e "$LAUNCHER" ] || [ -L "$LAUNCHER" ]; then
+                [ ! -L "$LAUNCHER" ] || fail 'private launcher became a symlink; nothing was removed'
+                expected_private=$(launcher_text_unix)
                 [ "$(cat "$LAUNCHER")" = "$expected_private" ] || fail 'private launcher changed; nothing was removed'
             fi
             if [ -e "$USER_LAUNCHER" ] || [ -L "$USER_LAUNCHER" ]; then
@@ -276,22 +284,7 @@ fi
 
 STEP='install user launcher and update PATH'
 printf '%s\n' 'Step 4/5: Install the user launcher and add ~/.local/bin to PATH if needed.'
-launcher_script=$(cat <<'LAUNCHER_EOF'
-#!/bin/sh
-SOURCE=$0
-while [ -L "$SOURCE" ]; do
-    DIR=$(CDPATH= cd -P -- "$(dirname "$SOURCE")" && pwd)
-    LINK=$(readlink "$SOURCE")
-    case "$LINK" in /*) SOURCE=$LINK ;; *) SOURCE=$DIR/$LINK ;; esac
-done
-SCRIPT_DIR=$(CDPATH= cd -P -- "$(dirname "$SOURCE")" && pwd)
-INSTALL_ROOT=$(CDPATH= cd -P -- "$SCRIPT_DIR/.." && pwd)
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) exec "$INSTALL_ROOT/venv/Scripts/legwork.exe" "$@" ;;
-    *) exec "$INSTALL_ROOT/venv/bin/legwork" "$@" ;;
-esac
-LAUNCHER_EOF
-)
+launcher_script=$(launcher_text_any)
 if [ -e "$LAUNCHER" ] || [ -L "$LAUNCHER" ]; then
     [ ! -L "$LAUNCHER" ] || fail 'private launcher is a symlink'
     [ "$(cat "$LAUNCHER")" = "$launcher_script" ] || fail 'private launcher changed'
