@@ -9,7 +9,7 @@ Open **http://127.0.0.1:8765/cv-studio**, describe the look you want, and your A
 |---|---|
 | ![Teal two-column](screenshots/cv_studio_teal.png) | ![Classic serif](screenshots/cv_studio_serif.png) |
 
-Both designs above were made by Claude from those exact prompts, using the fictional demo CV.
+Both designs above were made from those exact prompts, using the fictional demo CV.
 
 ## How it works
 

@@ -12,7 +12,7 @@ What it will **never** do:
 - **Invent facts about you.** Your CV, letters and answers use only what is in your profile. Anything it can't trace is highlighted or marked `CHECK`.
 - **Scrape without asking.** Sources that scrape sites whose terms forbid it (JobSpy, for Indeed and LinkedIn) are off until you switch them on.
 
-![Discover: the jobs board with a role open](screenshots/jobs.png)
+![Discover: the jobs board with a role open](screenshots/discover.png)
 
 ## 2. Install and first run
 
