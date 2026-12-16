@@ -408,6 +408,8 @@ def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
     from jobhunt import automation, automations_page, imap_alerts
     monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
     monkeypatch.delenv("TEST_GW_API_KEY", raising=False)
+    # CI machines have no AI CLI installed: pin a worker so the session bar renders the same everywhere
+    monkeypatch.setattr(automations_page, "_worker_label", lambda: "Claude Code")
     prefs = profile.load_prefs()
     prefs["ai"] = {"default": GW_SPEC, "providers": [GW_SPEC]}
     c = db.init_db()
