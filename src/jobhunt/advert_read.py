@@ -27,6 +27,7 @@ from __future__ import annotations
 import datetime as dt
 import html as _html
 import json
+from html.parser import HTMLParser
 import os
 import re
 import threading
@@ -54,6 +55,8 @@ DEFAULTS = {
     "browser_batch": 25,     # adverts one Claude-in-Chrome sweep is asked to read
     "browser_sweeps_per_day": 3,   # max browser sweeps handed over per day (a new one only after the last finished)
     "failed_retry_days": 2,  # a failed fetch/read is tried again after this many days (not reread_days)
+    "linkedin_guest_max": 60,  # LinkedIn public guest-endpoint requests per run; 0 disables
+    "browser_companion_max": 25,  # browser companion pages per run
 }
 BROWSER_ONLY = re.compile(r"(^|\.)(linkedin\.com|indeed\.(com|co\.uk)|glassdoor\.(com|co\.uk))$", re.I)
 CHALLENGE = re.compile(r"just a moment\.\.\.|cf-chl|challenge-platform|verify you are human|"
@@ -261,9 +264,9 @@ def needs_browser_list(limit: int | None = None, prefs=None, c=None) -> list[dic
 
 
 def coverage(prefs=None, c=None) -> dict:
-    """How well adverts are being read: {unread, needs_browser, read_today, failed}.
-    unread = open candidate roles with no real read yet (including the browser and failed ones);
-    needs_browser = of those, the ones waiting for the browser sweep; failed = fetch failed, will retry."""
+    """How well adverts are being read: unread, route counts, read_today and failed.
+    Route counts cover unread candidates only; pending roles are assigned to their next route.
+    Browser backlog is computed separately so fetched-but-unread candidates stay visible in fetch."""
     from . import score
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
@@ -276,6 +279,16 @@ def coverage(prefs=None, c=None) -> dict:
         rows = c.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
                          % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
         unread = nb = failed = 0
+        routes = {"fetch": 0, "linkedin_guest": 0, "companion": 0, "needs_browser": 0}
+        companion_ready = False
+        try:
+            from . import browser_bridge
+            bridge_status = browser_bridge.status()
+            companion_ready = (bridge_status.get("connected") and not bridge_status.get("paused")
+                               and int(rc.get("browser_companion_max", 25)) > 0)
+        except Exception:
+            pass
+        guest_enabled = int(rc.get("linkedin_guest_max", 60)) > 0
         for r in rows:
             jid = r["job_id"]
             if jid in reviewed:
@@ -283,16 +296,45 @@ def coverage(prefs=None, c=None) -> dict:
             if _too_far_to_commute(dict(r), prefs):
                 continue      # counted as skipped by the reader, not as an unread role waiting for a read
             unread += 1
-            if adv.get(jid) in ("needs_browser", "blocked"):
+            status = adv.get(jid)
+            if status in ("needs_browser", "blocked"):
                 nb += 1
-            elif adv.get(jid) == "failed":
+            elif status == "failed":
                 failed += 1
+            url = str(r["url"] or "")
+            host = (urllib.parse.urlsplit(url).hostname or "").lower()
+            if host == "linkedin.com" or host.endswith(".linkedin.com"):
+                if guest_enabled:
+                    routes["linkedin_guest"] += 1
+                elif companion_ready:
+                    routes["companion"] += 1
+                else:
+                    routes["needs_browser"] += 1
+            elif _host_is_adzuna(url):
+                if status in ("needs_browser", "blocked"):
+                    routes["companion" if companion_ready else "needs_browser"] += 1
+                else:
+                    routes["fetch"] += 1
+            elif BROWSER_ONLY.search(host):
+                if companion_ready:
+                    routes["companion"] += 1
+                else:
+                    routes["needs_browser"] += 1
+            elif status == "needs_browser" or status == "blocked":
+                if companion_ready:
+                    routes["companion"] += 1
+                else:
+                    routes["needs_browser"] += 1
+            else:
+                routes["fetch"] += 1
         today = dt.date.today().isoformat()
         read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
         read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
                                 "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
                                 (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
-        return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+        return {"unread": unread, "needs_browser": nb, "fetch": routes["fetch"],
+                "linkedin_guest": routes["linkedin_guest"], "companion": routes["companion"],
+                "still_needs_browser": routes["needs_browser"], "read_today": read_today, "failed": failed}
     finally:
         if own:
             c.close()
@@ -300,8 +342,13 @@ def coverage(prefs=None, c=None) -> dict:
 
 def coverage_line(cov=None, prefs=None) -> str:
     cov = cov or coverage(prefs)
-    return (f"{cov['unread']} unread ({cov['needs_browser']} need the browser, {cov['failed']} fetch failed), "
-            f"{cov['read_today']} read today")
+    fetch = cov.get("fetch", max(0, cov["unread"] - cov["needs_browser"] - cov.get("failed", 0)))
+    guest = cov.get("linkedin_guest", 0)
+    companion = cov.get("companion", 0)
+    still = cov.get("still_needs_browser", cov["needs_browser"])
+    return (f"{cov['unread']} unread ({cov['needs_browser']} need the browser: fetch {fetch}, "
+            f"LinkedIn guest {guest}, companion {companion}, still {still}; "
+            f"{cov.get('failed', 0)} fetch failed), {cov['read_today']} read today")
 
 
 def browser_sweeps_today(ac) -> int:
@@ -411,6 +458,8 @@ class Fetched:
     origin: str = ""
     status: str = "ok"         # ok | thin | needs_browser | blocked | failed
     note: str = ""
+    final_url: str = ""
+    raw_html: str = ""
 
 
 @dataclass
@@ -521,14 +570,17 @@ class _Http:
         self.opener = opener or (lambda req, timeout: urllib.request.urlopen(req, timeout=timeout))
         self._lock = threading.Lock()
 
-    def _get(self, url, timeout=15):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,application/xhtml+xml"})
+    def _get(self, url, timeout=15, headers=None):
+        request_headers = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml"}
+        request_headers.update(headers or {})
+        req = urllib.request.Request(url, headers=request_headers)
         with self.opener(req, timeout) as r:
             status = getattr(r, "status", 200)
             raw = r.read(2_000_000)
             ctype = r.headers.get("Content-Type", "") if getattr(r, "headers", None) else ""
+            final_url = r.geturl() if callable(getattr(r, "geturl", None)) else url
         m = re.search(r"charset=([\w-]+)", ctype or "")
-        return status, raw.decode(m.group(1) if m else "utf-8", errors="replace")
+        return status, raw.decode(m.group(1) if m else "utf-8", errors="replace"), final_url
 
     def allowed(self, url) -> bool:
         p = urllib.parse.urlparse(url)
@@ -536,7 +588,8 @@ class _Http:
         if host not in self._robots:
             rp = urllib.robotparser.RobotFileParser()
             try:
-                status, body = self._get(host + "/robots.txt", timeout=10)
+                response = self._get(host + "/robots.txt", timeout=10)
+                status, body = response[0], response[1]
                 rp.parse(body.splitlines() if status < 400 and "<html" not in body[:500].lower() else [])
             except urllib.error.HTTPError as e:
                 rp.parse(["User-agent: *", "Disallow: /"] if e.code in (401, 403) else [])
@@ -555,7 +608,7 @@ class _Http:
                 time.sleep(wait)
             self._last[host] = time.monotonic()
         try:
-            status, body = self._get(url)
+            status, body, final_url = self._get(url)
         except urllib.error.HTTPError as e:
             if e.code in (404, 410) and not _is_search_url(url):
                 return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {e.code}")
@@ -563,21 +616,277 @@ class _Http:
             return Fetched(origin=f"http:{host}", status=st, note=f"HTTP {e.code}")
         except Exception as e:
             return Fetched(origin=f"http:{host}", status="failed", note=f"fetch failed: {e}"[:160])
+        meta = {"final_url": final_url or url, "raw_html": body}
         if status in (404, 410) and not _is_search_url(url):
-            return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {status}")
+            return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {status}", **meta)
         if CHALLENGE.search(body[:20000]) and len(_strip_tags(body)) < 2500:
-            return Fetched(origin=f"http:{host}", status="needs_browser", note="bot check page - open it in your browser")
+            return Fetched(origin=f"http:{host}", status="needs_browser",
+                           note="bot check page - open it in your browser", **meta)
         text = visible_text(body)
         page_text = _page_main_text(body)
         evidence = closed_evidence(page_text)
         if evidence:
-            return Fetched(text=page_text, origin=f"http:{host}", status="closed", note=evidence)
+            return Fetched(text=page_text, origin=f"http:{host}", status="closed", note=evidence, **meta)
         if len(text) < 300:
-            return Fetched(text=text, origin=f"http:{host}", status="thin", note="page had little readable text")
-        return Fetched(text=text, origin=f"http:{host}", status="ok")
+            return Fetched(text=text, origin=f"http:{host}", status="thin", note="page had little readable text", **meta)
+        return Fetched(text=text, origin=f"http:{host}", status="ok", **meta)
 
 
-def fetch_advert(job: dict, rc: dict, http: _Http) -> Fetched:
+ADZUNA_HOST = re.compile(r"(?:^|\.)adzuna\.[a-z0-9.-]{2,}$", re.I)
+LINKEDIN_JOB_ID = re.compile(r"(?:/jobs/view/(\d+)|(?:[?&])currentJobId=(\d+)|(?:^|/)li-(\d+)(?:$|[/?#]))", re.I)
+ADZUNA_DESCRIPTION = re.compile(r"<([a-z][\w:-]*)\b(?=[^>]*(?:class|itemprop)=[\"'][^\"']*(?:adp-body|itemprop=description|description)[^\"']*[\"'])[^>]*>(.*?)</\1\s*>", re.S | re.I)
+META_REFRESH = re.compile(r"<meta\b(?=[^>]*http-equiv=[\"']?refresh)[^>]*content=[\"'][^\"']*?url\s*=\s*([^;\"']+)", re.I)
+JS_LOCATION = re.compile(r"(?:window\.)?location(?:\.href)?\s*=\s*['\"]([^'\"]+)['\"]", re.I)
+
+
+def _host_is_adzuna(url: str) -> bool:
+    return bool(ADZUNA_HOST.search(urllib.parse.urlsplit(url).hostname or ""))
+
+
+def _extract_linkedin_job_id(job: dict) -> str | None:
+    for value in (job.get("url"), job.get("job_id")):
+        match = LINKEDIN_JOB_ID.search(str(value or ""))
+        if match:
+            return next((group for group in match.groups() if group), None)
+    return None
+
+
+def _resolve_adzuna_target(html: str, base: str) -> str | None:
+    target_value = None
+    for tag in re.findall(r"<meta\b[^>]*>", html or "", re.I):
+        attrs = {key.lower(): value for key, _quote, value in re.findall(
+            r"([\w-]+)\s*=\s*([\"'])(.*?)\2", tag, re.S)}
+        if attrs.get("http-equiv", "").lower() != "refresh":
+            continue
+        content = attrs.get("content", "")
+        match = re.search(r"url\s*=\s*(.+?)\s*$", content, re.I)
+        if match:
+            target_value = match.group(1).strip().strip("\"'")
+            break
+    if not target_value:
+        match = JS_LOCATION.search(html or "")
+        target_value = match.group(1).strip() if match else None
+    if not target_value:
+        return None
+    target = urllib.parse.urljoin(base, _html.unescape(target_value))
+    parsed = urllib.parse.urlsplit(target)
+    return target if parsed.scheme in ("http", "https") and parsed.hostname else None
+
+
+def _adzuna_embedded_description(html: str) -> str:
+    match = ADZUNA_DESCRIPTION.search(html or "")
+    return _strip_tags(match.group(2)) if match else ""
+
+
+def linkedin_job_id(job: dict) -> str | None:
+    """Return the numeric LinkedIn job ID from its URL or common imported ID form."""
+    return _extract_linkedin_job_id(job)
+
+
+class _GuestParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.description: list[str] = []
+        self.links: list[tuple[str, str, bool]] = []
+        self._link_depth = 0
+        self._link_href = ""
+        self._link_apply = False
+        self._link_text: list[str] = []
+        self._void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+                           "param", "source", "track", "wbr"}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = attrs.get("class", "").split()
+        if self.depth:
+            if tag not in self._void_tags:
+                self.depth += 1
+        elif tag == "div" and "show-more-less-html__markup" in classes:
+            self.depth = 1
+        if tag == "a" and attrs.get("href"):
+            self._link_depth = 1
+            self._link_href = attrs["href"]
+            self._link_apply = ("apply" in attrs.get("class", "").lower()
+                                or "apply" in attrs.get("data-tracking-control-name", "").lower())
+            self._link_text = []
+        elif self._link_depth and tag not in self._void_tags:
+            self._link_depth += 1
+
+    def handle_endtag(self, tag):
+        if self.depth and tag not in self._void_tags:
+            self.depth -= 1
+        if self._link_depth and tag not in self._void_tags:
+            self._link_depth -= 1
+            if self._link_depth == 0:
+                self.links.append((self._link_href, " ".join(self._link_text), self._link_apply))
+
+    def handle_data(self, data):
+        if self.depth:
+            self.description.append(data)
+        if self._link_depth:
+            self._link_text.append(data.strip())
+
+
+def parse_linkedin_guest(html: str) -> tuple[str, str | None]:
+    """Parse the guest endpoint's description and optional external apply URL."""
+    parser = _GuestParser()
+    try:
+        parser.feed(html or "")
+    except Exception:
+        return "", None
+    description = re.sub(r"\s+", " ", " ".join(parser.description)).strip()[:20000]
+    apply_url = next((href for href, label, is_apply in parser.links
+                      if is_apply or "apply" in label.lower() or "apply" in href.lower()), None)
+    if apply_url:
+        parsed = urllib.parse.urlsplit(apply_url)
+        if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password
+                or parsed.hostname.lower() == "linkedin.com" or parsed.hostname.lower().endswith(".linkedin.com")):
+            apply_url = None
+    return description, apply_url
+
+
+def _linkedin_login_wall(html: str) -> bool:
+    text = _strip_tags(html or "")[:10000].lower()
+    return "sign in" in text and ("linkedin" in text or "join now" in text)
+
+
+class LinkedInGuest:
+    """Paced LinkedIn public guest reads, capped and stopped for the run on a block response."""
+    def __init__(self, rc, http, *, sleep=time.sleep, uniform=None, log=print):
+        import random
+        try:
+            self.limit = min(60, max(0, int(rc.get("linkedin_guest_max", 60))))
+        except (TypeError, ValueError):
+            self.limit = 60
+        self.http, self.sleep, self.uniform, self.log = http, sleep, uniform or random.uniform, log
+        self.count = 0
+        self.stopped = not self.limit
+        self._logged_stop = False
+
+    def fetch(self, job):
+        jid = _extract_linkedin_job_id(job)
+        if not jid or self.stopped or self.count >= self.limit:
+            return Fetched(origin="linkedin-guest", status="needs_browser", note="LinkedIn guest read unavailable")
+        if self.count:
+            self.sleep(self.uniform(2.5, 4.0))
+        self.count += 1
+        url = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{jid}"
+        try:
+            status, body, final_url = self.http._get(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                              "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-GB,en;q=0.9",
+            })
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 999):
+                self._stop(f"LinkedIn guest endpoint returned HTTP {exc.code}; stopping guest reads for this run")
+                return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {exc.code}")
+            if exc.code in (401, 403):
+                try:
+                    error_body = exc.read(100_000).decode("utf-8", errors="replace")
+                except Exception:
+                    error_body = ""
+                if _linkedin_login_wall(error_body):
+                    self._stop("LinkedIn guest endpoint returned a login wall; stopping guest reads for this run")
+                    return Fetched(origin="linkedin-guest", status="needs_browser", note="login wall")
+                self._stop(f"LinkedIn guest endpoint returned HTTP {exc.code}; stopping guest reads for this run")
+                return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {exc.code}")
+            return Fetched(origin="linkedin-guest", status="failed", note=f"HTTP {exc.code}")
+        except Exception as exc:
+            return Fetched(origin="linkedin-guest", status="failed", note=f"LinkedIn guest fetch failed: {exc}"[:160])
+        if status in (429, 999):
+            self._stop(f"LinkedIn guest endpoint returned HTTP {status}; stopping guest reads for this run")
+            return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {status}")
+        if status >= 400:
+            return Fetched(origin="linkedin-guest", status="needs_browser" if status in (401, 403) else "failed",
+                           note=f"HTTP {status}")
+        if _linkedin_login_wall(body):
+            self._stop("LinkedIn guest endpoint returned a login wall; stopping guest reads for this run")
+            return Fetched(origin="linkedin-guest", status="needs_browser", note="login wall")
+        description, apply_url = parse_linkedin_guest(body)
+        if len(description) < 300:
+            return Fetched(text=description, origin="linkedin-guest", status="needs_browser",
+                           note="guest page had little readable advert text")
+        note = "source=linkedin-guest" + (f"; apply={apply_url}" if apply_url else "")
+        return Fetched(text=description, origin="linkedin-guest", status="ok", note=note, final_url=final_url)
+
+    def _stop(self, message):
+        self.stopped = True
+        if not self._logged_stop:
+            self.log(message)
+            self._logged_stop = True
+
+
+class BrowserCompanion:
+    """Read full adverts from the paired extension, without interacting with page controls."""
+    def __init__(self, rc, bridge=None, *, sleep=time.sleep, uniform=None, log=print):
+        import random
+        self.limit = max(0, int(rc.get("browser_companion_max", 25)))
+        self.bridge = bridge
+        self.sleep, self.uniform, self.log = sleep, uniform or random.uniform, log
+        self.count = 0
+        self.failures = 0
+        self.stopped = not self.limit or bridge is None
+        self._logged_stop = False
+
+    def fetch(self, job):
+        if self.stopped or self.count >= self.limit:
+            return Fetched(origin="browser-companion", status="needs_browser", note="companion unavailable or capped")
+        try:
+            status = self.bridge.status()
+        except Exception:
+            status = {"connected": False}
+        if not status.get("connected") or status.get("paused"):
+            if status.get("paused"):
+                self.stopped = True
+            else:
+                self._record_failure()
+            return Fetched(origin="browser-companion", status="needs_browser", note="companion disconnected or paused")
+        if self.count:
+            self.sleep(self.uniform(4.0, 6.0))
+        self.count += 1
+        opened = None
+        try:
+            opened = self.bridge.enqueue_command("open_tab", {"url": job.get("url", ""), "active": False}, timeout=15)
+            tab = opened.get("tab") if isinstance(opened, dict) else None
+            tab_id = tab.get("id") if isinstance(tab, dict) else None
+            if not opened.get("ok") or not isinstance(tab_id, int):
+                raise RuntimeError("could not open advert in companion")
+            loaded = self.bridge.enqueue_command("wait_tab", {"tab_id": tab_id, "timeout_ms": 15000}, timeout=16)
+            if not loaded.get("ok"):
+                raise RuntimeError("advert page did not finish loading")
+            result = self.bridge.enqueue_command("read_page", {"tab_id": tab_id}, timeout=15)
+            text = str(result.get("text") or "") if result.get("ok") else ""
+            if len(text) < 400 or browser_page_blocked(text):
+                raise RuntimeError("advert page was blocked or had too little readable text")
+            self.failures = 0
+            return Fetched(text=text[:12000], origin="browser-companion", status="ok", note="via browser companion")
+        except Exception as exc:
+            self._record_failure()
+            return Fetched(origin="browser-companion", status="needs_browser", note=str(exc)[:160])
+        finally:
+            if isinstance(opened, dict) and isinstance((opened.get("tab") or {}).get("id"), int):
+                try:
+                    self.bridge.enqueue_command("close_tab", {"tab_id": opened["tab"]["id"]}, timeout=10)
+                except Exception:
+                    pass
+
+    def _record_failure(self):
+        self.failures += 1
+        if self.failures >= 3:
+            self.stopped = True
+            if not self._logged_stop:
+                self.log("Browser companion stopped after three consecutive failures")
+                self._logged_stop = True
+
+
+def browser_page_blocked(text: str) -> bool:
+    return bool(re.search(r"verify you are human|sign in to|just a moment", text or "", re.I))
+
+
+def fetch_advert(job: dict, rc: dict, http: _Http, linkedin_guest=None) -> Fetched:
     desc = (job.get("description") or "").strip()
     if len(desc) >= int(rc["min_chars"]):
         return Fetched(text=desc, origin="harvested", status="ok")
@@ -590,9 +899,53 @@ def fetch_advert(job: dict, rc: dict, http: _Http) -> Fetched:
         except Exception as e:  # a broken plug-in never stops the batch
             return Fetched(origin=f.name, status="failed", note=f"{f.name}: {e}"[:160])
     url = job.get("url") or ""
-    host = urllib.parse.urlparse(url).netloc.lower()
-    if not url.startswith(("http://", "https://")):
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not host:
         return Fetched(text=desc, origin="harvested", status="thin" if desc else "failed", note="no advert link")
+    if parsed.username or parsed.password:
+        return Fetched(text=desc, origin="harvested", status="needs_browser", note="unsafe advert URL")
+    if _host_is_adzuna(url):
+        got = http.page(url)
+        landing_url = got.final_url or url
+        if got.final_url and got.final_url != url and not _host_is_adzuna(got.final_url):
+            if got.status in ("ok", "thin"):
+                got.origin = f"http:{urllib.parse.urlsplit(got.final_url).netloc.lower()}"
+                return got
+        if got.raw_html:
+            embedded = _adzuna_embedded_description(got.raw_html)
+            if len(embedded) >= 200:
+                return Fetched(text=embedded, origin=f"http:{urllib.parse.urlsplit(landing_url).netloc.lower()}",
+                               status="ok", note="embedded Adzuna description")
+        base = landing_url
+        seen = {url, landing_url}
+        for _ in range(2):
+            target = _resolve_adzuna_target(got.raw_html, base)
+            if not target or target in seen:
+                break
+            seen.add(target)
+            got = http.page(target)
+            base = got.final_url or target
+            if got.status == "ok":
+                if got.final_url and _host_is_adzuna(got.final_url):
+                    continue
+                got.origin = f"http:{urllib.parse.urlsplit(got.final_url or target).netloc.lower()}"
+                return got
+        if desc and got.status == "thin" and len(desc) > len(got.text):
+            got.text = desc
+        if got.status in ("failed", "blocked", "needs_browser") and desc:
+            return Fetched(text=desc, origin="harvested", status="thin", note=got.note)
+        return got
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        if linkedin_guest is not None:
+            guest = linkedin_guest.fetch(job)
+            if guest.status == "ok":
+                return guest
+            if guest.status == "failed":
+                return guest
+            return Fetched(text=desc, origin="linkedin-guest", status="needs_browser", note=guest.note)
+        return Fetched(text=desc, origin=f"http:{host}", status="needs_browser",
+                       note=f"{host} needs a real browser - guest endpoint is disabled")
     if BROWSER_ONLY.search(host):
         return Fetched(text=desc, origin=f"http:{host}", status="needs_browser",
                        note=f"{host} needs a real browser - read it via your AI hand-off or open it yourself")
@@ -609,7 +962,8 @@ def _cache_get(c, job_id, rc):
     cutoff = (dt.datetime.now() - dt.timedelta(days=int(rc["reread_days"]))).isoformat()
     if (r["fetched_at"] or "") < cutoff:
         return None
-    return Fetched(text=r["text"] or "", origin=r["origin"] or "cache", status="ok", note="cached")
+    return Fetched(text=r["text"] or "", origin=r["origin"] or "cache", status="ok",
+                   note=r["note"] or "cached")
 
 
 def _cache_put(c, job_id, f: Fetched):
@@ -860,12 +1214,27 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     key, prov = pick_provider(provider, rc)
     ai = prov is not None
     left = max(0, int(rc["daily_cap"]) - ai_reads_today(c)) if ai else None
+    # Existing browser-blocked rows are otherwise suppressed by the retry cooldown. Revisit them so
+    # new guest/companion routes can make progress without requiring a separate Claude sweep.
+    blocked = needs_browser_list(limit=0, prefs=prefs, c=c)
+    merged = {j["job_id"]: j for j in cands}
+    merged.update({j["job_id"]: j for j in blocked})
+    cands = list(merged.values())
+    cands.sort(key=score.likelihood_sort_key)
     wanted = cands[:limit] if limit else cands
     over_cap = []
     if ai and len(wanted) > left:
         over_cap = wanted[left:]
         wanted = wanted[:left]
     http = http or _Http(pause=float(rc["fetch_pause"]))
+    linkedin_guest = LinkedInGuest(rc, http, log=log)
+    companion = None
+    try:
+        from . import browser_bridge
+        if browser_bridge.status().get("connected"):
+            companion = BrowserCompanion(rc, browser_bridge, log=log)
+    except Exception:
+        companion = None
     profile = profile_text()
     notes, feedback = notes_text(), feedback_text()
     grounding_text = profile + "\n" + notes
@@ -880,11 +1249,27 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     )
     ready, needs_browser, failed = [], [], []
     closed = 0
+    companion_failures = 0
+    guest_attempted = 0
     try:
         for idx, j in enumerate(wanted, 1):
             lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
             _progress_update(current=lbl)
-            f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
+            f = _cache_get(c, j["job_id"], rc)
+            if f is None:
+                f = fetch_advert(j, rc, http, linkedin_guest=linkedin_guest)
+                if f.origin == "linkedin-guest":
+                    guest_attempted += 1
+                if (f.status in ("needs_browser", "blocked") and companion is not None
+                        and companion_failures < 3):
+                    companion_fetched = companion.fetch(j)
+                    if companion_fetched.status == "ok":
+                        f = companion_fetched
+                    else:
+                        f.note = companion_fetched.note or f.note
+                        companion_failures = companion.failures
+                        if companion.stopped:
+                            companion_failures = 3
             if f.status == "closed":
                 c.commit()  # tools.mark_closed writes via its own connection
                 from . import tools
@@ -952,7 +1337,9 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         for j, f, r, method, err in results:
             gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
             label = method.split(":", 1)[1]
-            reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
+            provenance = f" [{f.note}]" if f.origin in ("linkedin-guest", "browser-companion") and f.note else ""
+            read_reason = r["reason"] + provenance
+            reason = f"auto-read ({label}): {read_reason}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
             rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
                                   "--haves=" + ";".join(r["haves"]), "--gaps=" + ";".join(gaps[:8])])
             c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -973,7 +1360,9 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         c.commit()
 
         n = len(results)
-        bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
+        bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser",
+                f"routes: fetch {max(0, len(wanted) - guest_attempted)}, LinkedIn guest {guest_attempted}, "
+                f"companion {companion.count if companion else 0}, still browser {len(needs_browser)}"]
         if closed:
             bits.append(f"{closed} closed")
         n_skip = int(skipped.get("too_far") or 0)

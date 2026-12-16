@@ -4,7 +4,7 @@
   const DEFAULT_BASE = "http://127.0.0.1:8765";
   const POLL_INTERVAL_MS = 1200;
   const PAUSE_POLL_INTERVAL_MS = 2500;
-  const state = { enabled: false, paused: false, lastHeartbeat: null, polling: false };
+  const state = { enabled: false, paused: false, lastHeartbeat: null, polling: false, openedTabs: new Set() };
 
   const promiseApi = typeof browser !== "undefined";
   const callbackCall = (fn, ...args) => promiseApi
@@ -76,8 +76,30 @@
     if (action === "open_tab") {
       const url = new URL(String(params.url || ""));
       if (!/^https?:$/.test(url.protocol)) return { ok: false, error: "Only HTTP(S) tabs can be opened." };
-      const tab = await callbackCall(api.tabs.create.bind(api.tabs), { url: url.href, active: params.active !== false });
+      const tab = await callbackCall(api.tabs.create.bind(api.tabs), { url: url.href, active: false });
+      if (Number.isInteger(tab.id)) state.openedTabs.add(tab.id);
       return { ok: true, tab: { id: tab.id, title: tab.title || "", url: tab.url || url.href } };
+    }
+    if (action === "wait_tab") {
+      const tabId = Number.isInteger(params.tab_id) ? params.tab_id : null;
+      if (!Number.isInteger(tabId) || !state.openedTabs.has(tabId)) return { ok: false, error: "unknown_tab" };
+      const timeoutMs = Math.max(0, Math.min(Number(params.timeout_ms) || 15000, 15000));
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          const tab = await callbackCall(api.tabs.get.bind(api.tabs), tabId);
+          if (!tab || tab.status === "complete") return { ok: true, tab_id: tabId };
+        } catch (_) { return { ok: false, error: "tab_closed" }; }
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+      return { ok: false, error: "load_timeout" };
+    }
+    if (action === "close_tab") {
+      const tabId = Number.isInteger(params.tab_id) ? params.tab_id : null;
+      if (!Number.isInteger(tabId) || !state.openedTabs.has(tabId)) return { ok: false, error: "unknown_tab" };
+      await callbackCall(api.tabs.remove.bind(api.tabs), tabId);
+      state.openedTabs.delete(tabId);
+      return { ok: true, tab_id: tabId };
     }
     const tabId = Number.isInteger(params.tab_id) ? params.tab_id : (await activeTab())?.id;
     if (!Number.isInteger(tabId)) return { ok: false, error: "No target tab." };
@@ -94,7 +116,7 @@
         const cfg = await settings();
         if (cfg.token) {
           const manifest = api.runtime.getManifest();
-          const query = `?wait=0&browser=${encodeURIComponent(manifest.name)}&version=${encodeURIComponent(manifest.version)}`;
+          const query = `?wait=0&browser=${encodeURIComponent(manifest.name)}&version=${encodeURIComponent(manifest.version)}&paused=1`;
           await bridge(`/ext/poll${query}`);
         }
       } catch (_) { /* a paused bridge may be disconnected */ }
@@ -103,7 +125,7 @@
     state.polling = true;
     try {
       const manifest = api.runtime.getManifest();
-      const response = await bridge(`/ext/poll?wait=1&browser=${encodeURIComponent(manifest.name)}&version=${encodeURIComponent(manifest.version)}`);
+      const response = await bridge(`/ext/poll?wait=1&browser=${encodeURIComponent(manifest.name)}&version=${encodeURIComponent(manifest.version)}&paused=0`);
       if (response && response.command) {
         const cmd = response.command;
         let result;
@@ -134,6 +156,10 @@
   async function setPaused(paused) {
     state.paused = paused;
     await storageSet({ paused });
+    const cfg = await settings();
+    if (cfg.token) {
+      await bridge("/ext/control", { method: "POST", body: { paused } });
+    }
   }
 
   api.runtime.onInstalled.addListener(() => { startLoop(); });

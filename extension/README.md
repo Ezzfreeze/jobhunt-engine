@@ -21,27 +21,22 @@ The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 back
 
 ## Install for development
 
-Start the Legwork local bridge on `127.0.0.1:8765` and copy the token shown by the Legwork integration (stored locally at `$JOBHUNT_HOME/data/ext_token`; default `~/.jobhunt/data/ext_token`). Never share the token.
+Start the Legwork dashboard on `127.0.0.1` (default `http://127.0.0.1:8765`). The bridge is served from that dashboard; it does not open another port. On **Automations → Browser companion**, choose **Copy pairing token**, then paste it into the extension popup. The token is stored locally at `$JOBHUNT_HOME/data/ext_token` (default `~/.jobhunt/data/ext_token`); it is never embedded in the dashboard page source. Never share the token.
 
 - **Chrome:** open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/chrome/`.
 - **Edge:** open `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/edge/`.
 - **Brave:** open `brave://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/brave/`.
 - **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, and select `extension/dist/firefox/manifest.json` (or install the XPI where permitted).
 
-Open the extension popup, enter the local bridge URL and token, then select **Connect**. **Test** checks the authenticated status endpoint. **Pause** stops command polling. **Send current tab to Legwork** shares only the current tab's URL/title descriptor with the local bridge; page text is read only when a model requests it.
+Open the extension popup, enter `http://127.0.0.1:8765` and the copied token, then select **Connect**. **Test** checks the authenticated status endpoint. **Pause** stops command polling. **Send current tab to Legwork** shares only the current tab's URL/title descriptor with the local bridge; page text is read only when a model requests it.
 
 The extension restricts its bridge URL to HTTP on `127.0.0.1`; it cannot be pointed at a remote host. Page extraction and form actions are limited to HTTP(S) pages. A final Submit/send-application action is blocked in both extension and Python bridge code; `highlight_submit` only outlines the button and shows a reminder toast.
 
-## Post-merge app integration
+## Dashboard integration
 
-The bridge module is standalone so the next `app.py` merge can wire it in with a four-line hook. Bind only on loopback; do not expose the bridge on a LAN interface:
+The existing dashboard serves the authenticated `/ext/*` routes on its loopback listener; no second bridge server or port is opened. The dashboard routes requests through the bridge's bearer-token, loopback-client, extension-origin, and request-size checks. The Automations page exposes connection/last-seen status, token copy on click, install instructions and a pause control.
 
-```python
-from jobhunt import browser_bridge
-browser_server = browser_bridge.create_server(host="127.0.0.1", port=8765); threading.Thread(target=browser_server.serve_forever, daemon=True).start()  # start the authenticated local bridge
-```
-
-AI/tool adapters should call `browser_bridge.read_url(url)`, `inspect_form(tab_id)`, `fill_form(tab_id, fields)`, or `highlight_submit(tab_id)` from the model selected in Legwork. The helper API is model-agnostic. `fill_form` is never a submit capability.
+The advert reader uses only `open_tab` (background), `wait_tab`, `read_page`, and `close_tab` for fast reading. The bridge tracks opened tab IDs and refuses to close tabs it did not open. This read-only path never clicks, types, fills forms or submits. Other extension tools may prepare form fields, but the user must review and submit them.
 
 ## Safety and privacy
 

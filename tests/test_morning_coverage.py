@@ -188,7 +188,8 @@ def test_coverage_counts(demo):
     c = advert_read.conn()
     p = _prefs()
     base = advert_read.coverage(p)
-    assert set(base) == {"unread", "needs_browser", "read_today", "failed"}
+    assert set(base) == {"unread", "needs_browser", "fetch", "linkedin_guest", "companion",
+                         "still_needs_browser", "read_today", "failed"}
     assert base["unread"] > 4 and base["needs_browser"] == 0 and base["failed"] == 0
     ids = [j["job_id"] for j in advert_read.candidates(c, p)[:4]]
     _block(c, ids[:2])
@@ -198,9 +199,27 @@ def test_coverage_counts(demo):
     rescore_db.add(c, [ids[3], "70", "read it in the browser"])    # a browser read lands as a plain review
     cov = advert_read.coverage(p)
     assert cov["needs_browser"] == 2 and cov["failed"] == 1
+    assert cov["still_needs_browser"] == 2 and cov["fetch"] > 0
     assert cov["unread"] == base["unread"] - 1
     assert cov["read_today"] == base["read_today"] + 1
     assert "2 need the browser" in advert_read.coverage_line(cov)
+
+
+def test_coverage_labels_adzuna_companion_route_only_when_connected(demo, monkeypatch):
+    from jobhunt import browser_bridge
+
+    c = advert_read.conn()
+    p = _prefs()
+    job = advert_read.candidates(c, p)[0]
+    c.execute("UPDATE jobs SET url=? WHERE job_id=?", ("https://www.adzuna.co.uk/land/42", job["job_id"]))
+    c.execute("INSERT OR REPLACE INTO adverts (job_id,text,origin,status,note,chars,fetched_at) VALUES (?,?,?,?,?,?,?)",
+              (job["job_id"], "", "http:adzuna", "needs_browser", "", 0, automation.now()))
+    c.commit()
+    monkeypatch.setattr(browser_bridge, "status", lambda: {"connected": True, "paused": False})
+    assert advert_read.coverage(p, c)["companion"] == 1
+    monkeypatch.setattr(browser_bridge, "status", lambda: {"connected": False, "paused": False})
+    coverage = advert_read.coverage(p, c)
+    assert coverage["companion"] == 0 and coverage["still_needs_browser"] == 1
 
 
 def test_failed_ai_read_stays_unread_and_never_becomes_a_score(demo):
@@ -226,7 +245,7 @@ def test_cli_read_status_and_automations_row_show_coverage(demo, capsys):
     from jobhunt import cli
     rc = cli.main(["read", "--status", "--json"])
     out = json.loads(capsys.readouterr().out)
-    assert rc == 0 and set(out) == {"unread", "needs_browser", "read_today", "failed"}
+    assert rc == 0 and "fetch" in out and "linkedin_guest" in out and "companion" in out
     row = next(i for i in automation.snapshot(automation.conn())["items"] if i["key"] == "advert_read")
     assert "unread" in row["target"] and "read today" in row["target"]
 

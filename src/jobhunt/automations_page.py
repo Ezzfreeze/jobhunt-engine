@@ -496,6 +496,23 @@ def build(snap, prefs=None):
                    '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
     keys = ('<div class="keyrow"><span class="dim">Job-board API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
+    from . import browser_bridge
+    companion_status = browser_bridge.status()
+    last_seen = companion_status.get("last_heartbeat")
+    last_seen_label = ui.ago(dt.datetime.fromtimestamp(last_seen).isoformat()) if last_seen else "never"
+    companion_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected</span>'
+                       if companion_status.get("connected") else '<span class="chip c-gray"><i></i>Not connected</span>')
+    if companion_status.get("paused"):
+        companion_badge = '<span class="chip c-amber"><i></i>Paused</span>'
+    companion_panel = (
+        '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2>'
+        '<span class="sub">fast, read-only advert access in your own browser</span><div class="tools">' + companion_badge + '</div></div>'
+        f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)} · Build with <code>python extension/build.py</code>, '
+        'then load the unpacked extension from <code>extension/dist/chrome</code> and paste the token in its popup; the default URL is <code>http://127.0.0.1:8765</code>.</span>'
+        '<div class="acts"><button type="button" class="btn sm" data-copy-companion>Copy pairing token</button>'
+        f'<label class="pf-tog"><input type="checkbox" data-companion-pause {"checked" if companion_status.get("paused") else ""}>Pause</label>'
+        '<span class="ai-status" data-companion-note role="status"></span></div></div></section>'
+    )
     ai_session_panel = (
         '<section class="panel"><div class="auto-session-bar">'
         '<span class="tx"><b>Interactive terminal session</b> · Watch or steer apply hand-offs with your active CLI worker ('
@@ -532,7 +549,7 @@ def build(snap, prefs=None):
     body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Sweeps, AI models, inbox connections, and run history.</p></div></div>
 {tabs}
-<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{waiting_banner}{strip}{alert_panel}{table}</div>
+<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{waiting_banner}{companion_panel}{strip}{alert_panel}{table}</div>
 <div class="auto-pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>{ai_panel}{ai_session_panel}</div>
 <div class="auto-pane" id="pane-email" role="tabpanel" aria-labelledby="tab-email" hidden>{imap_panel}{connections}</div>
 <div class="auto-pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>{panel}{log}</div>
@@ -563,6 +580,12 @@ def build(snap, prefs=None):
  window.addEventListener('hashchange',syncHash);
  syncHash();
  window.__autoActiveTab=()=>active;
+})();
+(()=>{
+ const tokenButton=document.querySelector('[data-copy-companion]'),pause=document.querySelector('[data-companion-pause]'),note=document.querySelector('[data-companion-note]');
+ const post=async body=>{const token=document.querySelector('meta[name="jh-token"]')?.content||'';return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt-Token':token},body:JSON.stringify(body)}).then(r=>r.json())};
+ if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'});if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Pairing token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
+ if(pause)pause.addEventListener('change',async()=>{pause.disabled=true;try{const r=await post({action:'companion_pause',paused:pause.checked});if(!r.ok)throw new Error(r.error||'Could not update pause state');note.textContent=pause.checked?'Browser companion paused.':'Browser companion resumed.'}catch(err){pause.checked=!pause.checked;note.textContent=err.message||'Could not update pause state'}finally{pause.disabled=false}});
 })();
 document.querySelectorAll('[data-askrun]').forEach(b=>b.addEventListener('click',()=>{
  if(!window.jhChat){toast('Ask AI panel is off');return}

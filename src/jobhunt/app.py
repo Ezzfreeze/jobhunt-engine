@@ -291,6 +291,15 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, pref
             "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
 
 
+def _active_model_label():
+    try:
+        from . import ai_routing, score
+        spec, _reason = ai_routing.resolve("reads", score.load_prefs())
+        return (spec or {}).get("model") or (spec or {}).get("provider")
+    except Exception:
+        return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -339,6 +348,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         route_only = self.path.split("?")[0]
+        if route_only.startswith("/ext/") and not web_guard.host_ok(self, PORT):
+            return self._send(421, '{"ok":false,"error":"misdirected request"}', "application/json")
+        if route_only.startswith("/ext/"):
+            self._ext_dispatch()
+            return
         if route_only in ("/favicon.svg", "/favicon.ico"):
             self._send(200, paths.read_resource_bytes("brand/favicon.svg"), "image/svg+xml",
                        cache_control="public, max-age=86400")
@@ -517,7 +531,10 @@ class Handler(BaseHTTPRequestHandler):
             automation.ensure_tables(conn)
             snap = automation.snapshot(conn)
             body, script = automations_page.build(snap, prefs=prefs)
-            self._send(200, ui.shell("automations", "Automations", body, **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs), script=script))
+            token_head = f'<meta name="jh-token" content="{web_guard.TOKEN}">' if CHAT is None else ""
+            self._send(200, ui.shell("automations", "Automations", body,
+                                     **shell_ctx(conn, snap, hide_run=True, banner=True, prefs=prefs),
+                                     script=script, extra_head=token_head))
             return
         if self.path.startswith("/state"):
             scored = load_scored_light(conn, prefs)
@@ -620,6 +637,30 @@ class Handler(BaseHTTPRequestHandler):
                     'When you are ready to create your own profile, run <code>legwork setup</code>. '
                     'Your profile and CV stay on this computer.</div></section>' + body)
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
+
+    def _ext_dispatch(self):
+        """Route dashboard-hosted extension API calls through the bridge's security checks."""
+        from . import browser_bridge
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad_length"})
+        if length < 0 or length > browser_bridge.MAX_BODY_BYTES:
+            self._drain(browser_bridge.MAX_BODY_BYTES)
+            return self._json(413, {"ok": False, "error": "request_body_too_large"})
+        body = self.rfile.read(length) if length else b""
+        code, payload = browser_bridge.handle_http(self.command, self.path, self.headers, body,
+                                                   active_model=_active_model_label(),
+                                                   client_address=self.client_address[0])
+        origin = self.headers.get("Origin", "")
+        extra = {}
+        if origin and browser_bridge._EXTENSION_ORIGIN_RE.fullmatch(origin):
+            extra = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
+                     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Legwork-Token",
+                     "Access-Control-Max-Age": "600"}
+        body = "" if code == 204 else json.dumps(payload, ensure_ascii=False)
+        self._send(code, body, "application/json; charset=utf-8", extra)
 
     def _origin_ok(self) -> bool:
         """Only accept clicks from this dashboard itself (blocks cross-site POSTs)."""
@@ -757,8 +798,27 @@ class Handler(BaseHTTPRequestHandler):
             CHAT._provider_cache = None
         return self._json(code, res)
 
+    def do_OPTIONS(self):
+        route = self.path.split("?")[0]
+        if route.startswith("/ext/"):
+            try:
+                if not web_guard.host_ok(self, PORT):
+                    return self._json(421, {"ok": False, "error": "misdirected request"})
+                return self._ext_dispatch()
+            except Exception as exc:
+                return self._fail(route, exc)
+        return self._json(404, {"ok": False, "error": "not_found"})
+
     def do_POST(self):
         route = self.path.split("?")[0]
+        if route.startswith("/ext/"):
+            try:
+                if not web_guard.host_ok(self, PORT):
+                    self._drain(1024 * 1024)
+                    return self._json(421, {"ok": False, "error": "misdirected request"})
+                return self._ext_dispatch()
+            except Exception as exc:
+                return self._fail(route, exc)
         is_chat = route.startswith("/chat/") or route == "/clientlog"
         ok, code, msg = web_guard.check(self, PORT, chat=is_chat)
         if is_chat and CHAT is None:
@@ -934,6 +994,23 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             data = {}
         action = data.get("action", "draft_cv")
+        if action in ("companion_pause", "companion_token"):
+            if self.headers.get("X-JobHunt-Token") != web_guard.TOKEN:
+                return self._json(403, {"ok": False, "error": "bad token"})
+            ok, code, msg = web_guard.check(self, PORT, chat=True)
+            if not ok:
+                return self._json(code, {"ok": False, "error": msg})
+            if READ_ONLY:
+                return self._json(403, {"ok": False, "error": "Read-only dashboard"})
+            if action == "companion_pause":
+                from . import browser_bridge
+                paused = data.get("paused")
+                if not isinstance(paused, bool):
+                    return self._json(400, {"ok": False, "error": "paused must be a boolean"})
+                browser_bridge.set_paused(paused)
+                return self._json(200, {"ok": True, "paused": paused})
+            from . import browser_bridge
+            return self._json(200, {"ok": True, "token": browser_bridge.get_token()})
         if action in ("save_job", "pipeline_stage"):
             from . import pipeline
             ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=pipeline.TOKEN)
