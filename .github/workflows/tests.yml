@@ -29,3 +29,56 @@ jobs:
           jobhunt init --yes --name "CI Example" --town Bristol
           jobhunt doctor --offline
           jobhunt demo --no-serve --home "$RUNNER_TEMP/jh-demo"
+
+  installer-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from this checkout
+        env:
+          LEGWORK_INSTALL_SOURCE: ${{ github.workspace }}
+        shell: pwsh
+        run: .\install.ps1 -Yes -NoDemo -NoShortcut -NoPath -InstallDir "$env:RUNNER_TEMP\legwork-installer"
+      - name: Verify installed launcher
+        shell: pwsh
+        run: |
+          $env:JOBHUNT_HOME = "$env:RUNNER_TEMP\legwork-home"
+          & "$env:RUNNER_TEMP\legwork-installer\bin\legwork.cmd" --version
+          & "$env:RUNNER_TEMP\legwork-installer\bin\legwork.cmd" doctor --offline
+
+  installer-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from this checkout
+        env:
+          LEGWORK_INSTALL_SOURCE: ${{ github.workspace }}
+        run: sh ./install.sh --yes --no-demo --no-path --install-dir "$RUNNER_TEMP/legwork-installer"
+      - name: Verify installed launcher
+        run: |
+          export JOBHUNT_HOME="$RUNNER_TEMP/legwork-home"
+          "$RUNNER_TEMP/legwork-installer/bin/legwork" --version
+          "$RUNNER_TEMP/legwork-installer/bin/legwork" doctor --offline
+
+  installer-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install from this checkout
+        env:
+          LEGWORK_INSTALL_SOURCE: ${{ github.workspace }}
+        run: sh ./install.sh --yes --no-demo --no-path --install-dir "$RUNNER_TEMP/legwork-installer"
+      - name: Verify installed launcher
+        run: |
+          export JOBHUNT_HOME="$RUNNER_TEMP/legwork-home"
+          "$RUNNER_TEMP/legwork-installer/bin/legwork" --version
+          "$RUNNER_TEMP/legwork-installer/bin/legwork" doctor --offline

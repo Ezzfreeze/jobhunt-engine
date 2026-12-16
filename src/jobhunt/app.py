@@ -614,6 +614,11 @@ class Handler(BaseHTTPRequestHandler):
         top = {"title": scored[0].get("title"), "likelihood_label": scored[0].get("likelihood_label")} if scored else None
         ctx = shell_ctx(conn, banner=True, page_ctx={"top": top}, prefs=prefs)
         ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
+        if not paths.prefs_path().exists():
+            body = ('<section class="panel" aria-label="First steps"><div class="ph"><h2>Welcome to Legwork</h2></div>'
+                    '<div style="padding:16px">Try the dashboard with fictional data using <code>legwork demo</code>. '
+                    'When you are ready to create your own profile, run <code>legwork setup</code>. '
+                    'Your profile and CV stay on this computer.</div></section>' + body)
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
 
     def _origin_ok(self) -> bool:

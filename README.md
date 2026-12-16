@@ -72,7 +72,23 @@ Legwork complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-
 
 ## Quick start
 
-You need Python 3.10 or newer. Then:
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.ps1 | iex
+```
+
+**macOS / Linux (Terminal):**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.sh | sh
+```
+
+The installer creates an isolated Python environment, installs Legwork for your user, runs a check, and offers to open a fictional demo. It never changes system Python packages. See **[docs/INSTALL.md](docs/INSTALL.md)** for what it does and how to uninstall.
+
+### Prefer to do it yourself?
+
+You need Python 3.10 or newer:
 
 ```bash
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
@@ -105,6 +121,7 @@ New here? **[docs/GUIDE.md](docs/GUIDE.md)** is the user guide: a day-by-day wal
 | `jobhunt stats` | What is converting |
 | `jobhunt schedule --install` | Run every morning (Task Scheduler, launchd or cron) |
 | `jobhunt doctor` | Check the install, profile, database and connectivity |
+| `legwork update` | Update this installed branch and show the version change |
 
 Your data lives in `~/.jobhunt` (set `JOBHUNT_HOME` to move it). Every setting is explained in [docs/CONFIG.md](docs/CONFIG.md).
 
