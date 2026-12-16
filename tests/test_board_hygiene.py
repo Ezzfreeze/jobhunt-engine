@@ -67,7 +67,7 @@ def test_adzuna_uses_one_exact_phrase_query_per_title_and_exclusions(monkeypatch
     assert len(params) == 3
     assert all("what_or" not in p and "what_phrase" in p for p in params)
     assert [p["what_phrase"][0] for p in params] == ["business analyst", "process analyst", "team leader"]
-    assert all(p["what_exclude"] == ["dental nurse HGV driver"] for p in params)
+    assert all("what_exclude" not in p for p in params)
 
 
 def test_triage_batches_caches_and_drops_with_reason(board, monkeypatch):

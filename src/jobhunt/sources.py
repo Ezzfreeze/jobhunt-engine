@@ -145,8 +145,6 @@ def fetch_adzuna(prefs, cfg):
         return []
     country = cfg.get("country", "gb")
     floor = (prefs.get("salary") or {}).get("floor", 0)
-    excluded_titles = [str(term).strip() for term in (prefs.get("scoring") or {}).get("title_exclude") or []
-                       if str(term).strip()]
     out, seen = [], set()
     from . import apibudget
     budget = apibudget.Budget("adzuna", cfg)
@@ -173,8 +171,8 @@ def fetch_adzuna(prefs, cfg):
         if where:
             params["where"] = where
             params["distance"] = str(prefs["location"].get("search_radius_miles", 25))
-        if excluded_titles:
-            params["what_exclude"] = " ".join(excluded_titles)
+        # No what_exclude: Adzuna drops ANY advert containing ANY single word of it, anywhere in the text
+        # ("support worker" would hide every role mentioning "support"). Title blocks run locally instead.
         url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urllib.parse.urlencode(params)
         try:
             data = _get_json(url)
