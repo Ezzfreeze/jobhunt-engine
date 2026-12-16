@@ -349,3 +349,49 @@ def test_dashboard_serves_queue(chat_server, demo, monkeypatch):
     payload = json.loads(state)
     assert payload["prepared_count"] == 1 and payload["latest_prepared"]["app_id"] == prepared["app_id"]
     assert payload["prepared_ids"] == [prepared["app_id"]]
+
+
+# ------------------------------------------------------------------ calm Today layout
+def test_apply_queue_is_compact_rows_with_inline_review(demo, monkeypatch):
+    from jobhunt import apply_queue_page as pg
+    _fake(monkeypatch)
+    jid = demo["job_id"]
+    aq.queue(jid)
+    aq.kick(sync=True)
+    html = pg.fragment()
+    assert 'class="aq-row"' in html and "data-aq-toggle" in html and ">Review<" in html
+    assert '<div class="aq-more" hidden>' in html                 # CV/cover/answers/actions live in the expanded row
+    for needle in (f"/pdf/{jid}", "Drafted answers", "applybtn", 'data-aq="remove"'):
+        assert needle in html
+    assert "aq-all" not in html                                    # <= 3 rows: no "Show all"
+
+
+def test_apply_queue_shows_three_rows_then_show_all(demo, monkeypatch):
+    from jobhunt import apply_queue_page as pg
+    c = aq._conn()
+    ids = [r[0] for r in c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND job_id NOT IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL) AND COALESCE(status,'') NOT IN ('applied','closed') LIMIT 5")]
+    for i in ids:
+        c.execute("INSERT OR REPLACE INTO apply_queue(job_id,queued_at,state) VALUES (?,?,?)", (i, "2026-12-16T09:00:00", "queued"))
+    c.commit()
+    html = pg.fragment()
+    assert html.count('class="aq-item') == 5 and html.count("aq-item aq-extra") == 2
+    assert "Show all (5)" in html and 'data-count="5"' in html
+    assert "Ready to apply" in pg.live_fragment() and 'class="aq-count">5<' in pg.live_fragment()
+
+
+def test_hero_summary_counts_and_links(demo):
+    from jobhunt import studio
+    html = studio.hero_summary_html({"ready_submit": 1, "ready_apply": 3, "interviews": 2, "unread": 32})
+    assert "1 form ready to submit" in html and "3 ready to apply" in html and "2 interviews" in html and "32 unread" in html
+    assert 'href="#ready-submit"' in html and 'href="#aq-ready"' in html and 'href="#pipeline"' in html and 'href="#discover"' in html
+    assert studio.hero_summary_html({"ready_submit": 0, "ready_apply": 0, "interviews": 0, "unread": 0}) == ""
+    n = studio.hero_counts([{"stage": "interview"}, {"stage": "applied"}, {"stage": "screening"}], {"unread": 4})
+    assert n["interviews"] == 2 and n["unread"] == 4
+
+
+def test_today_order_hero_first_notify_in_header_or_hero(demo, monkeypatch):
+    from jobhunt import studio
+    body, _ = studio.dashboard([], [], set(), lambda j: "", "Alex")
+    assert body.index('class="coastal"') < body.index('id="ready-submit"') < body.index('class="today-grid"') < body.index('id="aq-ready"')
+    assert 'id="hero-notify"' in body and body.count("<input type=\"checkbox\" data-notify>") == 2      # hero link + section header, never floating alone
+    assert 'No new strong matches' not in body

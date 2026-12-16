@@ -40,7 +40,8 @@ html[data-chat=open] .chat-rail{display:none}
 .chat-tog .sd{position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--gray-500);box-shadow:0 0 0 2px var(--bg-200)}
 .chat[data-dot=busy] .sd{background:var(--blue-700);animation:pulse 1.6s ease-in-out infinite}
 .chat[data-dot=warn] .sd{background:var(--amber-700)}.chat[data-dot=err] .sd{background:var(--red-700)}
-.chat-tip{position:absolute;right:52px;top:84px;width:200px;background:var(--gray-1000);color:#000;font-size:12px;padding:8px 10px;border-radius:6px;line-height:1.4}
+.chat-tip{position:absolute;right:6px;top:56px;width:196px;z-index:2;background:var(--gray-1000);color:#000;font-size:12px;padding:8px 10px;border-radius:6px;line-height:1.4;box-shadow:0 6px 18px #11231e33}
+.chat-tip:before{content:'';position:absolute;top:-5px;right:12px;width:10px;height:10px;background:inherit;transform:rotate(45deg);border-radius:2px}
 .chat-tip button{border:0;background:none;color:#000;text-decoration:underline;cursor:pointer;padding:4px 6px;font:inherit;margin-left:0;min-height:24px}
 .chat-panel{display:none;flex-direction:column;height:100%;position:relative;min-width:0}
 html[data-chat=open] .chat-panel{display:flex}
@@ -264,9 +265,11 @@ document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key==='
  if(ev.key==='Escape'&&isOpen()){if(!$('jhchat-menu').hidden){menu(false);return}if(S.streaming){stop();return}setOpen(false)}});
 tog.setAttribute('aria-expanded',isOpen());modal();
 // one-time rail tooltip
-function hideTip(){const t=box.querySelector('.chat-tip');if(t)t.remove();ls.set('jh-chat-tip','1')}
-if(!isOpen()&&!ls.get('jh-chat-tip')&&window.innerWidth>640){const t=el('div','chat-tip','Ask your AI about your search, or get help when something breaks. ');
- t.appendChild(btn('Got it','',hideTip)).className='';box.appendChild(t)}
+function hideTip(){const t=box.querySelector('.chat-tip');if(t)t.remove();ls.set('jh-chat-tip','1');ss.set('jh-chat-tip','1');window.__jhTipSeen=true}
+const tipSeen=()=>!!(ls.get('jh-chat-tip')||ss.get('jh-chat-tip')||window.__jhTipSeen);
+if(!isOpen()&&!tipSeen()&&window.innerWidth>900){const t=el('div','chat-tip','Ask your AI about your search, or get help when something breaks. ');
+ t.setAttribute('role','status');t.appendChild(btn('Got it','',hideTip)).className='';box.appendChild(t);
+ setTimeout(()=>{if(t.isConnected)hideTip()},20000)}
 // ---------- resize
 (function(){const h=$('jhchat-rs');let x0,w0;h.addEventListener('pointerdown',ev=>{x0=ev.clientX;w0=box.getBoundingClientRect().width;h.setPointerCapture(ev.pointerId);h.classList.add('on')});
  h.addEventListener('pointermove',ev=>{if(x0==null)return;const w=Math.max(320,Math.min(560,w0+(x0-ev.clientX)));root.style.setProperty('--chat-w',w+'px')});

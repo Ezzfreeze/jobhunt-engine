@@ -62,9 +62,24 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 
 ## Get started
 
-You need Python 3.10 or newer. Then:
+One line installs it. You need Python 3.10 or newer; the installer tells you how to get it if you don't have it.
 
-<!-- INSTALLER: one-line install goes here -->
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.ps1 | iex
+```
+
+**macOS / Linux (Terminal):**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.sh | sh
+```
+
+It installs Legwork in its own folder for your user only (no admin rights), runs a health check, and offers to open a demo with made-up data. Run it again to update, or see [docs/INSTALL.md](docs/INSTALL.md) for what it does line by line and how to uninstall.
+
+**Prefer to do it yourself?**
+
 ```bash
 pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
 

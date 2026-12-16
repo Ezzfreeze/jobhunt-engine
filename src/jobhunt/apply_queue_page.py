@@ -10,44 +10,55 @@ from .ui import e
 STAR = '<svg viewBox="0 0 16 16"><use href="#jh-i-star"/></svg>'
 
 CSS = """
-#aq-ready{margin-top:30px}
-#aq-ready .aq-item{padding:14px 18px;border-top:1px solid var(--gray-300)}
+#aq-ready{margin-top:28px}
+#aq-ready .jh-line{margin-bottom:10px}
+#aq-ready .jh-line h2{display:flex;align-items:baseline;gap:10px}
+#aq-ready .aq-count{font:600 13px var(--sans);color:var(--gray-900)}
+#aq-ready .aq-item{padding:0 16px;border-top:1px solid var(--gray-300)}
 #aq-ready .aq-item:first-child{border-top:0}
-#aq-ready .aq-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-#aq-ready .aq-head b{font-size:15px}
-#aq-ready .aq-meta{color:var(--gray-900);font-size:13px}
-#aq-ready .aq-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;border:1px solid var(--gray-400,var(--gray-300));color:var(--gray-900)}
+#aq-ready .aq-row{display:flex;align-items:center;gap:6px 12px;padding:9px 0;min-width:0}
+#aq-ready .aq-title{font-size:14px;font-weight:600;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
+#aq-ready .aq-meta{color:var(--gray-900);font-size:13px;min-width:0;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#aq-ready .aq-chip{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;border:1px solid var(--gray-400,var(--gray-300));color:var(--gray-900);white-space:nowrap}
 #aq-ready .aq-chip.ready{color:var(--green-700,#15803d);border-color:currentColor}
 #aq-ready .aq-chip.failed{color:var(--red-700,#b91c1c);border-color:currentColor}
+#aq-ready .aq-chip.aq-pct{background:var(--gray-200);color:var(--blue-900);border-color:transparent}
 #aq-ready .aq-spin{width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:aqspin .8s linear infinite}
 @keyframes aqspin{to{transform:rotate(360deg)}}
-#aq-ready .aq-links,#aq-ready .aq-btns{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px;align-items:center}
-#aq-ready .aq-note{margin:8px 0 0;font-size:13px;color:var(--gray-900)}
-#aq-ready details{margin-top:10px}
+#aq-ready .aq-review{flex:none;min-height:30px;padding:3px 12px}
+#aq-ready .aq-more{padding:2px 0 14px}
+#aq-ready .aq-links,#aq-ready .aq-btns{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;align-items:center}
+#aq-ready .aq-note{margin:6px 0 0;font-size:13px;color:var(--gray-900)}
+#aq-ready details{margin-top:8px}
 #aq-ready summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--blue-900)}
 #aq-ready .aq-ans{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:8px 0;border-top:1px solid var(--gray-300);align-items:start}
 #aq-ready .aq-ans:first-of-type{border-top:0}
 #aq-ready .aq-q{font-size:12px;color:var(--gray-900);grid-column:1/-1}
 #aq-ready .aq-a{font-size:14px;white-space:pre-wrap}
 #aq-ready .aq-a.check{color:var(--amber-700,#b45309)}
-#ready-submit{margin:0 0 22px}
+#aq-ready:not(.all) .aq-extra{display:none}
+#aq-ready .aq-all{margin:0;width:100%;border:0;border-top:1px solid var(--gray-300);border-radius:0;background:none;min-height:36px}
+#aq-ready .t-less,#aq-ready.all .t-all{display:none}
+#aq-ready.all .t-less{display:inline}
+@media (max-width:640px){#aq-ready .aq-row{flex-wrap:wrap}#aq-ready .aq-title{max-width:100%;flex-basis:100%}#aq-ready .aq-meta{flex-basis:100%}}
+#ready-submit{margin:22px 0 0}
 #ready-submit .jh-line{align-items:baseline;justify-content:space-between;margin-bottom:10px}
 #ready-submit .jh-box{border:1px solid var(--gray-300);border-radius:14px;overflow:hidden;background:var(--bg-200)}
-#ready-submit .rs-pref{margin:0}
-/* nothing waiting: no empty box, just the quiet notify toggle */
-#ready-submit[data-prepared-count="0"]{margin-bottom:6px}
-#ready-submit[data-prepared-count="0"] h2,#ready-submit[data-prepared-count="0"] .jh-box{display:none}
-#ready-submit[data-prepared-count="0"] .jh-line{justify-content:flex-end;margin:0}
-#ready-submit[data-prepared-count="0"] .rs-pref{color:var(--gray-900);font-size:12px}
-#ready-submit .rs-item{padding:16px 18px;border-top:1px solid var(--gray-300)}
+/* nothing waiting: the whole block disappears (the notify toggle then lives under the hero summary) */
+#ready-submit[data-prepared-count="0"]{display:none}
+#ready-submit .rs-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:10px 16px;border-top:1px solid var(--gray-300)}
 #ready-submit .rs-item:first-of-type{border-top:0}
-#ready-submit .rs-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
-#ready-submit .rs-head strong{font-size:16px}
+#ready-submit .rs-head{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;flex:1 1 260px;min-width:0}
+#ready-submit .rs-head strong{font-size:15px}
 #ready-submit .rs-meta,#ready-submit .rs-wait{color:var(--gray-900);font-size:13px}
+#ready-submit .rs-item p{margin:0;font-size:13px;line-height:1.4}
 #ready-submit .rs-warn{color:var(--amber-700,#b45309);font-weight:600}
-#ready-submit .rs-note{margin:7px 0;font-size:13px;color:var(--gray-900)}
-#ready-submit .rs-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-#ready-submit .rs-pref{display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0 12px}
+#ready-submit .rs-note{flex-basis:100%;color:var(--gray-900)}
+#ready-submit .rs-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+#ready-submit .rs-actions .btn{min-height:30px;padding:3px 12px}
+#ready-submit .rs-pref{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray-900);margin:0}
+.hero-notify{display:inline-flex;margin-top:10px}
+.hero-notify .rs-pref{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--gray-900);margin:0}
 .btn.queuebtn.on{background:var(--gray-200);color:var(--blue-900)}
 .btn.queuebtn.on svg{fill:currentColor}
 """
@@ -59,11 +70,15 @@ let timer=null;
 function load(){if(!host)return;fetch('/apply-queue/section',{cache:'no-store'}).then(r=>r.text()).then(h=>{
  const t=document.createElement('template');t.innerHTML=h;const inner=t.content.querySelector('.aq-inner');
  const body=host.querySelector('.aq-inner');const next=inner?inner.innerHTML:'';
- if(body&&body.innerHTML!==next&&!host.querySelector('details[open]'))body.innerHTML=next;
+ if(body&&body.innerHTML!==next&&!host.querySelector('details[open],.aq-item.open'))body.innerHTML=next;
  host.hidden=!next.trim();
  clearTimeout(timer);if(/data-busy="1"/.test(next))timer=setTimeout(load,3000)}).catch(()=>{})}
 window.addEventListener('aq-changed',()=>setTimeout(load,300));
 host.addEventListener('click',ev=>{
+ const tg=ev.target.closest('[data-aq-toggle]');
+ if(tg){const item=tg.closest('.aq-item'),more=item&&item.querySelector('.aq-more');if(!more)return;
+  const open=more.hidden;more.hidden=!open;item.classList.toggle('open',open);tg.setAttribute('aria-expanded',open);tg.textContent=open?'Hide':'Review';return}
+ if(ev.target.closest('[data-aq-all]')){const on=host.classList.toggle('all');ev.target.closest('[data-aq-all]').setAttribute('aria-expanded',on);return}
  const b=ev.target.closest('[data-aq]');if(!b)return;const job=b.dataset.job,a=b.dataset.aq;
  if(a==='copy'){const txt=b.dataset.text||'';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Copied'),()=>toast('Could not copy - select the text instead'));return}
  if(a==='applied'&&!confirm('Confirm you have submitted this application yourself. This only updates your records.'))return;
@@ -83,12 +98,13 @@ if(host&&host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
  });
  const key='legwork-prepared-notifications';let notify=false;
  try{notify=localStorage.getItem(key)==='1'}catch(e){}
- const toggle=root.querySelector('[data-notify]');if(toggle)toggle.checked=notify;
- toggle?.addEventListener('change',async()=>{notify=toggle.checked;
+ const toggles=[...document.querySelectorAll('[data-notify]')];toggles.forEach(t=>t.checked=notify);
+ const syncHero=n=>{const h=document.getElementById('hero-notify');if(h)h.hidden=Number(n)>0};syncHero(root.dataset.preparedCount);
+ toggles.forEach(toggle=>toggle.addEventListener('change',async()=>{notify=toggle.checked;toggles.forEach(t=>t.checked=notify);
   try{localStorage.setItem(key,notify?'1':'0')}catch(e){}
   if(notify&&'Notification'in window&&Notification.permission==='default'){
-   try{const p=await Notification.requestPermission();if(p!=='granted'){notify=false;toggle.checked=false;try{localStorage.setItem(key,'0')}catch(e){}}}catch(e){}}
- });
+   try{const p=await Notification.requestPermission();if(p!=='granted'){notify=false;toggles.forEach(t=>t.checked=false);try{localStorage.setItem(key,'0')}catch(e){}}}catch(e){}}
+ }));
  let previous=Number(root.dataset.preparedCount||0),knownIds=new Set([...root.querySelectorAll('[data-prepared-app]')].map(x=>x.dataset.preparedApp));
  function poll(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(s=>{
   const count=Number(s.prepared_count||0),latest=s.latest_prepared;
@@ -99,7 +115,7 @@ if(host&&host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
   const arrived=[...freshIds].find(id=>!knownIds.has(id));
   if(arrived&&notify&&'Notification'in window&&Notification.permission==='granted')
    new Notification('Ready for you to submit',{body:(latest?.company||'')+' · '+(latest?.title||'Application')});
-  previous=count;knownIds=freshIds;root.dataset.preparedCount=count;
+  previous=count;knownIds=freshIds;root.dataset.preparedCount=count;syncHero(count);
   fetch('/prepared/section',{cache:'no-store'}).then(r=>r.text()).then(html=>{
    const t=document.createElement('template');t.innerHTML=html;const fresh=t.content.querySelector('#ready-submit');
    const old=root.querySelector('.jh-box'),next=fresh&&fresh.querySelector('.jh-box');if(old&&next)old.innerHTML=next.innerHTML;
@@ -112,26 +128,33 @@ if(host&&host.querySelector('[data-busy="1"]'))timer=setTimeout(load,3000)})();
 """
 
 
-def _item(it: dict) -> str:
+COMPACT_ROWS = 3
+
+
+def _item(it: dict, extra: bool = False) -> str:
     jid, st = it["job_id"], it["state"]
     title, company = it.get("title") or "Role", it.get("company") or ""
     from . import score
     role = score.decorate_likelihood(it, is_read=it.get("is_read"))
-    likelihood = score.likelihood_label(role.get("likelihood"), role["is_read"])
+    likelihood = score.likelihood_label(role.get("likelihood"), role["is_read"], compact=True)
     factors = score.ranking_factors(it)
     factor_text = (f"Ranking factors: fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · "
                    f"location {factors.get('location', 0)} · speed {factors.get('speed', 0)} · "
                    f"track {factors.get('track_bonus', 0)}")
     if not role["is_read"]:
         factor_text = "Estimated likelihood — advert not read yet. " + factor_text
-    chip = {"queued": '<span class="aq-chip"><span class="aq-spin"></span>Waiting to prepare</span>',
-            "preparing": '<span class="aq-chip"><span class="aq-spin"></span>Preparing your CV, letter and answers</span>',
-            "ready": '<span class="aq-chip ready">Ready to check</span>',
+    chip = {"queued": '<span class="aq-chip" title="Waiting its turn to be prepared"><span class="aq-spin"></span>Waiting to prepare</span>',
+            "preparing": '<span class="aq-chip" title="Preparing your CV, letter and answers"><span class="aq-spin"></span>Preparing</span>',
+            "ready": '<span class="aq-chip ready" title="Your CV, letter and answers are ready to check">Ready to check</span>',
             "failed": '<span class="aq-chip failed">Could not prepare</span>'}.get(st, "")
     busy = ' data-busy="1"' if st in ("queued", "preparing") else ""
     btn = lambda act, label, cls="btn": f'<button type="button" class="{cls}" data-aq="{act}" data-job="{e(jid)}">{label}</button>'
-    out = [f'<div class="aq-item" data-job="{e(jid)}"{busy}><div class="aq-head"><b>{e(title)}</b>'
-           f'<span class="aq-meta">{e(company)}</span><span class="aq-chip" title="{e(factor_text)}">{e(likelihood)}</span>{chip}</div>']
+    out = [f'<div class="aq-item{" aq-extra" if extra else ""}" data-job="{e(jid)}" data-state="{e(st)}"{busy}>'
+           f'<div class="aq-row"><b class="aq-title" title="{e(title)}">{e(title)}</b>'
+           f'<span class="aq-meta">{e(company)}</span>'
+           f'<span class="aq-chip aq-pct" title="{e(factor_text)}">{e(likelihood)}</span>{chip}'
+           f'<button type="button" class="btn xs aq-review" data-aq-toggle aria-expanded="false">Review</button></div>'
+           f'<div class="aq-more" hidden>']
     if it.get("note"):
         out.append(f'<p class="aq-note">{e(it["note"])}</p>')
     links, btns = [], []
@@ -158,7 +181,7 @@ def _item(it: dict) -> str:
     if st == "queued":
         btns.append(btn("prepare", "Prepare now"))
     btns.append(btn("remove", "Remove", "btn ghost"))
-    out.append('<div class="aq-btns">' + "".join(btns) + "</div></div>")
+    out.append('<div class="aq-btns">' + "".join(btns) + "</div></div></div>")
     return "".join(out)
 
 
@@ -168,8 +191,11 @@ def fragment(c=None) -> str:
         items = apply_queue.list_queue(c=c)
     except Exception:
         items = []
-    inner = "".join(_item(i) for i in items)
-    return f'<div class="aq-inner">{inner}</div>'
+    inner = "".join(_item(i, extra=n >= COMPACT_ROWS) for n, i in enumerate(items))
+    if len(items) > COMPACT_ROWS:
+        inner += ('<button type="button" class="btn aq-all" data-aq-all aria-expanded="false">'
+                  f'<span class="t-all">Show all ({len(items)})</span><span class="t-less">Show fewer</span></button>')
+    return f'<div class="aq-inner" data-count="{len(items)}">{inner}</div>'
 
 
 def _waiting_text(c=None) -> str:
@@ -235,17 +261,24 @@ def prepared_section(c=None) -> str:
     items = "".join(cards) or '<div class="aq-empty">No filled forms waiting for you.</div>'
     return (f'<section id="ready-submit" aria-labelledby="ready-submit-title" data-prepared-count="{count}">'
             '<div class="jh-line"><h2 id="ready-submit-title">Ready for you to submit</h2>'
-            '<label class="rs-pref"><input type="checkbox" data-notify> Notify me when a form is ready</label></div>'
+            f'<label class="rs-pref"><input type="checkbox" data-notify> Notify me when a form is ready</label></div>'
             f'{msg}<div class="jh-box">{items}</div></section>')
 
 
 def live_fragment(c=None) -> str:
     """Live portion of the apply-queue section (without Today cards)."""
     frag = fragment(c=c)
-    empty = '<div class="aq-inner"></div>' == frag
+    empty = ' data-count="0"' in frag[:40]
+    n = 0 if empty else int(frag.split('data-count="', 1)[1].split('"', 1)[0])
     return (f'<style>{CSS}</style><div id="aq-ready"{" hidden" if empty else ""}>'
-            f'<div class="jh-line"><h2>Ready to apply</h2><span class="aq-meta">Check materials; the browser fills the form for you to submit</span></div>'
+            f'<div class="jh-line"><h2>Ready to apply <span class="aq-count">{n}</span></h2>'
+            f'<span class="aq-meta">Check the materials, then your AI fills the form for you to submit</span></div>'
             f'<div class="jh-box">{frag}</div></div>')
+
+
+def queue_section(c=None) -> str:
+    """Just the apply queue (compact rows) plus the page script; Today shows it below Top matches."""
+    return f'{live_fragment(c=c)}<script>{JS}</script>'
 
 
 def section(c=None) -> str:

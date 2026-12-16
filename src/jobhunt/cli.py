@@ -18,8 +18,10 @@ import datetime as dt
 import io
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import __version__, paths
 
@@ -144,6 +146,9 @@ def cmd_run(a):
 
 def cmd_serve(a):
     from . import app
+    if not paths.prefs_path().exists():
+        print("First time here? The dashboard shows fictional example data. Run `legwork demo` to explore it, "
+              "or `legwork setup` to create your profile.")
     app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch,
              chat_on=not a.no_chat, allow_remote_chat=a.allow_remote_chat)
     return 0
@@ -647,6 +652,86 @@ def cmd_open_ai(a):
     return 0
 
 
+def _update_target(metadata, in_venv=None, editable=None):
+    """Return the safe package spec for an installed Legwork, or a refusal reason."""
+    metadata = metadata if isinstance(metadata, dict) else {}
+    if in_venv is None:
+        in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+    if editable is None:
+        editable = _is_editable_install()
+    if editable:
+        return None, "This is an editable/development checkout; update it with your development workflow."
+    if not in_venv:
+        return None, "Legwork update only runs inside its virtual environment."
+    if metadata.get("kind") in ("editable", "local"):
+        return None, "This install came from a local/editable source; update it with your development workflow."
+    if metadata.get("kind") != "git":
+        return None, "This install has no recorded Git branch to update. Re-run the installer to repair it."
+    repo = metadata.get("repo")
+    branch = metadata.get("branch")
+    if not isinstance(repo, str) or not isinstance(branch, str):
+        return None, "The recorded install source is invalid; re-run the installer to repair it."
+    parsed = urlsplit(repo)
+    if parsed.scheme != "https" or parsed.netloc.lower() != "github.com" or parsed.query or parsed.fragment:
+        return None, "The recorded GitHub repository is invalid; re-run the installer to repair it."
+    repo_path = parsed.path.strip("/")
+    if len(repo_path.split("/")) != 2 or repo_path.endswith(".git") or "@" in repo_path or "\\" in repo_path:
+        return None, "The recorded GitHub repository is invalid; re-run the installer to repair it."
+    if (not branch or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-" for ch in branch)
+            or ".." in branch or "//" in branch or branch.startswith("/") or branch.endswith("/")):
+        return None, "The recorded branch name is invalid; re-run the installer to repair it."
+    return f"jobhunt-engine[mcp,import] @ git+{repo}@{branch}", None
+
+
+def _is_editable_install():
+    """Detect PEP 610 editable installs without relying on a particular pip version."""
+    import importlib.metadata
+
+    try:
+        dist = importlib.metadata.distribution("jobhunt-engine")
+        direct_url = dist.read_text("direct_url.json")
+        return bool(direct_url and json.loads(direct_url).get("dir_info", {}).get("editable"))
+    except (importlib.metadata.PackageNotFoundError, ValueError, OSError):
+        return False
+
+
+def _installed_version():
+    """Read package metadata in a fresh interpreter to avoid stale importlib caches."""
+    result = subprocess.run(
+        [sys.executable, "-c", "from importlib.metadata import version; print(version('jobhunt-engine'))"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else __version__
+
+
+def cmd_update(a):
+    from . import ops
+
+    metadata_path = Path(sys.prefix).parent / "install.json"
+    try:
+        install_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        install_metadata = {}
+    install_metadata.setdefault("kind", "editable" if _is_editable_install() else None)
+    target, reason = _update_target(install_metadata)
+    if reason:
+        print(reason)
+        return 1
+
+    old_version = _installed_version()
+    command = [sys.executable, "-m", "pip", "install", "--upgrade", target]
+    print("Updating Legwork from branch " + install_metadata["branch"] + "...")
+    result = subprocess.run(command, check=False)
+    if result.returncode:
+        return _err("pip install failed; Legwork was not updated successfully.")
+    new_version = _installed_version()
+    print(f"Legwork updated: {old_version} -> {new_version}")
+    print("\nInstall check:")
+    return ops.doctor(network=False)
+
+
 def cmd_doctor(a):
     from . import ops
     print(f"Legwork {__version__}  home: {paths.home()}\n")
@@ -1002,6 +1087,8 @@ def build_parser():
 
     p = add("doctor", cmd_doctor, "Check your install, profile, database and connectivity")
     p.add_argument("--offline", action="store_true", help="skip the network check")
+
+    add("update", cmd_update, "Update this installed Legwork branch and show the old and new versions")
 
     p = add("schedule", cmd_schedule, "Show (or --install) a daily automatic run")
     p.add_argument("--time", default="07:30", help="HH:MM (default 07:30)")
