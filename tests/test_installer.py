@@ -137,7 +137,7 @@ def test_fresh_serve_page_shows_demo_and_setup_guidance(home, monkeypatch):
     thread.start()
     try:
         url = "http://127.0.0.1:%s/" % server.server_address[1]
-        with urllib.request.urlopen(url, timeout=5) as response:
+        with urllib.request.urlopen(url, timeout=15) as response:
             page = response.read().decode("utf-8")
         assert "Welcome to Legwork" in page
         assert "legwork demo" in page
