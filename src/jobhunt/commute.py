@@ -484,7 +484,7 @@ def commutable_postcodes(prefs) -> list:
     """The postcode areas the person will commute into, e.g. ["PL", "TQ"].
 
     location.commutable_postcodes wins when it is set (an entry may be an area or a full postcode).
-    Otherwise the default is derived from location.search_postcode alone ("PL9 7AA" -> ["PL"]), so
+    Otherwise the default is derived from location.search_postcode alone ("EX4 1AA" -> ["EX"]), so
     other postcode areas stay outside unless listed. No postcode and no list -> [] (towns still match)."""
     loc = (prefs or {}).get("location") or {}
     explicit = loc.get("commutable_postcodes")
