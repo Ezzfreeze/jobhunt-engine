@@ -7,27 +7,27 @@ Legwork includes an [MCP](https://modelcontextprotocol.io) server. Once it's con
 ## Install with the MCP extra
 
 ```bash
-pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
 ```
 
-## The easy way: `jobhunt setup`
+## The easy way: `legwork setup`
 
-`jobhunt setup` finds the AI tools you have and offers to connect each one. It shows the exact change first, asks you, backs up any file it edits, and never removes your other MCP servers. Run it again any time; if Legwork is already connected, it changes nothing.
+`legwork setup` finds the AI tools you have and offers to connect each one. It shows the exact change first, asks you, backs up any file it edits, and never removes your other MCP servers. Run it again any time; if Legwork is already connected, it changes nothing.
 
 ```bash
-jobhunt ai                              # what's installed, and is Legwork connected?
-jobhunt setup --connect claude          # connect just one tool
-jobhunt setup --connect all --dry-run   # preview every change without making it
+legwork ai                              # what's installed, and is Legwork connected?
+legwork setup --connect claude          # connect just one tool
+legwork setup --connect all --dry-run   # preview every change without making it
 ```
 
-It registers the **absolute path** to your `jobhunt` program, so apps that don't share your terminal's PATH (like Claude Desktop) can still start it.
+It registers the **absolute path** to your `legwork` program, so apps that don't share your terminal's PATH (like Claude Desktop) can still start it.
 
 ## Connecting by hand
 
 | Tool | How Legwork is registered | File or command |
 |---|---|---|
-| **Claude Code** | its own command | `claude mcp add --scope user jobhunt -- /full/path/to/jobhunt mcp` |
-| **Google Antigravity** (`agy` CLI) | its own command | `agy mcp add jobhunt -- /full/path/to/jobhunt mcp` |
+| **Claude Code** | its own command | `claude mcp add --scope user legwork -- /full/path/to/legwork mcp` |
+| **Google Antigravity** (`agy` CLI) | its own command | `agy mcp add legwork -- /full/path/to/legwork mcp` |
 | **OpenAI Codex CLI** | TOML | `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`), see below |
 | **Gemini CLI** | JSON, `mcpServers` | `~/.gemini/settings.json` |
 | **Claude Desktop** | JSON, `mcpServers` | Windows `%APPDATA%\Claude\claude_desktop_config.json` · macOS `~/Library/Application Support/Claude/claude_desktop_config.json` · Linux `~/.config/Claude/claude_desktop_config.json` |
@@ -39,8 +39,8 @@ JSON tools (Claude Desktop, Cursor, Gemini) take an entry like this:
 ```json
 {
   "mcpServers": {
-    "jobhunt": {
-      "command": "C:\\Users\\you\\jobhunt-env\\Scripts\\jobhunt.exe",
+    "legwork": {
+      "command": "C:\\Users\\you\\legwork-env\\Scripts\\legwork.exe",
       "args": ["mcp"]
     }
   }
@@ -50,18 +50,18 @@ JSON tools (Claude Desktop, Cursor, Gemini) take an entry like this:
 Codex takes:
 
 ```toml
-[mcp_servers.jobhunt]
-command = "/home/you/jobhunt-env/bin/jobhunt"
+[mcp_servers.legwork]
+command = "/home/you/legwork-env/bin/legwork"
 args = ["mcp"]
 ```
 
-Restart a desktop app after changing its config. To keep your data somewhere other than `~/.jobhunt`, add `"env": {"JOBHUNT_HOME": "/path/to/folder"}` (JSON) or `env = { JOBHUNT_HOME = "/path" }` (TOML).
+Restart a desktop app after changing its config. To keep your data somewhere other than `~/.legwork`, add `"env": {"LEGWORK_HOME": "/path/to/folder"}` (JSON) or `env = { LEGWORK_HOME = "/path" }` (TOML).
 
-Any other client that can launch a stdio MCP server works too: the command is `jobhunt mcp`.
+Any other client that can launch a stdio MCP server works too: the command is `legwork mcp`.
 
 ## Reading your CV with AI
 
-During `jobhunt setup` the AI you choose reads your CV once, headlessly. Each tool runs in its own way, in an empty temporary folder, asked for JSON only:
+During `legwork setup` the AI you choose reads your CV once, headlessly. Each tool runs in its own way, in an empty temporary folder, asked for JSON only:
 
 | Tool | How it's run |
 |---|---|
@@ -84,21 +84,21 @@ The dashboard's buttons don't wait for you to open a chat:
     (`claude --bg --chrome --permission-mode auto -n "Legwork: ..."`), started in your Legwork folder. Watch or join it
     with `claude agents` / `claude attach <id>`. It fills the application in the browser and **stops at the review
     page**. You press Submit.
-  - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.jobhunt/data/worker_logs/`). They have
+  - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.legwork/data/worker_logs/`). They have
     no browser, so they prepare the materials: tailored CV and draft answers.
 - One task runs at a time; the next starts when it finishes. If a hand-off fails, Legwork waits 10 minutes before
   retrying and logs the reason once.
 - Everything shows on **Automations** in the run log: *Apply prep (AI hand-off)*, *CV drafts* and each sweep, with
   hand-off, finish and failure rows.
 
-The AI chosen during `jobhunt setup` is the default for all tasks. Override hand-offs or any other task with
-`jobhunt ai set handoffs codex`; run `jobhunt ai` to see every resolved model and why. `ai.worker` remains a
+The AI chosen during `legwork setup` is the default for all tasks. Override hand-offs or any other task with
+`legwork ai set handoffs codex`; run `legwork ai` to see every resolved model and why. `ai.worker` remains a
 read-only legacy value for older preferences. By hand:
 
 ```bash
-jobhunt dispatch status            # what's queued / with your AI
-jobhunt dispatch kick --dry-run    # show the exact command it would run
-jobhunt dispatch finish 12 ok "prepared at the review page"
+legwork dispatch status            # what's queued / with your AI
+legwork dispatch kick --dry-run    # show the exact command it would run
+legwork dispatch finish 12 ok "prepared at the review page"
 ```
 
 ### The one-time "trust this folder" step (Claude Code)
@@ -107,17 +107,17 @@ Claude Code asks you to trust a folder before it will work there on its own. Leg
 folder, so it needs a Yes **once**:
 
 ```bash
-jobhunt open-ai        # opens a normal Claude window in your Legwork folder - answer Yes, then close it
+legwork open-ai        # opens a normal Claude window in your Legwork folder - answer Yes, then close it
 ```
 
-`jobhunt setup` offers this step, the dashboard shows an **Open Claude here** banner until it's done, and
-`jobhunt doctor` reports it. Legwork never answers the question for you and never uses flags that skip it. Queued
+`legwork setup` offers this step, the dashboard shows an **Open Claude here** banner until it's done, and
+`legwork doctor` reports it. Legwork never answers the question for you and never uses flags that skip it. Queued
 tasks start by themselves once it's done. The **Open Claude session** button (top bar) opens the same window any
 time you want to watch or steer the work.
 
 ### Your private notes
 
-Put your own rules and context in `~/.jobhunt/profile/notes.md`, e.g. "never mention my notice period" or
+Put your own rules and context in `~/.legwork/profile/notes.md`, e.g. "never mention my notice period" or
 "company X already said no". Every hand-off tells your AI to read it first, and `get_profile` returns it to MCP
 clients. It lives in your home folder, never in the repo.
 
@@ -158,7 +158,7 @@ Every dashboard page has an **Ask AI** panel on the right. Open it with the top-
 
 | AI | How chat works | What leaves your computer |
 |---|---|---|
-| **Claude Code** | Looks things up live through a restricted Legwork connection (`jobhunt mcp --profile chat`), streams its answer | Your messages and the Legwork data it looks up go to Anthropic |
+| **Claude Code** | Looks things up live through a restricted Legwork connection (`legwork mcp --profile chat`), streams its answer | Your messages and the Legwork data it looks up go to Anthropic |
 | **Ollama** | Looks things up live if the model supports tools; otherwise answers from a summary of your data | Nothing: it runs on this computer |
 | **Codex CLI / Gemini CLI** | Answers from a summary of your data (profile without contact details, top of the board, recent errors). Off until you tick *I understand* in Switch AI: their read-only / plan modes block writes, not reads, so they can still read files on this computer (your CV, notes, other folders) and Gemini can fetch web pages | That summary, your messages and anything they choose to read go to OpenAI / Google |
 | **Antigravity (`agy`)** | Same as Codex, also off until you tick *I understand* (it may load your own MCP servers) | As above, to Google |
@@ -175,15 +175,15 @@ What chat can change: pay floor / target / strong, the board bar, words and empl
 
 **Adverts can contain text aimed at AI.** Advert text is passed to your AI marked as untrusted data. Once your AI has read an advert (or application / run notes) in a conversation, the rest of that conversation counts as having read it, because the text is still in what the AI sees: every card says so, it can't remove a filter, prepare an application or pause an automation, a likelihood it wants to save becomes a card you apply, and a bug report it drafts is kept short and flagged. Start a **New chat** (the ⋯ menu) and ask again if you meant it.
 
-**Help without an AI.** *Help me set up Claude in Chrome* shows the steps and a live checklist (Claude Code installed, `--chrome` available, folder trusted, MCP connected, Chrome installed, last Apply hand-off). **Check my setup** runs `jobhunt doctor`'s checks.
+**Help without an AI.** *Help me set up Claude in Chrome* shows the steps and a live checklist (Claude Code installed, `--chrome` available, folder trusted, MCP connected, Chrome installed, last Apply hand-off). **Check my setup** runs `legwork doctor`'s checks.
 
-**From the terminal:** `jobhunt chat "which three jobs should I apply to today?"` uses the same engine (cards it suggests are applied from the dashboard). `serve --no-chat` hides the panel; a `serve --no-dispatch` dashboard is read-only, so cards can't be applied there.
+**From the terminal:** `legwork chat "which three jobs should I apply to today?"` uses the same engine (cards it suggests are applied from the dashboard). `serve --no-chat` hides the panel; a `serve --no-dispatch` dashboard is read-only, so cards can't be applied there.
 
 How each AI is kept isolated, the HTTP API and the data formats are in [chat.md](chat.md).
 
 ## Ground rules
 
-These are built into the server's instructions and spelled out in [AGENTS.md](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/AGENTS.md):
+These are built into the server's instructions and spelled out in [AGENTS.md](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/AGENTS.md) <!-- REPO-RENAME: update after repository rename -->:
 - **Facts only.** CVs and answers use only what's in your profile.
 - **Never auto-submit.** The person reviews and submits every application.
 - **Read before judging.** A likelihood comes from the full advert, not the title.

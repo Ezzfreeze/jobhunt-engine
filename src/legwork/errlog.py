@@ -1,4 +1,4 @@
-"""One structured, local, append-only error log: ``data/logs/errors.jsonl`` (schema ``jobhunt-err/1``).
+"""One structured, local, append-only error log: ``data/logs/errors.jsonl`` (schema ``legwork-err/1``).
 
 The dashboard server, the MCP child, the CLI, dispatch, automations, chat providers and the browser
 (``POST /clientlog``) all write here. Each line is redacted before it is written (``redact.scrub``),
@@ -23,7 +23,7 @@ import traceback
 
 from . import paths
 
-SCHEMA = "jobhunt-err/1"
+SCHEMA = "legwork-err/1"
 THROTTLE_S = 60
 MAX_BYTES = 1_000_000
 KEEP = 3
@@ -53,7 +53,7 @@ def _frames(exc) -> list[dict]:
     for fs in traceback.extract_tb(exc.__traceback__)[-12:]:
         f = os.path.abspath(fs.filename)
         if f.lower().startswith(pkg.lower()):
-            out.append({"file": "jobhunt/" + os.path.relpath(f, pkg).replace("\\", "/"), "line": fs.lineno,
+            out.append({"file": "legwork/" + os.path.relpath(f, pkg).replace("\\", "/"), "line": fs.lineno,
                         "func": fs.name})
         else:
             out.append({"file": "<external>", "func": fs.name})
@@ -64,7 +64,7 @@ def fingerprint(exc_type: str, where: str, frames: list[dict], msg: str = "") ->
     """Same bug -> same fingerprint. With no stack frames to tell errors apart, the (normalised) start
     of the message is part of it, so different provider failures stay separate lines."""
     w = re.sub(r"#\d+|[0-9a-f]{8,}|\d+", "", where or "")
-    top = [f"{f['file']}:{f.get('func')}" for f in frames if f.get("file", "").startswith("jobhunt/")][-3:]
+    top = [f"{f['file']}:{f.get('func')}" for f in frames if f.get("file", "").startswith("legwork/")][-3:]
     m = "" if top else _msg_key(msg)
     return hashlib.sha1(f"{exc_type}|{w}|{'|'.join(top)}|{m}".encode()).hexdigest()[:10]
 
@@ -231,13 +231,13 @@ class _Handler(logging.Handler):
 
 
 def install(rotate: bool = False) -> None:
-    """Route jobhunt WARNINGs, uncaught exceptions and thread crashes into the error log."""
+    """Route legwork WARNINGs, uncaught exceptions and thread crashes into the error log."""
     if rotate:
         _rotator["on"] = True
     if _installed["on"]:
         return
     _installed["on"] = True
-    lg = logging.getLogger("jobhunt")
+    lg = logging.getLogger("legwork")
     h = _Handler(level=logging.WARNING)
     lg.addHandler(h)
     prev = sys.excepthook

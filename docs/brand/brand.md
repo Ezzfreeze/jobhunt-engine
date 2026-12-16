@@ -5,7 +5,7 @@
 - Always write the product name as **Legwork** (sentence-cased single word).
 - Never write **LegWork**, **LEGWORK**, **Leg-work** or **Leg Work**.
 - Use lowercase `legwork` only when referring literally to the command-line executable (`legwork setup`, `legwork serve`).
-- For backwards compatibility, the Python package (`jobhunt`), the original CLI alias (`jobhunt`), the home folder (`~/.jobhunt`), and the environment variable (`JOBHUNT_HOME`) keep their existing names.
+- For backwards compatibility, the Python package (`legwork`), the original CLI alias (`legwork`), the home folder (`~/.legwork`), and the environment variable (`LEGWORK_HOME`) keep their existing names.
 
 ## Tagline
 
@@ -17,7 +17,7 @@ Legwork is an open-source, local-first job-search assistant for UK job seekers t
 
 ## Logo and assets
 
-All brand assets live in `src/jobhunt/resources/brand/` (mirrored in `docs/brand/`):
+All brand assets live in `src/legwork/resources/brand/` (mirrored in `docs/brand/`):
 
 | File | Variant | Usage |
 |---|---|---|
@@ -31,7 +31,7 @@ All brand assets live in `src/jobhunt/resources/brand/` (mirrored in `docs/brand
 
 **Concept:** A trail of two staggered shoe sole prints (left foot lower-left, right foot stepping ahead upper-right, each composed of a contoured forefoot pad and rounded heel pad separated by a crisp 2-unit arch gap) rising diagonally inside a `6..26` live area on a `32×32` grid. It reads at a glance at both `16 px` and `96 px` as walking, footsteps and steady forward progress — doing the groundwork — while avoiding any side-on boot or ground bar silhouette that could be misread as a skate.
 
-**Options folder (`docs/brand/options/`):** Holds all three round-3 geometric mark candidates (`mark-a.svg` rising footsteps, currently live; `mark-b.svg` even-grid stepped staircase with a top-step marker; `mark-c.svg` geometric legs in brisk rightward mid-stride), each candidate's `-light.svg` variant (`#e8f3dc`) for dark backgrounds, and `sheet.png` comparing every candidate at `96 px`, `16 px` and in light/dark wordmark lockups. All three options use a single `<path d="..."/>` inside `<g fill="...">` on a `32×32` `viewBox`, so swapping another option into the live SVGs (and `MARK` in `src/jobhunt/ui.py`) is a one-line `<path>` replacement.
+**Options folder (`docs/brand/options/`):** Holds all three round-3 geometric mark candidates (`mark-a.svg` rising footsteps, currently live; `mark-b.svg` even-grid stepped staircase with a top-step marker; `mark-c.svg` geometric legs in brisk rightward mid-stride), each candidate's `-light.svg` variant (`#e8f3dc`) for dark backgrounds, and `sheet.png` comparing every candidate at `96 px`, `16 px` and in light/dark wordmark lockups. All three options use a single `<path d="..."/>` inside `<g fill="...">` on a `32×32` `viewBox`, so swapping another option into the live SVGs (and `MARK` in `src/legwork/ui.py`) is a one-line `<path>` replacement.
 
 ## Colour tokens
 
@@ -71,7 +71,7 @@ All brand assets live in `src/jobhunt/resources/brand/` (mirrored in `docs/brand
 - Use `logo-mark-light.svg`, `logo-wordmark-light.svg`, or `logo-mark-mono-white.svg` on dark surfaces, and `logo-mark-mono.svg` (`#000000`) for single-ink print on light paper.
 
 ### Don't
-- Don't write *LegWork*, *LEGWORK*, or rename `jobhunt` package imports / `JOBHUNT_HOME` paths in code or docs.
+- Don't write *LegWork*, *LEGWORK*, or rename `legwork` package imports / `LEGWORK_HOME` paths in code or docs.
 - Don't describe Legwork as an "auto-applier", "application bot", or tool that "applies while you sleep".
 - Don't use exclamation marks, urgency pressure, or inflated promises in UI copy.
 - Don't stretch, rotate, outline, or add drop shadows or gradients to the logo mark.

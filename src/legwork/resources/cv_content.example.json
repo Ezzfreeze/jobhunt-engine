@@ -1,5 +1,5 @@
 {
- "_note": "FICTIONAL example candidate. Create your own with `jobhunt init --from-cv your_cv.pdf` (-> ~/.jobhunt/profile/cv_content.json) and use only real, provable facts.",
+ "_note": "FICTIONAL example candidate. Create your own with `legwork init --from-cv your_cv.pdf` (-> ~/.legwork/profile/cv_content.json) and use only real, provable facts.",
  "name": "Alex Morgan",
  "contact": "Bristol (remote / hybrid or South West)  |  07700 900123  |  alex.morgan@example.com  |  linkedin.com/in/example  |  Full UK licence",
  "rules": {

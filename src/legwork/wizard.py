@@ -1,4 +1,4 @@
-"""`jobhunt init` - write preferences.json (and optionally a cv_content.json skeleton).
+"""`legwork init` - write preferences.json (and optionally a cv_content.json skeleton).
 
 Interactive by default; every question also has a flag, and `--yes` accepts defaults so the
 wizard can run unattended (tests, scripts, an AI assistant driving the CLI).
@@ -162,7 +162,7 @@ def build_prefs(*, name, email="", monitored_email="", phone="", town, nearby=()
 
 
 def run(args) -> int:
-    """Entry for `jobhunt init`. `args` is the argparse namespace from cli.py."""
+    """Entry for `legwork init`. `args` is the argparse namespace from cli.py."""
     interactive = not args.yes
     dest = paths.prefs_path()
     if dest.exists() and not args.force:
@@ -213,7 +213,7 @@ def run(args) -> int:
     dest.write_text(json.dumps(prefs, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"\nSaved {dest}")
     if not paths.cv_content_path().exists():
-        print("Next: create your CV facts - `jobhunt init --from-cv my_cv.pdf --force`, or copy the example:\n"
+        print("Next: create your CV facts - `legwork init --from-cv my_cv.pdf --force`, or copy the example:\n"
               f"      {paths.resource('cv_content.example.json')}\n   -> {paths.cv_content_path()}")
-    print("Then: `jobhunt run` to harvest and score, `jobhunt serve` to open the dashboard.")
+    print("Then: `legwork run` to harvest and score, `legwork serve` to open the dashboard.")
     return 0

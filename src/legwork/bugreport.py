@@ -1,4 +1,4 @@
-"""Bug reports the person reads, edits and submits themselves (schema ``jobhunt-bug/1``).
+"""Bug reports the person reads, edits and submits themselves (schema ``legwork-bug/1``).
 
 The engine assembles the report (environment, recent errors, failed runs, setup checks), redacts
 it and leak-scans the finished Markdown. The person sees exactly that text. "Open GitHub issue"
@@ -19,8 +19,8 @@ import urllib.parse
 
 from . import errlog, paths, redact
 
-REPO = "Ezzfreeze/jobhunt-engine"
-SCHEMA = "jobhunt-bug/1"
+REPO = "Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+SCHEMA = "legwork-bug/1"
 URL_CAP = 7500
 PROSE = ("title", "summary", "steps", "expected", "actual", "assistant_summary")
 UI_ONLY = ("markdown", "leaks", "leak_ok", "include_assistant_summary", "tainted", "_fixed_counts")

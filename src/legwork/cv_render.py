@@ -350,7 +350,7 @@ def preview(content: dict | None = None, template: str | None = None, palette: s
 
 # ---------------------------------------------------------------- PDF via headless Chrome/Edge
 def find_browser() -> str | None:
-    env = os.environ.get("JOBHUNT_BROWSER")
+    env = os.environ.get("LEGWORK_BROWSER")
     if env and Path(env).exists():
         return env
     cands = []
@@ -380,10 +380,10 @@ def html_to_pdf(html_text: str, out: str | os.PathLike, browser: str | None = No
     """Print HTML to an A4 PDF with no browser headers/footers. Raises BrowserNotFound."""
     exe = browser or find_browser()
     if not exe:
-        raise BrowserNotFound("no Chrome/Edge/Chromium found (set JOBHUNT_BROWSER to its path)")
+        raise BrowserNotFound("no Chrome/Edge/Chromium found (set LEGWORK_BROWSER to its path)")
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="jobhunt-cv-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as td:
+    with tempfile.TemporaryDirectory(prefix="legwork-cv-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as td:
         src = Path(td) / "cv.html"
         src.write_text(html_text, encoding="utf-8")
         cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",

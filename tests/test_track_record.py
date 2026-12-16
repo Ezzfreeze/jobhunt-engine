@@ -3,7 +3,7 @@ import html
 import json
 import sqlite3
 
-from jobhunt import track_record
+from legwork import track_record
 
 
 def _connection():
@@ -97,7 +97,7 @@ def test_dataset_excludes_pre_application_closure_from_calibration():
     assert [r["app_id"] for r in rows] == [2]
     assert track_record.dataset_summary(c, today=dt.date(2025, 2, 1))["declined"] == 1
 
-    from jobhunt import outcomes
+    from legwork import outcomes
     c.execute("INSERT INTO app_events VALUES (?,?,?,?,?,?,?)",
               (2, 2, "2025-01-02", "rejected", "gmail", "ref", "not successful"))
     summary = outcomes.compute(c, today=dt.date(2025, 2, 1))
@@ -139,7 +139,7 @@ def test_track_record_page_escapes_user_content_and_includes_calibration_svg():
         "factors": {"source:agency": {"label": '<img src=x onerror=alert(1)>', "n": 8,
                                              "positives": 1, "rate": 0.125, "offset": -0.7, "active": True}},
     }
-    from jobhunt import track_record_page
+    from legwork import track_record_page
     body, _script = track_record_page.build(model, prefs={})
     assert "<svg" in body and "Calibration" in body and "Factors" in body
     assert "<script>alert" not in body and "&lt;script&gt;" in body
@@ -149,7 +149,7 @@ def test_track_record_page_escapes_user_content_and_includes_calibration_svg():
 def test_disabled_pref_omits_board_adjustment_and_old_display_works():
     prefs = {"scoring": {"track_record": False}}
     assert not track_record.enabled(prefs)
-    from jobhunt import jobs_page
+    from legwork import jobs_page
     scored = [{"job_id": "x", "title": "Analyst", "company": "Example", "url": "https://example.test",
                "score": 55, "track": "dream", "workstyle": "remote", "breakdown": {"likelihood": 62},
                "reasons": ["Likelihood 62%"], "excluded": False, "source": "indeed"}]

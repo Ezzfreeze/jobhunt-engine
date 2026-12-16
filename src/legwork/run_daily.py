@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""JobHunt daily orchestrator.
+"""Legwork daily orchestrator.
 
-  jobhunt run                         # harvest (JobSpy when opted in) + score + report
-  jobhunt run --no-harvest            # re-score what is already there
-  jobhunt run --seed my_jobs.json     # also ingest a hand/web-built seed
-  jobhunt run --seed-only my_jobs.json  # score ONLY the seed file
+  legwork run                         # harvest (JobSpy when opted in) + score + report
+  legwork run --no-harvest            # re-score what is already there
+  legwork run --seed my_jobs.json     # also ingest a hand/web-built seed
+  legwork run --seed-only my_jobs.json  # score ONLY the seed file
 
 Pulls from configured sources (Adzuna/Reed/GOV via sources.py when keys are set),
 merges an optional seed file, dedupes, scores, upserts to the DB, and writes the
-daily report (Markdown + HTML) to ~/.jobhunt/reports/.
+daily report (Markdown + HTML) to ~/.legwork/reports/.
 """
 import os, sys, json, argparse, datetime, glob
 
@@ -107,7 +107,7 @@ def detect_application_confirmations(prefs, trigger="schedule"):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="jobhunt run")
+    ap = argparse.ArgumentParser(prog="legwork run")
     ap.add_argument("--seed", help="extra jobs JSON to merge with source pulls")
     ap.add_argument("--seed-only", help="score ONLY this seed file (skip API sources)")
     ap.add_argument("--date", default=datetime.date.today().isoformat())
@@ -156,8 +156,8 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
             raw += load_seed(alert_seed.get("seed"))
             raw = dedupe(raw)
     if not raw and not conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
-        print("No jobs gathered yet. Turn JobSpy on (`jobhunt sources jobspy on`), add a job board "
-              "(`jobhunt sources add-portal`), or pass --seed <file.json>.")
+        print("No jobs gathered yet. Turn JobSpy on (`legwork sources jobspy on`), add a job board "
+              "(`legwork sources add-portal`), or pass --seed <file.json>.")
         return {"scored": 0, "new": 0, "listed": 0, "report": None}
 
     scored = scoremod.score_all(raw, prefs)

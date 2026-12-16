@@ -6,9 +6,9 @@ actually happened to your applications, then adjusts the numbers you see next ti
 It is on the **Track record** page (`/track-record`, More → Track record), and in the terminal:
 
 ```bash
-jobhunt track-record            # the calibration report
-jobhunt track-record --json     # the same numbers as JSON
-jobhunt track-record --recompute  # fit the model again now
+legwork track-record            # the calibration report
+legwork track-record --json     # the same numbers as JSON
+legwork track-record --recompute  # fit the model again now
 ```
 
 Nothing here changes your stored advert reads. It only changes how a likelihood is presented.
@@ -84,7 +84,7 @@ The page and the CLI also tell you what is limiting the model, for example:
 
 ## Turning it off
 
-Set this in `~/.jobhunt/preferences.json` (or where `JOBHUNT_HOME` points):
+Set this in `~/.legwork/preferences.json` (or where `LEGWORK_HOME` points):
 
 ```json
 "scoring": { "track_record": false }

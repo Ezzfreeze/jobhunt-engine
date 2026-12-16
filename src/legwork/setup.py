@@ -1,4 +1,4 @@
-"""`jobhunt setup` - the recommended first-run wizard.
+"""`legwork setup` - the recommended first-run wizard.
 
   1. Find the AI tools on this computer (Claude Code, Codex, Gemini, Antigravity, Claude Desktop,
      Cursor, Ollama).
@@ -62,7 +62,7 @@ class Wizard:
         prefs_exist = paths.prefs_path().exists()
         if prefs_exist and not self.a.force and not self.dry:
             if not self.yes(f"You already have {paths.prefs_path()}. Replace it (a backup is kept)?", False):
-                self.out("Nothing changed. Use `jobhunt init` to edit basics, or `jobhunt setup --force`.")
+                self.out("Nothing changed. Use `legwork init` to edit basics, or `legwork setup --force`.")
                 return 1
 
         # 1. detect
@@ -119,7 +119,7 @@ class Wizard:
                 parsed = cv_ai.parse(cv_path, provider)
                 self.report_cv(parsed)
         else:
-            self.out("  skipped - you can run `jobhunt init --from-cv FILE --force` later")
+            self.out("  skipped - you can run `legwork init --from-cv FILE --force` later")
         g = (parsed or {}).get("grounded") or {}
 
         # 3. basics
@@ -196,7 +196,7 @@ class Wizard:
         self.section("6. Connect Legwork to your AI tools (MCP)")
         self.connect()
 
-        # 7. one-time Claude folder trust (hand-offs run Claude unattended in the JobHunt home)
+        # 7. one-time Claude folder trust (hand-offs run Claude unattended in the Legwork home)
         self.trust_step()
 
         # 8. summary
@@ -279,7 +279,7 @@ class Wizard:
                 self.out(f"  Test search worked ({detail}).")
             else:
                 self.out(f"  The test search didn't work ({detail}). Your keys are kept; check them at {url} "
-                         "and run `jobhunt doctor` later.")
+                         "and run `legwork doctor` later.")
         return True
 
     def ask_sources(self, prefs):
@@ -299,7 +299,7 @@ class Wizard:
         from . import portals
         if portals.bun_exe():
             self.out("\n  Community job boards: boards like NHS Jobs can be added later with")
-            self.out("  `jobhunt sources add-portal <board folder URL>` then `jobhunt sources enable <board> --accept-terms`")
+            self.out("  `legwork sources add-portal <board folder URL>` then `legwork sources enable <board> --accept-terms`")
             self.out("  (see docs/JOB_BOARDS.md).")
         else:
             self.out("\n  Community job boards (such as NHS Jobs) need Bun, which isn't installed. See docs/JOB_BOARDS.md.")
@@ -315,8 +315,8 @@ class Wizard:
             self.out("\n  ! No job source is on, so the daily scan will find nothing until you switch one on:")
             self.out("    - Adzuna (limited free/trial tier; may need a paid plan): https://developer.adzuna.com/")
             self.out("    - Reed (free key): https://www.reed.co.uk/developers")
-            self.out("    - or `jobhunt sources jobspy on`")
-            self.out("    Add keys under sources in your preferences file, or re-run `jobhunt setup --force`.")
+            self.out("    - or `legwork sources jobspy on`")
+            self.out("    Add keys under sources in your preferences file, or re-run `legwork setup --force`.")
 
     def ask_title_excludes(self) -> list[str]:
         """Ask once for optional whole-title words/phrases to block; unattended setup defaults to none."""
@@ -338,7 +338,7 @@ class Wizard:
         on = self.yes("  Switch JobSpy harvesting on?", False)
         self.out("  JobSpy harvest: " + ("ON - keep it to a few searches a day and respect their terms."
                                          if on else
-                                         "off - enable it later with `jobhunt sources jobspy on`"))
+                                         "off - enable it later with `legwork sources jobspy on`"))
         return on
 
     def pick_family(self, label, default):
@@ -401,7 +401,7 @@ class Wizard:
             self.out(f"\n(dry run) would write {dest}" + (f" and {paths.cv_content_path()}" if parsed else ""))
             return
         from . import profile
-        profile.snapshot("before jobhunt setup preferences write")
+        profile.snapshot("before legwork setup preferences write")
         if dest.exists():
             dest.replace(dest.with_suffix(".json.bak"))
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -429,7 +429,7 @@ class Wizard:
             elif self.interactive and self.yes(f"  Connect {t.name}?", t.key in ("claude", "claude-desktop")):
                 chosen.append(t)
         if not chosen:
-            self.out("  none chosen - you can run `jobhunt setup --connect claude` later")
+            self.out("  none chosen - you can run `legwork setup --connect claude` later")
             return
         if self.dry:
             mcp_connect.connect(chosen, dry_run=True, out=self.out)
@@ -451,10 +451,10 @@ class Wizard:
         self.out("  once before it works there on its own. Legwork never answers that question for you.")
         self.out(f"  Folder: {home}")
         if self.dry or not self.interactive:
-            self.out("  Later, run `jobhunt open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")
+            self.out("  Later, run `legwork open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")
             return
         if not self.yes("  Open Claude now in a new window?", True):
-            self.out("  OK - run `jobhunt open-ai` when you're ready. Until then Apply/sweeps wait in the queue.")
+            self.out("  OK - run `legwork open-ai` when you're ready. Until then Apply/sweeps wait in the queue.")
             return
         res = (self.launch or ai_session.open_session)("claude")
         if not res.get("ok"):
@@ -466,7 +466,7 @@ class Wizard:
         if st is True:
             self.out("  ✓ Done - Claude can now take tasks from the dashboard.")
         else:
-            self.out("  Not confirmed yet. Run `jobhunt open-ai` again and answer Yes to the trust question.")
+            self.out("  Not confirmed yet. Run `legwork open-ai` again and answer Yes to the trust question.")
 
     def summary(self, prefs, parsed):
         p = prefs
@@ -477,14 +477,14 @@ class Wizard:
         src = p.get("sources", {})
         st = lambda k: "on" if (src.get(k) or {}).get("enabled") else "off"
         self.out(f"  Sources:        Adzuna {st('adzuna')}, Reed {st('reed')}, "
-                 f"JobSpy {'on' if p.get('harvest', {}).get('jobspy_enabled') else 'off (`jobhunt sources jobspy on`)'}")
+                 f"JobSpy {'on' if p.get('harvest', {}).get('jobspy_enabled') else 'off (`legwork sources jobspy on`)'}")
         if parsed:
             body = json.dumps({k: v for k, v in parsed["content"].items() if k != "_note"})
             todos, unv = body.count("TODO"), body.count("UNVERIFIED")
             self.out(f"  CV facts:       {todos} TODO(s), {unv} UNVERIFIED item(s) to check in {paths.cv_content_path()}")
-        self.out("\nNext:\n  jobhunt demo     look around with fictional data\n"
-                 "  jobhunt run      harvest and score today's roles\n  jobhunt serve    open your dashboard\n"
-                 "  jobhunt doctor   check everything, including your AI connections")
+        self.out("\nNext:\n  legwork demo     look around with fictional data\n"
+                 "  legwork run      harvest and score today's roles\n  legwork serve    open your dashboard\n"
+                 "  legwork doctor   check everything, including your AI connections")
 
 
 def run(args, input_fn=input, out=_out) -> int:

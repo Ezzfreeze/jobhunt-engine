@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rescore every job already in ~/.jobhunt/data/jobs.db with the current score.py.
+"""Rescore every job already in ~/.legwork/data/jobs.db with the current score.py.
 
 Seed files hold the human/Claude advert reads, so changing the formula never reached rows
 already on the board. This rebuilds each job from its DB row and re-applies reads from:
@@ -8,7 +8,7 @@ already on the board. This rebuilds each job from its DB row and re-applies read
 Status (applied/dead/...) is never touched here.
 
   python -m legwork.rescore_db                 # rescore all
-  jobhunt review <job_id> <likelihood> "<reason>" [--gaps a;b] [--haves a;b]
+  legwork review <job_id> <likelihood> "<reason>" [--gaps a;b] [--haves a;b]
 """
 import json, os, re, sqlite3, sys, datetime
 

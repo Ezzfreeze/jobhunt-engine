@@ -16,7 +16,7 @@ Flow (Claude runs this on request):
      Claude saves that text to data/raw_indeed_<track>.txt
   3. `python -m legwork.browser_indeed ingest data/raw_indeed_dream.txt --track dream \
          --seed data/seed_<date>.json`
-  4. `jobhunt run --seed-only data/seed_<date>.json`  -> rescored report
+  4. `legwork run --seed-only data/seed_<date>.json`  -> rescored report
 
 On-demand (not a cron): needs a live browser session, may hit a CAPTCHA, stays
 within your own browsing — no headless evasion.

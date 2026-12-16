@@ -1,6 +1,6 @@
 """Interview prep pages: /prep/<app_id>, /prep/job/<job_id> and /stories (the story bank).
 
-All writes go to POST /prep/action - same-origin AND the X-JobHunt header (like /profile/action),
+All writes go to POST /prep/action - same-origin AND the X-Legwork header (like /profile/action),
 so a cross-site form can't trigger them. Builds run in the background; the page polls
 /prep/status/<key> and reloads when the pack is ready.
 """
@@ -157,7 +157,7 @@ def _mock_card(p: dict) -> str:
         body += '<div class="pp-tx">' + "".join(
             f'<div class="r">{"Interviewer" if m["role"] == "assistant" else "You"}</div><div>{e(m["text"][:1200])}</div>'
             for m in t["messages"][:40]) + "</div>"
-    cli = f"jobhunt mock {p['app_id']}" if p.get("app_id") else f"jobhunt mock --job {p.get('job_id')}"
+    cli = f"legwork mock {p['app_id']}" if p.get("app_id") else f"legwork mock --job {p.get('job_id')}"
     return (f'<section class="panel pp-noprint" id="mock"><div class="ph"><h2>Mock interview</h2>'
             f'<span class="sub">your AI asks the questions and gives feedback</span></div>'
             f'<div class="pp-acts" style="border-top:0"><span class="note">Runs in the Ask AI panel. Nothing can be changed '
@@ -432,7 +432,7 @@ def hub_page() -> tuple[str, str]:
                      f'<div class="when{" soon" if soon else ""}" style="margin-top:8px">{e(r["countdown"])}</div></div>'
                      f'<div>{meter}</div><div class="pw-acts">{act}</div></div>')
     empty = ('<div class="hub-empty">No interviews or screenings yet. When an application moves to screening, assessment or '
-             'interview (log it on the Pipeline board or with <code>jobhunt outcome</code>), it appears here and a prep pack '
+             'interview (log it on the Pipeline board or with <code>legwork outcome</code>), it appears here and a prep pack '
              'is built for it.</div>')
     body = (f'<style>{CSS}{WS_CSS}</style><div class="pw-head"><div><h1>Interview prep</h1><p class="lede">Every screening and '
             f'interview in one place - how soon it is, how ready you are, and what to do next.</p></div>'
@@ -511,7 +511,7 @@ document.querySelectorAll('[data-save-ask]').forEach(b=>b.addEventListener('clic
 
 HUB_JS = r"""
 document.querySelectorAll('[data-hub-build]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Starting…';
- const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
   body:JSON.stringify({action:'build',key:b.dataset.hubBuild})}).then(r=>r.json()).catch(()=>({ok:false}));
  if(!r.ok){b.disabled=false;b.textContent='Start prep';if(window.toast)toast(r.error||'Could not start');return}
  if(window.toast)toast('Your AI is writing the pack…');setTimeout(()=>location.reload(),1500)}));
@@ -549,7 +549,7 @@ document.querySelector('[data-retry]').addEventListener('click',()=>{$('pr-a').v
 document.querySelector('[data-score]').addEventListener('click',async ev=>{const b=ev.currentTarget;const a=$('pr-a').value.trim();
  if(!a){say('Write (or dictate) your answer first');return}b.disabled=true;b.textContent='Scoring…';
  const secs=t0?Math.round((Date.now()-t0)/1000):null;
- const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
   body:JSON.stringify({action:'practice',key:PR.key,qi,answer:a,seconds:secs})}).then(r=>r.json()).catch(()=>({ok:false,error:'no response'}));
  b.disabled=false;b.textContent='Get feedback';clearInterval(tick);tick=null;
  if(!r.ok){say(r.error||'Could not score that');return}
@@ -565,7 +565,7 @@ def _blob(key, building):
 
 JS = r"""
 const PP=JSON.parse(document.getElementById('ppdata').textContent);
-async function pact(action,payload){const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+async function pact(action,payload){const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
  body:JSON.stringify(Object.assign({action,key:PP.key},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
 const say=t=>{if(window.toast)toast(t);else console.log(t)};
@@ -590,7 +590,7 @@ document.querySelectorAll('[data-save-inputs]').forEach(b=>b.addEventListener('c
 document.querySelectorAll('[data-mock]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const r=await pact('mock_start');
  b.disabled=false;if(!r.ok){say(r.error||'Could not start');return}
  if(window.jhChat&&window.jhChat.useConv){await window.jhChat.useConv(r.conv_id);window.jhChat.send('Please start the mock interview.')}
- else say('Ask AI is off here - use: jobhunt mock in a terminal')}));
+ else say('Ask AI is off here - use: legwork mock in a terminal')}));
 document.querySelectorAll('[data-after]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
  const r=await pact('after',{how:v('pa-how'),date:v('pa-date'),next_stage:v('pa-next'),interviewer:v('pa-who'),email:v('pa-email'),notes:v('pa-notes')});
  b.disabled=false;if(r.ok)location.reload();else say(r.error||'Not saved')}));
@@ -643,7 +643,7 @@ def stories_page() -> tuple[str, str]:
 
 
 STORIES_JS = r"""
-async function sact(action,payload){try{const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+async function sact(action,payload){try{const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'HTTP '+r.status}}
  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}catch(e){return {ok:false,error:'Connection lost — refresh to check if drafts finished'}}}
 const say=t=>{if(window.toast)toast(t);else alert(t)};

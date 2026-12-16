@@ -15,8 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from jobhunt import ai_routing, ai_runner, ai_session, chat_providers as cp
-from jobhunt import chat_store, chat_tools, db, dispatch, paths, profile, profile_page
+from legwork import ai_routing, ai_runner, ai_session, chat_providers as cp
+from legwork import chat_store, chat_tools, db, dispatch, paths, profile, profile_page
 
 GW_SPEC = {
     "provider": "claude-gateway",
@@ -81,7 +81,7 @@ def test_claude_gateway_spec_validation_and_crud():
 
 def test_save_env_key_guards_and_sets_process_env(monkeypatch):
     monkeypatch.delenv("MY_CUSTOM_API_KEY", raising=False)
-    for bad_name in ("PATH", "JOBHUNT_HOME", "123BAD", "PLAIN_NAME"):
+    for bad_name in ("PATH", "LEGWORK_HOME", "123BAD", "PLAIN_NAME"):
         with pytest.raises(ValueError):
             ai_routing.save_env_key(bad_name, SECRET, persist=False)
     with pytest.raises(ValueError):
@@ -151,7 +151,7 @@ def test_claude_gateway_ai_runner_injects_env_and_never_stores_key(monkeypatch):
 
 
 def test_dispatch_and_session_use_claude_gateway_for_chrome_handoffs(home, monkeypatch):
-    from jobhunt import demo as demo_mod
+    from legwork import demo as demo_mod
     demo_mod.build(home)
     dispatch._fail.update(msg=None, at=None)
     monkeypatch.setenv("TEST_GW_API_KEY", SECRET)
@@ -281,7 +281,7 @@ def test_profile_page_renders_saved_providers_and_preselects_overrides(home, mon
     assert not errs
     profile.save_prefs(prefs, "override reads")
 
-    from jobhunt import automation, automations_page
+    from legwork import automation, automations_page
     c = db.init_db()
     automation.ensure_tables(c)
     html, _js = automations_page.build(automation.snapshot(c), prefs=prefs)
@@ -293,7 +293,7 @@ def test_profile_page_renders_saved_providers_and_preselects_overrides(home, mon
 
 
 def test_daily_scan_alert_only_shows_get_api_keys_when_keys_missing(home, monkeypatch):
-    from jobhunt import automation, automations_page, demo as demo_mod
+    from legwork import automation, automations_page, demo as demo_mod
     demo_mod.build(home)
     c = db.init_db()
     automation.ensure_tables(c)
@@ -326,7 +326,7 @@ def test_daily_scan_alert_only_shows_get_api_keys_when_keys_missing(home, monkey
 
 
 def test_gmail_imap_in_app_setup_test_and_secret_safety(home, monkeypatch):
-    from jobhunt import automation, automations_page, imap_alerts
+    from legwork import automation, automations_page, imap_alerts
     monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
     monkeypatch.setattr(ai_routing, "_persist_windows_user_env", lambda name, val: True)
 
@@ -386,26 +386,26 @@ def test_gmail_imap_in_app_setup_test_and_secret_safety(home, monkeypatch):
 
 def test_hydrate_user_env_loads_persisted_keys_without_clobbering(monkeypatch):
     monkeypatch.delenv("NEW_SAVED_API_KEY", raising=False)
-    monkeypatch.delenv("JOBHUNT_IMAP_PASSWORD", raising=False)
+    monkeypatch.delenv("LEGWORK_IMAP_PASSWORD", raising=False)
     monkeypatch.setenv("EXISTING_API_KEY", "from-process")
     fake_reg = {
         "NEW_SAVED_API_KEY": "reg-secret-1",
-        "JOBHUNT_IMAP_PASSWORD": "reg-imap-2",
+        "LEGWORK_IMAP_PASSWORD": "reg-imap-2",
         "EXISTING_API_KEY": "reg-older",
         "PATH": "C:\\evil",
-        "JOBHUNT_HOME": "C:\\wrong",
+        "LEGWORK_HOME": "C:\\wrong",
         "PLAIN_VAR": "ignored",
     }
     n = ai_routing.hydrate_user_env(reader=lambda: fake_reg, force=True)
     assert n == 2
     assert os.environ["NEW_SAVED_API_KEY"] == "reg-secret-1"
-    assert os.environ["JOBHUNT_IMAP_PASSWORD"] == "reg-imap-2"
+    assert os.environ["LEGWORK_IMAP_PASSWORD"] == "reg-imap-2"
     assert os.environ["EXISTING_API_KEY"] == "from-process"
     assert "PLAIN_VAR" not in os.environ
 
 
 def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
-    from jobhunt import automation, automations_page, imap_alerts
+    from legwork import automation, automations_page, imap_alerts
     monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
     monkeypatch.delenv("TEST_GW_API_KEY", raising=False)
     # CI machines have no AI CLI installed: pin a worker so the session bar renders the same everywhere
@@ -433,7 +433,7 @@ def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
 
 
 def test_get_automations_includes_recent_runs_and_degraded_ask_ai_button(home):
-    from jobhunt import automation, automations_page, chat_tools
+    from legwork import automation, automations_page, chat_tools
     c = db.init_db()
     automation.ensure_tables(c)
     # Seed an older degraded run followed by a newer successful run
@@ -456,7 +456,7 @@ def test_get_automations_includes_recent_runs_and_degraded_ask_ai_button(home):
 
 
 def test_cv_shorthand_hex_photo_escape_and_rescore_clear(home):
-    from jobhunt import cv_designs, cv_render, cvbuild, rescore_db
+    from legwork import cv_designs, cv_render, cvbuild, rescore_db
     # 3-digit hex normalizes to 6-digit and works in DOCX RGB conversion
     cols, notes = cv_designs.validate_colours({"accent": "#abc"})
     assert cols["accent"] == "#aabbcc" and not notes
@@ -480,7 +480,7 @@ def test_cv_shorthand_hex_photo_escape_and_rescore_clear(home):
 
 
 def test_commute_uk_map_and_commute_save(home):
-    from jobhunt import commute_page
+    from legwork import commute_page
     c = db.init_db()
     html = commute_page.build(c, profile.load_prefs())
     assert 'id="cm-svg"' in html and 'id="cm-rad-in"' in html and 'id="cm-autofill"' in html

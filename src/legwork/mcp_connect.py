@@ -1,4 +1,4 @@
-"""Register `jobhunt mcp` with the AI tools a person ticks during `jobhunt setup`.
+"""Register `legwork mcp` with the AI tools a person ticks during `legwork setup`.
 
 Rules: show exactly what will change, ask before changing anything, back up any file we edit
 (``<file>.bak-<timestamp>``), merge rather than overwrite (other MCP servers are kept), and do
@@ -16,21 +16,21 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-SERVER = "jobhunt"
+SERVER = "legwork"
 
 
 def server_command() -> tuple[str, list[str]]:
     """Absolute command that starts the MCP server, so GUI apps without your PATH can still run it."""
-    exe = shutil.which("jobhunt") or shutil.which("legwork")
+    exe = shutil.which("legwork")
     if not exe:  # running from a venv that isn't activated: use the launcher we were started from
         me = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
         for cand in ([me, me.with_suffix(".exe")] if me else []):
-            if cand and cand.stem.lower() in ("jobhunt", "legwork") and cand.is_file():
+            if cand and cand.stem.lower() == "legwork" and cand.is_file():
                 exe = str(cand)
                 break
     if exe:
         return str(Path(exe).resolve()), ["mcp"]
-    return sys.executable, ["-m", "jobhunt", "mcp"]
+    return sys.executable, ["-m", "legwork", "mcp"]
 
 
 @dataclass

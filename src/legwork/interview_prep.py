@@ -858,7 +858,7 @@ def rules_feedback(answer: str) -> str:
 def cli_mock(key: str, provider=None, input_fn=input, out=print) -> dict:
     p = load_pack(key)
     if not p:
-        raise ValueError("build the prep pack first: jobhunt prep <id>")
+        raise ValueError("build the prep pack first: legwork prep <id>")
     msgs = []
     out(f"Mock interview: {p.get('title')} at {p.get('company')}. Blank line to skip, 'q' to stop.\n")
     for i, q in enumerate(mock_questions(p), 1):
@@ -928,7 +928,7 @@ def thank_you(p: dict, provider=None, banned=None) -> dict:
     to = a.get("email") or ""
     d["mailto"] = "mailto:" + urllib.parse.quote(to) + "?" + urllib.parse.urlencode(
         {"subject": d["subject"], "body": d["body"]}, quote_via=urllib.parse.quote)
-    d["sent"] = False   # JobHunt never sends email - the person opens it in their own mail app
+    d["sent"] = False   # Legwork never sends email - the person opens it in their own mail app
     return d
 
 
@@ -967,7 +967,7 @@ def _auto_today() -> int:
         return 0
 
 
-SERVER = False          # True inside `jobhunt serve`: background builds survive; elsewhere packs are queued
+SERVER = False          # True inside `legwork serve`: background builds survive; elsewhere packs are queued
 STALE_BUILD_MIN = 20    # a "building" pack older than this was interrupted - build it again
 
 
@@ -998,7 +998,7 @@ def kick_pending(provider="auto") -> int:
 
 
 def auto_enabled(prefs=None) -> bool:
-    if os.environ.get("JOBHUNT_AUTO_PREP", "").strip() in ("0", "false", "off", "no"):
+    if os.environ.get("LEGWORK_AUTO_PREP", "").strip() in ("0", "false", "off", "no"):
         return False
     return bool(cfg(prefs).get("auto", True))
 
@@ -1016,7 +1016,7 @@ def auto_trigger(app_id: int, stage: str, background=True, provider="auto", pref
     if background and not SERVER:   # a CLI/MCP process would exit mid-build: queue it for the dashboard instead
         save_pack(dict(existing or {}, key=key, app_id=int(app_id), status="pending",
                        sections=(existing or {}).get("sections") or {}, created_at=(existing or {}).get("created_at") or now()))
-        _log_run(f"app #{app_id}: prep queued - builds when the dashboard runs, or `jobhunt prep {app_id}`", "ok", "auto")
+        _log_run(f"app #{app_id}: prep queued - builds when the dashboard runs, or `legwork prep {app_id}`", "ok", "auto")
         return {"state": "queued"}
     if _auto_today() >= int(cfg(prefs).get("daily_cap", 6)):
         _log_run(f"app #{app_id}: daily prep cap reached - open /prep/{app_id} to build it", "warn", "auto")

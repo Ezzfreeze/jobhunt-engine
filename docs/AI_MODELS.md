@@ -31,20 +31,20 @@ Open **Automations → AI & models** (`/automations#ai-models`) to:
 
 ## Your setup choice is the default
 
-During `jobhunt setup` you choose your default AI (`ai.default`, or legacy `ai.worker`). This AI is the
+During `legwork setup` you choose your default AI (`ai.default`, or legacy `ai.worker`). This AI is the
 default for **every task** unless you override that task under `ai.tasks`:
 
 ```bash
-jobhunt ai                                # see the active routing table
-jobhunt ai set default claude --yes       # switch your default from the CLI
-jobhunt ai set reads ollama:qwen2.5 --yes # override a single task
-jobhunt dispatch status                   # what is queued, and what is with your AI
+legwork ai                                # see the active routing table
+legwork ai set default claude --yes       # switch your default from the CLI
+legwork ai set reads ollama:qwen2.5 --yes # override a single task
+legwork dispatch status                   # what is queued, and what is with your AI
 ```
 
 ## Override per task
 
 Each task can use a different AI on **Automations → AI & models** (or under `ai.tasks` in
-`~/.jobhunt/profile/preferences.json`):
+`~/.legwork/profile/preferences.json`):
 
 | Task | Key (`ai.tasks.<key>`) | Recommended choice |
 |---|---|---|
@@ -58,7 +58,7 @@ Each task can use a different AI on **Automations → AI & models** (or under `a
 | Apply / sweeps hand-offs | `handoffs` | Claude Code or a **Claude gateway** for Chrome form-filling |
 
 Every task also accepts `rules` / `template` (No AI). You can also override a single CLI run with
-`--provider`, for example `jobhunt read --provider ollama`.
+`--provider`, for example `legwork read --provider ollama`.
 
 ## Example: switch off Claude Max while keeping Chrome apply working
 

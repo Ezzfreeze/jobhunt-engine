@@ -8,7 +8,7 @@ This page says plainly what stays, what leaves, and how the boundary is enforced
 
 ## Where your data lives
 
-Everything sits in `~/.jobhunt` (or the folder in the `JOBHUNT_HOME` environment variable). That includes:
+Everything sits in `~/.legwork` (or the folder in the `LEGWORK_HOME` environment variable). That includes:
 
 - your CV facts (`profile/cv_content.json`), your settings (`preferences.json`) and your private notes
   (`profile/notes.md`);
@@ -16,7 +16,7 @@ Everything sits in `~/.jobhunt` (or the folder in the `JOBHUNT_HOME` environment
 - your chat history (`data/chat.db`), kept for 30 days by default;
 - the local error log (`data/logs/errors.jsonl`), redacted as it is written.
 
-Run `jobhunt where` to see the exact paths.
+Run `legwork where` to see the exact paths.
 
 ## What leaves your computer
 
@@ -27,7 +27,7 @@ Only what you send to **your own AI provider**. There is no other outbound traff
 | Your AI reads an advert | The advert text, plus a summary of your CV facts and notes |
 | Your AI drafts a CV, letter, prep pack or answer | Your CV facts, your notes, the advert, and the relevant read |
 | You use the chat panel | Your messages, and the Legwork data the AI looks up |
-| `jobhunt setup` reads your CV | Your CV file, once, if you say yes |
+| `legwork setup` reads your CV | Your CV file, once, if you say yes |
 
 It goes to the company behind the AI you chose (Anthropic, OpenAI or Google), exactly as if you had pasted
 it into their tool. **With Ollama, none of it leaves your computer.** With no AI, nothing is sent at all.
@@ -64,8 +64,8 @@ If you switch on job-alert emails, Legwork logs into your mailbox with an app pa
 - fetches messages with `BODY.PEEK`, so nothing is marked as read;
 - never opens another folder, and never deletes, flags, moves or sends anything.
 
-The password is read only from the `JOBHUNT_IMAP_PASSWORD` environment variable. It is never written to
-`preferences.json`, never printed, and it is scrubbed from logs and bug reports. `jobhunt doctor` shows
+The password is read only from the `LEGWORK_IMAP_PASSWORD` environment variable. It is never written to
+`preferences.json`, never printed, and it is scrubbed from logs and bug reports. `legwork doctor` shows
 only whether alerts are on - never the password.
 
 ## No auto-submit, and no posting
@@ -97,7 +97,7 @@ to file.
 
 Adzuna and Reed API keys can live in `preferences.json` on your machine, or in environment variables
 (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `REED_API_KEY`). Keys are scrubbed from logs, run notes and bug
-reports, and `jobhunt doctor` never prints one.
+reports, and `legwork doctor` never prints one.
 
 ## The dashboard is local
 

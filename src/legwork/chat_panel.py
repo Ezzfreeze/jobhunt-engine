@@ -172,7 +172,7 @@ d.setAttribute('data-chat',s==='open'?'open':'closed');if(w&&+w>=320&&+w<=560)d.
 
 CLIENTLOG = r"""
 (function(){var tok=(document.querySelector('meta[name=jh-token]')||{}).content,sent=0;
-function send(m,src,l,c,st){if(!tok||sent>=10)return;sent++;try{fetch('/clientlog',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt-Token':tok},
+function send(m,src,l,c,st){if(!tok||sent>=10)return;sent++;try{fetch('/clientlog',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':tok},
  body:JSON.stringify({message:String(m||'').slice(0,500),source:String(src||'').split('/').pop().split('?')[0].slice(0,80),line:l||0,col:c||0,stack:String(st||'').slice(0,4000),page:location.pathname})}).catch(function(){})}catch(e){}}
 window.addEventListener('error',function(ev){send(ev.message,ev.filename,ev.lineno,ev.colno,ev.error&&ev.error.stack)});
 window.addEventListener('unhandledrejection',function(ev){var r=ev.reason||{};send('unhandled rejection: '+(r.message||r),'',0,0,r.stack)});})();
@@ -237,7 +237,7 @@ const log=$('jhchat-log'),inp=$('jhchat-in'),sendB=$('jhchat-send'),st=$('jhchat
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 const ss={get:k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}}};
 let S={conv:ls.get('jh-chat-conv'),turn:null,seq:0,streaming:false,ctx:null,state:null,loaded:false,ctrl:null,last:''};
-async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt-Token':TOK},body:JSON.stringify(body||{})});
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':TOK},body:JSON.stringify(body||{})});
  let j={};try{j=await r.json()}catch(e){}j._status=r.status;return j}
 window.jhChatPost=post;
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
@@ -430,7 +430,7 @@ function header(){const s=S.state,p=s.provider||{};$('jhchat-title').textContent
  inp.placeholder=p.key?'Ask anything about your search…':'Chat needs an AI tool – see setup help';
  if(!p.key){pv.textContent='help mode';pv.className='chip c-gray pv'}else if(p.local){pv.textContent='on this computer';pv.className='chip c-green pv'}else{pv.textContent='sends to '+(p.vendor||p.name);pv.className='chip c-gray pv'}
  const bg=$('jhchat-bg');bg.hidden=!s.background;if(s.background)bg.textContent=(p.name||'Your AI')+' is also preparing '+s.background+' application'+(s.background>1?'s':'')+' in the background'}
-async function load(){S.loaded=true;let s;try{s=await post('/chat/state',{conv_id:S.conv})}catch(e){S.loaded=false;log.textContent='';noteMsg('Dashboard stopped – run `jobhunt serve`.');return}
+async function load(){S.loaded=true;let s;try{s=await post('/chat/state',{conv_id:S.conv})}catch(e){S.loaded=false;log.textContent='';noteMsg('Dashboard stopped – run `legwork serve`.');return}
  if(s._status>=400){noteMsg('Chat is unavailable here.');return}S.state=s;S.conv=s.conv_id;ls.set('jh-chat-conv',S.conv);header();log.textContent='';
  const byTurn={};for(const p of s.proposals)(byTurn[p.turn_id]=byTurn[p.turn_id]||[]).push(p);
  const flush=t=>{for(const p of byTurn[t]||[])propCard(p);delete byTurn[t]};let curT=null;
@@ -454,15 +454,15 @@ async function send(text){if(!S.state)await load();if(!S.state)return;const s=S.
  const e0=log.querySelector('.chat-empty');if(e0)e0.remove();S.last=text;const um=userMsg(text);inp.value='';grow();ls.set('jh-chat-draft',null);
  const page={name:CFG.page||'jobs'};if(S.ctx)page.job_id=S.ctx.job_id;
  let r;try{r=await post('/chat/send',{conv_id:S.conv,text,page})}
- catch(e){um.remove();if(!inp.value){inp.value=text;grow()}errRow({text:UNREACH,hint:'Start it again with `jobhunt serve`, then press Retry.',retry:true});return}
+ catch(e){um.remove();if(!inp.value){inp.value=text;grow()}errRow({text:UNREACH,hint:'Start it again with `legwork serve`, then press Retry.',retry:true});return}
  if(r._status===202){S.conv=r.conv_id;ls.set('jh-chat-conv',S.conv);S.turn=r.turn_id;stream(r.turn_id,0);return}
  if(r.error==='busy')noteMsg('Your AI is answering another message.');
  else if(r._status===429)noteMsg('Limit reached – try again at '+new Date((r.retry_at||0)*1000).toTimeString().slice(0,5)+'.');
  else if(r.error==='consent_required'){S.state.consent.given=false;S.pending=text;consentCard()}
  else errRow({text:r.message||r.error||'Could not send',retry:true})}
 async function stream(turn,after){busyUI(true);S.ctrl=new AbortController();let cur=null,res;S.seq=after||0;
- try{res=await fetch('/chat/stream',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt-Token':TOK},body:JSON.stringify({turn_id:turn,after:S.seq}),signal:S.ctrl.signal})}
- catch(e){busyUI(false);noteMsg('Dashboard stopped – run `jobhunt serve`.');return}
+ try{res=await fetch('/chat/stream',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':TOK},body:JSON.stringify({turn_id:turn,after:S.seq}),signal:S.ctrl.signal})}
+ catch(e){busyUI(false);noteMsg('Dashboard stopped – run `legwork serve`.');return}
  const rd=res.body.getReader(),dec=new TextDecoder();let buf='',ended=false;
  const handle=ev=>{if(ev.seq){S.seq=ev.seq;ss.set('jh-chat-seq',turn+':'+ev.seq)}
   switch(ev.e){case 'status':status(ev.label||'Working…');break;

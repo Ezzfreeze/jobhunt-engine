@@ -5,7 +5,7 @@
   reading the dashboard or its token. With ``serve --host 0.0.0.0`` (or a LAN address) the pages are
   meant to be reached from other machines, so only ``/chat/*`` and ``/clientlog`` keep the Host check.
 * ``/chat/*`` and ``/clientlog`` (POST only): exact ``Origin``, ``Sec-Fetch-Site: same-origin`` when
-  present, the per-server-start ``X-JobHunt-Token`` (from the page's ``<meta name="jh-token">``),
+  present, the per-server-start token header (with its previous name accepted for compatibility), from the page,
   ``Content-Type: application/json``, a body cap and token-bucket rate limits.
 
 ``/action`` keeps its existing origin check (requiring the token there is a follow-up).
@@ -115,7 +115,9 @@ def check(handler, port: int, *, chat: bool, expected_token=None) -> tuple[bool,
     sfs = h.get("Sec-Fetch-Site")
     if sfs and sfs != "same-origin":
         return False, 403, "cross-site request"
-    if not hmac.compare_digest((h.get("X-JobHunt-Token") or "").encode(), (expected_token or TOKEN).encode()):
+    from . import compat
+    supplied_token = h.get("X-Legwork-Token") or h.get(compat.LEGACY_TOKEN_HEADER) or ""
+    if not hmac.compare_digest(supplied_token.encode(), (expected_token or TOKEN).encode()):
         return False, 403, "bad token"
     if (h.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
         return False, 403, "content-type must be application/json"

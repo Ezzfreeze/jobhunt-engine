@@ -1,6 +1,6 @@
 """Cover letters: a drafter -> reviewer pipeline with the person's own AI, grounded in their real facts.
 
-    jobhunt cover <job_id> [--tone warm|direct|formal] [--length short|standard|long] [--angle "..."]
+    legwork cover <job_id> [--tone warm|direct|formal] [--length short|standard|long] [--angle "..."]
 
 How a letter is made:
   1. Inputs: the job, the FULL advert (cached by advert reading; fetched first if missing), the

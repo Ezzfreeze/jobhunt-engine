@@ -7,7 +7,7 @@ Anything the profile doesn't say is marked CHECK instead of guessed.
 
 THE PERSON ALWAYS SUBMITS. Nothing here sends, submits or contacts anyone. Once preparation is complete, a
 configured Claude Chrome hand-off may fill the form but stops before Submit. "Mark applied" only records an
-application the person says they submitted themselves (the same log as `jobhunt apply-log`).
+application the person says they submitted themselves (the same log as `legwork apply-log`).
 
 Table ``apply_queue`` (in the main jobs.db): job_id PK, queued_at, state, cv_path, cover_path, answers_json,
 note, updated_at. state: queued | preparing | ready | failed | done | removed.
@@ -493,7 +493,7 @@ def prepare_next(log=lambda *_: None) -> dict | None:
 
 
 def _auto_off() -> bool:
-    return os.environ.get("JOBHUNT_AUTO_APPLYQ") == "0"
+    return os.environ.get("LEGWORK_AUTO_APPLYQ") == "0"
 
 
 def _drain():
@@ -558,7 +558,7 @@ def not_applying(job_id: str) -> dict:
 
 
 def mark_applied(job_id: str) -> dict:
-    """The person says they submitted it. Records it like `jobhunt apply-log` (or upgrades a 'prepared' record)
+    """The person says they submitted it. Records it like `legwork apply-log` (or upgrades a 'prepared' record)
     and closes the queue item. This records only - it never submits anything."""
     c = _conn()
     cur = _row(c, job_id)

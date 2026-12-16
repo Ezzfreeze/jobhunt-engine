@@ -222,7 +222,7 @@ def build(provider=None, log=print) -> dict:
     facts = _facts()
     if not facts.get("roles"):
         return {"stories": [], "method": "none", "flagged": 0,
-                "error": "No CV facts yet - run `jobhunt setup` or fill in your CV on the Profile page."}
+                "error": "No CV facts yet - run `legwork setup` or fill in your CV on the Profile page."}
     text = corpus()
     method = "rules"
     raw = []

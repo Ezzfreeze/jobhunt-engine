@@ -1,4 +1,4 @@
-from jobhunt import jobs_page, score, tools
+from legwork import jobs_page, score, tools
 
 
 def _role(jid, likelihood, points, read, reason=None):
@@ -42,7 +42,7 @@ def test_jobs_page_has_likelihood_and_factors_without_points_headline():
 
 
 def test_state_list_sorts_by_likelihood_and_respects_tie_break():
-    from jobhunt import app
+    from legwork import app
     jobs = [
         {"job_id": "a", "company": "A", "title": "Role A", "score": 91,
          "breakdown_json": '{"likelihood":60}', "reasons_json": "[]"},

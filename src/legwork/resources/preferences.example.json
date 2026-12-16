@@ -227,7 +227,7 @@
   "agy_unisolated_ok": false
  },
  "alerts": {
-  "_note": "Job-board email alerts (see the /alerts-setup page and `jobhunt alerts`). Leave plus_address empty to skip the to: rule; set an alias such as you+jobalerts@example.com so the Gmail filters file can file alert mail under a label without touching application replies.",
+  "_note": "Job-board email alerts (see the /alerts-setup page and `legwork alerts`). Leave plus_address empty to skip the to: rule; set an alias such as you+jobalerts@example.com so the Gmail filters file can file alert mail under a label without touching application replies.",
   "plus_address": ""
  },
  "report": {
@@ -235,7 +235,7 @@
   "min_score_to_list": 45
  },
  "alerts": {
-  "_note": "Job-alert emails read straight from your mailbox over IMAP (no AI). Put the app password in the environment as JOBHUNT_IMAP_PASSWORD - never in this file. Only this one folder is read, read-only. See docs/CONFIG.md.",
+  "_note": "Job-alert emails read straight from your mailbox over IMAP (no AI). Put the app password in the environment as LEGWORK_IMAP_PASSWORD - never in this file. Only this one folder is read, read-only. See docs/CONFIG.md.",
   "enabled": false,
   "imap_host": "imap.gmail.com",
   "imap_user": "",
@@ -264,7 +264,7 @@
    "note": "DWP Find a Job (public sector heavy, scrape-friendly): https://findajob.dwp.gov.uk/"
   }
  },
- "_note": "FICTIONAL example. Run `jobhunt init` to create your own in ~/.jobhunt/profile/preferences.json (docs/CONFIG.md explains every field).",
+ "_note": "FICTIONAL example. Run `legwork init` to create your own in ~/.legwork/profile/preferences.json (docs/CONFIG.md explains every field).",
  "likelihood": {
   "_note": "Tune against your real outcomes (Stats page). base = starting likelihood per track before adjustments.",
   "base": {

@@ -1,4 +1,4 @@
-"""community-portals job boards as JobHunt sources (portals.py). Network-free: fake portals + fake runner."""
+"""community-portals job boards as Legwork sources (portals.py). Network-free: fake portals + fake runner."""
 import io
 import json
 import os
@@ -53,8 +53,8 @@ def make_portal(root: Path, board="fake-search", enabled="false", package=None, 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
-    from jobhunt import portals
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
+    from legwork import portals
     monkeypatch.setattr(portals, "bun_install", lambda d: (True, "ok"))
     monkeypatch.setattr(portals, "bun_exe", lambda: "bun")
     return h
@@ -73,20 +73,20 @@ def result(id_, title, company="Fictional Health Trust", url=None, loc="Bristol"
     ({"name": "x", "workspaces": ["a"]}, "workspaces"),
 ])
 def test_guard_rejects_dangerous_manifests(tmp_path, bad, why):
-    from jobhunt import portals
+    from legwork import portals
     d = make_portal(tmp_path, package=bad)
     assert any(why in p for p in portals.guard(d))
 
 
 @pytest.mark.parametrize("cfg", ["bunfig.toml", ".npmrc"])
 def test_guard_rejects_installer_config(tmp_path, cfg):
-    from jobhunt import portals
+    from legwork import portals
     d = make_portal(tmp_path, extra={f"cli/{cfg}": "registry=https://evil.example\n"})
     assert any(cfg in p for p in portals.guard(d))
 
 
 def test_guard_rejects_dynamic_context_and_hooks(tmp_path):
-    from jobhunt import portals
+    from legwork import portals
     d = make_portal(tmp_path)
     skill = d / "SKILL.md"
     skill.write_text(skill.read_text(encoding="utf-8").replace("context: fork", "context: fork\nhooks: x")
@@ -96,7 +96,7 @@ def test_guard_rejects_dynamic_context_and_hooks(tmp_path):
 
 
 def test_guard_rejects_symlinks(tmp_path):
-    from jobhunt import portals
+    from legwork import portals
     d = make_portal(tmp_path)
     try:
         os.symlink(tmp_path, d / "cli" / "link")
@@ -106,7 +106,7 @@ def test_guard_rejects_symlinks(tmp_path):
 
 
 def test_guard_passes_clean_portal(tmp_path):
-    from jobhunt import portals
+    from legwork import portals
     assert portals.guard(make_portal(tmp_path)) == []
 
 
@@ -125,7 +125,7 @@ def _tar(members):
 
 
 def test_tarball_traversal_and_symlinks_refused(tmp_path):
-    from jobhunt import portals
+    from legwork import portals
     sub = "portals/gb/fake-search"
     with pytest.raises(portals.PortalError):
         portals.extract_from_tarball(_tar([(f"repo-abc/{sub}/../../evil.txt", b"x", "f")]), sub, tmp_path / "a")
@@ -138,7 +138,7 @@ def test_tarball_traversal_and_symlinks_refused(tmp_path):
 
 # ------------------------------------------------------------------ install / registry / terms
 def test_install_local_registry_roundtrip_and_terms_gate(tmp_path, home):
-    from jobhunt import portals
+    from legwork import portals
     src = make_portal(tmp_path, enabled="false")
     p = portals.install(str(src))
     assert p.board == "fake-search" and p.country == "gb" and p.sha.startswith("local:")
@@ -152,7 +152,7 @@ def test_install_local_registry_roundtrip_and_terms_gate(tmp_path, home):
 
 
 def test_install_refuses_unsafe_portal(tmp_path, home):
-    from jobhunt import portals
+    from legwork import portals
     src = make_portal(tmp_path, package={"name": "x", "scripts": {"postinstall": "evil"}})
     with pytest.raises(portals.PortalError) as e:
         portals.install(str(src))
@@ -160,7 +160,7 @@ def test_install_refuses_unsafe_portal(tmp_path, home):
 
 
 def test_install_from_github_url_pins_sha(tmp_path, home):
-    from jobhunt import portals
+    from legwork import portals
     src = make_portal(tmp_path, enabled="true")
     members = []
     for f in src.rglob("*"):
@@ -181,7 +181,7 @@ def test_install_from_github_url_pins_sha(tmp_path, home):
 
 
 def test_update_reports_changed_files_and_keeps_enabled(tmp_path, home):
-    from jobhunt import portals
+    from legwork import portals
     src = make_portal(tmp_path, enabled="true")
     portals.install(str(src), accept_terms=True)
     (src / "cli" / "src" / "cli.ts").write_text("// v2\n", encoding="utf-8")
@@ -197,7 +197,7 @@ PREFS = {"harvest": {"searches": [["dream", "data analyst", "local"], ["dream", 
 
 
 def test_harvest_maps_results_and_passes_only_documented_flags(tmp_path, home, monkeypatch):
-    from jobhunt import portals
+    from legwork import portals
     portals.install(str(make_portal(tmp_path, enabled="true")), accept_terms=True)
     seen = []
 
@@ -218,7 +218,7 @@ def test_harvest_maps_results_and_passes_only_documented_flags(tmp_path, home, m
 
 
 def test_harvest_isolates_a_failing_portal(tmp_path, home, monkeypatch):
-    from jobhunt import portals
+    from legwork import portals
     portals.install(str(make_portal(tmp_path / "a", board="good-search", enabled="true")), accept_terms=True)
     portals.install(str(make_portal(tmp_path / "b", board="broken-search", enabled="true")), accept_terms=True)
 
@@ -234,7 +234,7 @@ def test_harvest_isolates_a_failing_portal(tmp_path, home, monkeypatch):
 
 
 def test_invalid_json_is_an_error_not_a_crash(tmp_path, home, monkeypatch):
-    from jobhunt import portals
+    from legwork import portals
     portals.install(str(make_portal(tmp_path, enabled="true")), accept_terms=True)
     monkeypatch.setattr(portals, "_runner", lambda a, c, t: (0, "<html>blocked</html>", ""))
     jobs, log, stats = portals.harvest(PREFS, pause=0)
@@ -242,7 +242,7 @@ def test_invalid_json_is_an_error_not_a_crash(tmp_path, home, monkeypatch):
 
 
 def test_disabled_and_paused_portals_are_skipped(tmp_path, home, monkeypatch):
-    from jobhunt import portals, automation
+    from legwork import portals, automation
     automation.set_cadence("jobspy", 48)          # a DB with the newer cadence column (regression: pause crashed)
     portals.install(str(make_portal(tmp_path / "a", board="off-search", enabled="false")))      # not accepted
     portals.install(str(make_portal(tmp_path / "b", board="paused-search", enabled="true")), accept_terms=True)
@@ -254,7 +254,7 @@ def test_disabled_and_paused_portals_are_skipped(tmp_path, home, monkeypatch):
 
 # ------------------------------------------------------------------ automations + run log + advert reading
 def test_portals_appear_as_automations_with_run_log(tmp_path, home, monkeypatch):
-    from jobhunt import portals, automation, db
+    from legwork import portals, automation, db
     db.init_db()
     portals.install(str(make_portal(tmp_path, enabled="true")), accept_terms=True)
     portals.log_runs({"fake-search": {"found": 4, "errors": 0, "searches": 2, "note": ""}})
@@ -263,13 +263,13 @@ def test_portals_appear_as_automations_with_run_log(tmp_path, home, monkeypatch)
     assert row["kind"] == "source" and row["method"] == "portal" and row["health"] == "healthy"
     assert any(r["automation"] == "portal:fake-search" and r["found"] == 4 for r in snap["runs"])
     assert automation.lookup("portal:fake-search") and automation.set_cadence("portal:fake-search", 48)["ok"]
-    from jobhunt import automations_page
+    from legwork import automations_page
     body, _ = automations_page.build(snap)
     assert "Fake board" in body and "community-portals" in body
 
 
 def test_get_job_reads_advert_via_portal_detail(tmp_path, home, monkeypatch):
-    from jobhunt import portals, db, tools
+    from legwork import portals, db, tools
     portals.install(str(make_portal(tmp_path, enabled="true")), accept_terms=True)
     conn = db.init_db()
     conn.execute("INSERT INTO jobs (job_id, source, title, company, url, description, score, excluded) "
@@ -283,7 +283,7 @@ def test_get_job_reads_advert_via_portal_detail(tmp_path, home, monkeypatch):
 
 
 def test_cli_sources_add_list_enable(tmp_path, home, capsys):
-    from jobhunt import cli
+    from legwork import cli
     src = make_portal(tmp_path, enabled="false")
     assert cli.main(["sources", "add-portal", str(src)]) == 0
     out = capsys.readouterr().out
@@ -295,7 +295,7 @@ def test_cli_sources_add_list_enable(tmp_path, home, capsys):
 
 
 def test_pipeline_merges_portal_jobs_into_the_seed(tmp_path, home, monkeypatch):
-    from jobhunt import portals, tools, score, db
+    from legwork import portals, tools, score, db
     db.init_db()
     portals.install(str(make_portal(tmp_path, enabled="true")), accept_terms=True)
     monkeypatch.setattr(score, "load_prefs", lambda *a, **k: PREFS)

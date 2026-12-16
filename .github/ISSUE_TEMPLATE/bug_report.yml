@@ -35,5 +35,5 @@ body:
   - type: textarea
     id: error_log
     attributes:
-      label: Error log (jobhunt-bug/1 JSON)
+      label: Error log (legwork-bug/1 JSON)
       render: json

@@ -4,7 +4,7 @@
   python -m legwork.cv_batch                         # Indeed jobs (indeed-browser + email-alert)
   python -m legwork.cv_batch --sources reed          # just Reed
   python -m legwork.cv_batch --all                   # every non-excluded board job
-Each CV is tailored by track (headline / skills / experience) and lands in ~/.jobhunt/cv/.
+Each CV is tailored by track (headline / skills / experience) and lands in ~/.legwork/cv/.
 Once the files exist, the dashboard shows the 'Tailored CV' thumbnail on those cards.
 """
 import sys, os, argparse
@@ -43,7 +43,7 @@ def main():
         out = cvmod.build(j)
         built += 1
         print(f"  {j.get('likelihood_label', '—'):>12} {str(j.get('track'))[:5]:5} {str(j.get('title'))[:40]:40} @ {str(j.get('company'))[:18]:18} -> {os.path.basename(out['pdf'])}")
-    print(f"\nBuilt {built} tailored CVs (docx + pdf) in ~/.jobhunt/cv/  (skipped {skipped} other-source jobs).")
+    print(f"\nBuilt {built} tailored CVs (docx + pdf) in ~/.legwork/cv/  (skipped {skipped} other-source jobs).")
 
 
 if __name__ == "__main__":

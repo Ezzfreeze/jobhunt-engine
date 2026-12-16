@@ -1,9 +1,9 @@
-"""The structured local error log (data/logs/errors.jsonl, schema jobhunt-err/1)."""
+"""The structured local error log (data/logs/errors.jsonl, schema legwork-err/1)."""
 import json
 import subprocess
 import sys
 
-from jobhunt import errlog, paths
+from legwork import errlog, paths
 
 
 def _lines():
@@ -21,17 +21,17 @@ def test_record_schema_frames_and_redaction(in_demo):
         eid = errlog.record("dispatch", "exception", None, e, where="dispatch:apply#42", ctx={"exit_code": 1,
                                                                                              "stderr_tail": "token=abc123secret"})
     d = _lines()[-1]
-    assert d["schema"] == "jobhunt-err/1" and d["id"] == eid and eid.startswith("E-")
+    assert d["schema"] == "legwork-err/1" and d["id"] == eid and eid.startswith("E-")
     assert d["component"] == "dispatch" and d["exc_type"] == "ValueError"
     assert "alex.morgan" not in d["message"] and "<EMAIL_1>" in d["message"] and "alexm" not in d["message"]
     assert "<SECRET>" in d["ctx"]["stderr_tail"] and d["ctx"]["exit_code"] == 1
-    assert d["frames"] and all(f["file"] == "<external>" or f["file"].startswith("jobhunt/") for f in d["frames"])
+    assert d["frames"] and all(f["file"] == "<external>" or f["file"].startswith("legwork/") for f in d["frames"])
     assert {"file": "<external>", "func": "_boom"} in d["frames"]   # tests are outside the package
     assert len(json.dumps(d)) < 8000
 
 
 def test_fingerprint_stable_and_ignores_ids():
-    fr = [{"file": "jobhunt/dispatch.py", "line": 1, "func": "kick"}]
+    fr = [{"file": "legwork/dispatch.py", "line": 1, "func": "kick"}]
     assert errlog.fingerprint("X", "dispatch:apply#42", fr) == errlog.fingerprint("X", "dispatch:apply#7", fr)
     assert errlog.fingerprint("X", "a", fr) != errlog.fingerprint("Y", "a", fr)
 
@@ -62,18 +62,18 @@ def test_rotation(home, monkeypatch):
 
 
 def test_concurrent_appends_from_two_processes(home):
-    code = ("import sys;from jobhunt import errlog\n"
+    code = ("import sys;from legwork import errlog\n"
             "for i in range(60): errlog.record('cli','warning','p'+sys.argv[1]+' '+str(i)*50, where='w'+'ab'[int(sys.argv[1])-1]+chr(97+i%26)+chr(97+i//26))")
     ps = [subprocess.Popen([sys.executable, "-c", code, str(n)]) for n in (1, 2)]
     for p in ps:
         assert p.wait(60) == 0
     lines = paths.errors_log().read_text(encoding="utf-8").splitlines()
     assert len(lines) == 120
-    assert all(json.loads(x)["schema"] == "jobhunt-err/1" for x in lines)
+    assert all(json.loads(x)["schema"] == "legwork-err/1" for x in lines)
 
 
 def test_get_wrapper_500_has_error_id(chat_server, monkeypatch):
-    from jobhunt import stats_page
+    from legwork import stats_page
     cl = chat_server()
     monkeypatch.setattr(stats_page, "build_shell", lambda *a: 1 / 0)
     code, body = cl.get("/stats")
@@ -92,7 +92,7 @@ def test_clientlog_writes_client_component(chat_server):
 
 
 def test_failed_run_lands_in_errlog(home):
-    from jobhunt import automation
+    from legwork import automation
     automation.log_run(automation.conn(), "gmail", None, None, "captcha wall", "failed", "manual")
     rec = _lines()[-1]
     assert rec["kind"] == "failed_run" and rec["where"] == "automation:gmail"

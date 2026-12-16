@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt import browser_bridge as bridge
+from legwork import browser_bridge as bridge
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "extension"
@@ -95,7 +95,7 @@ def test_dashboard_handler_serves_ext_routes_with_token_loopback_and_origin_chec
     import urllib.error
     import urllib.request
 
-    from jobhunt import browser_bridge
+    from legwork import browser_bridge
 
     base = dashboard_server
     no_token = urllib.request.Request(base + "/ext/status")
@@ -144,15 +144,15 @@ def test_action_rejects_companion_operations_without_page_token(home, dashboard_
     req = urllib.request.Request(dashboard_server + "/action", data=json.dumps({"action": "companion_token"}).encode(),
                                  headers={"Content-Type": "application/json",
                                           "Origin": dashboard_server,
-                                          "X-JobHunt-Token": "wrong"}, method="POST")
+                                          "X-Legwork-Token": "wrong"}, method="POST")
     with pytest.raises(urllib.error.HTTPError) as denied:
         urllib.request.urlopen(req)
     assert denied.value.code == 403
 
 
 def test_dashboard_only_exposes_companion_token_after_click_action(home):
-    from jobhunt import automation, automations_page, db, ui
-    from jobhunt import web_guard
+    from legwork import automation, automations_page, db, ui
+    from legwork import web_guard
 
     c = db.init_db()
     automation.ensure_tables(c)

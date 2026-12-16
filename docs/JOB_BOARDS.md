@@ -11,32 +11,32 @@ Credit where it's due: the board collection, its CLI contract and its safety rul
 bun --version
 
 # 2. Pick a board: https://github.com/ai-job-search-dev/community-portals/tree/main/portals
-jobhunt sources add-portal https://github.com/ai-job-search-dev/community-portals/tree/main/portals/gb/nhsjobs-search
+legwork sources add-portal https://github.com/ai-job-search-dev/community-portals/tree/main/portals/gb/nhsjobs-search
 
 # 3. Read the terms it prints, then switch it on
-jobhunt sources enable nhsjobs --accept-terms
+legwork sources enable nhsjobs --accept-terms
 
 # 4. Try it now (or just wait for your daily run)
-jobhunt sources run nhsjobs
+legwork sources run nhsjobs
 ```
 
 A local folder works too, for example a clone of community-portals or a board you're building:
 
 ```bash
-jobhunt sources add-portal ~/code/community-portals/portals/gb/nhsjobs-search
+legwork sources add-portal ~/code/community-portals/portals/gb/nhsjobs-search
 ```
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `jobhunt sources` / `list` | Installed boards, where each came from (pinned commit), enabled or not, Bun version |
-| `jobhunt sources add-portal <url\|path> [--accept-terms]` | Fetch, safety-check, install, and print the board's terms |
-| `jobhunt sources show <board>` | Description, query syntax, documented flags, quoted terms |
-| `jobhunt sources enable <board> --accept-terms` / `disable <board>` | Switch a board on or off |
-| `jobhunt sources update [<board>]` | Re-fetch the latest version, re-run the safety checks, list changed files |
-| `jobhunt sources run [<board>] [--no-score]` | Harvest enabled boards now, then score |
-| `jobhunt sources remove <board>` | Uninstall |
+| `legwork sources` / `list` | Installed boards, where each came from (pinned commit), enabled or not, Bun version |
+| `legwork sources add-portal <url\|path> [--accept-terms]` | Fetch, safety-check, install, and print the board's terms |
+| `legwork sources show <board>` | Description, query syntax, documented flags, quoted terms |
+| `legwork sources enable <board> --accept-terms` / `disable <board>` | Switch a board on or off |
+| `legwork sources update [<board>]` | Re-fetch the latest version, re-run the safety checks, list changed files |
+| `legwork sources run [<board>] [--no-score]` | Harvest enabled boards now, then score |
+| `legwork sources remove <board>` | Uninstall |
 
 `<board>` can be written with or without `-search` (`nhsjobs` or `nhsjobs-search`).
 
@@ -52,7 +52,7 @@ jobhunt sources add-portal ~/code/community-portals/portals/gb/nhsjobs-search
 - **Results** become jobs with source `portal:<board>`, and are scored and stored like any other role.
 - **Advert reading:** when you, your AI or the dashboard opens a portal job with no advert text, Legwork runs the board's own `detail` command once and keeps the text, so likelihood scoring can read it.
 - **Automations page:** every installed board is its own row, with health, a run log (roles found per harvest), Run now, Pause and cadence. A board that breaks is logged and skipped; the others carry on.
-- **`jobhunt doctor`** shows the Bun version, each board's safety-check result, and its last run.
+- **`legwork doctor`** shows the Bun version, each board's safety-check result, and its last run.
 
 ## Safety model
 

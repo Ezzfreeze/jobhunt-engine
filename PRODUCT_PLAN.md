@@ -27,7 +27,7 @@ progress** is partly built; **next** has not started.
 
 - **One headline likelihood percentage.** Rows show points and a percentage side by side (design audit P2-9).
   Show one number, labelled "(from title only)" when the advert has not been read.
-- **Commute check - done (13 Dec).** Office days are read from each advert (`commute.py`, Commute tab, `jobhunt commute`); roles you can't reach are skipped before reading and flagged. Next: travel-time estimates instead of a town/postcode list.
+- **Commute check - done (13 Dec).** Office days are read from each advert (`commute.py`, Commute tab, `legwork commute`); roles you can't reach are skipped before reading and flagged. Next: travel-time estimates instead of a town/postcode list.
 - **AI routing per task.** Per-task keys exist (`review.provider`, `cover.provider`, `cv.design_provider`,
   `interview_prep.provider`, `insights.provider`, `chat.provider`). Add one place to set them, backed by
   `ai_routing.py` (not on this branch yet).

@@ -676,7 +676,7 @@ def delete(name: str, confirm: bool = False) -> dict:
 def export(name: str) -> dict:
     p = _saved(name)
     m = json.loads((p / "manifest.json").read_text(encoding="utf-8"))
-    return {"jobhunt_cv_design": 1, "title": m.get("title"), "summary": m.get("description"),
+    return {"legwork_cv_design": 1, "title": m.get("title"), "summary": m.get("description"),
             "layout": json.loads((p / "layout.json").read_text(encoding="utf-8")), "colours": m.get("colours"),
             "fonts": m.get("fonts"), "base_palette": m.get("base_palette"),
             "css": (p / "design.css").read_text(encoding="utf-8"), "created_from": m.get("created_from") or []}
@@ -691,7 +691,7 @@ def import_design(bundle) -> str:
             bundle = json.loads(bundle)
         except ValueError:
             raise DesignError(["that isn't a CV design file (expected JSON)"])
-    if not isinstance(bundle, dict) or bundle.get("jobhunt_cv_design") != 1:
+    if not isinstance(bundle, dict) or bundle.get("legwork_cv_design") != 1:
         raise DesignError(["that isn't a Legwork CV design file"])
     v = _version_from({"layout": bundle.get("layout"), "colours": bundle.get("colours"), "fonts": bundle.get("fonts"),
                        "css": bundle.get("css"), "name": bundle.get("title"), "summary": bundle.get("summary")},

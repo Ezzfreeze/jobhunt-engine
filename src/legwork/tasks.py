@@ -2,10 +2,10 @@
 """CLI over the agent_tasks queue. The dashboard buttons enqueue tasks; Claude
 drains them when in-session.
 
-  jobhunt tasks list                 # pending tasks (JSON)
-  jobhunt tasks list --status all
-  jobhunt tasks done 7 --result "CV at ~/.jobhunt/cv/..."
-  jobhunt tasks fail 7 --result "site blocked"
+  legwork tasks list                 # pending tasks (JSON)
+  legwork tasks list --status all
+  legwork tasks done 7 --result "CV at ~/.legwork/cv/..."
+  legwork tasks fail 7 --result "site blocked"
 """
 import sys, os, json, argparse
 from . import db as dbmod

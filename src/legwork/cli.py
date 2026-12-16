@@ -1,4 +1,4 @@
-"""Legwork command line (`legwork` or `jobhunt`).
+"""Legwork command line (`legwork`).
 
     legwork setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
     legwork init                 plain setup with flags (no AI)
@@ -8,7 +8,7 @@
     legwork mcp                  let your AI assistant drive it (MCP server)
 
 Legwork does the legwork. You make the call.
-Run `legwork <command> -h` (or `jobhunt <command> -h`) for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
+Run `legwork <command> -h` for details. Your data lives in ~/.legwork (or $LEGWORK_HOME).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def cmd_init(a):
 
 
 def _jobspy_default_off():
-    """`jobhunt init` has no JobSpy question, so a NEW home records the safe default: off.
+    """`legwork init` has no JobSpy question, so a NEW home records the safe default: off.
 
     Without this its fresh preferences.json would have no key and look like a home from before the
     opt-in, which jobspy_harvest.enabled() counts as ON on purpose."""
@@ -57,8 +57,8 @@ def _jobspy_default_off():
     if jobspy_harvest.PREF_KEY in (prefs.get("harvest") or {}):
         return
     prefs.setdefault("harvest", {})[jobspy_harvest.PREF_KEY] = False
-    profile.save_prefs(prefs, "`jobhunt init`: JobSpy off by default")
-    print("JobSpy harvesting: off by default - `jobhunt sources jobspy on` switches it on "
+    profile.save_prefs(prefs, "`legwork init`: JobSpy off by default")
+    print("JobSpy harvesting: off by default - `legwork sources jobspy on` switches it on "
           "(read the terms warning).")
 
 
@@ -97,7 +97,7 @@ def cmd_demo(a):
     res = demo.build(a.home)
     print(f"Demo home: {res['home']}  (your own Legwork home, {real}, is untouched)")
     if a.no_serve:
-        print(f"Open it later with:  JOBHUNT_HOME={res['home']} jobhunt serve")
+        print(f"Open it later with:  LEGWORK_HOME={res['home']} legwork serve")
         return 0
     from . import app
     app.main(port=a.port, open_browser=not a.no_browser)
@@ -112,7 +112,7 @@ def cmd_harvest(a):
     out, jobs, log = jobspy_harvest.run(a.hours, a.per, a.sites.split(","), a.out)
     print("\n".join(log))
     print(f"{len(jobs)} jobs -> {out}")
-    print("Next: `jobhunt run --no-harvest --seed " + out + "` to score them (or just `jobhunt run`).")
+    print("Next: `legwork run --no-harvest --seed " + out + "` to score them (or just `legwork run`).")
     return 0
 
 
@@ -140,7 +140,7 @@ def cmd_run(a):
             log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] done\n")
             log_f.close()
     if not a.log:
-        print("\nOpen the board: `jobhunt serve`" if res.get("scored") else "")
+        print("\nOpen the board: `legwork serve`" if res.get("scored") else "")
     return 0
 
 
@@ -161,7 +161,7 @@ def cmd_board(a):
         _print_json(rows)
         return 0
     if not rows:
-        print("Board is empty - run `jobhunt run` (or `jobhunt demo` to look around).")
+        print("Board is empty - run `legwork run` (or `legwork demo` to look around).")
     for r in rows:
         factors = r.get("ranking_factors") or {}
         factor_text = (f"fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · loc {factors.get('location', 0)} · "
@@ -215,7 +215,7 @@ def cmd_cv(a):
     for n in res.get("notes", []):
         print("note:", n)
     if res["using_fictional_example"]:
-        print("note: no cv_content.json yet, so this used the fictional example. Run `jobhunt init --from-cv`.")
+        print("note: no cv_content.json yet, so this used the fictional example. Run `legwork init --from-cv`.")
     return 0
 
 
@@ -268,7 +268,7 @@ def cmd_style(a):
         return 0
     rows = cover_letter.list_style_samples()
     if not rows:
-        print("No writing samples yet. Add a past cover letter or a paragraph you wrote: jobhunt style add <file>")
+        print("No writing samples yet. Add a past cover letter or a paragraph you wrote: legwork style add <file>")
     for r in rows:
         print(f"  {r['name']:30s} {r['chars']:>6} chars")
     return 0
@@ -280,7 +280,7 @@ def cmd_templates(a):
     if getattr(a, "mine", False):
         ts = [t for t in ts if t.get("mine")]
         if not ts and not a.json:
-            print('No saved designs yet. Make one: jobhunt cv-design "two columns, navy sidebar" --save "My design"')
+            print('No saved designs yet. Make one: legwork cv-design "two columns, navy sidebar" --save "My design"')
             return 0
     if a.json:
         _print_json([{k: v for k, v in t.items() if k != "palette_colours"} for t in ts])
@@ -290,7 +290,7 @@ def cmd_templates(a):
         flag = "ATS-safe" if t["ats_safe"] else "visual  "
         print(f"  {t['name']:10s} {flag}  {(t.get('title') + ' - ') if t.get('mine') else ''}{t['description']}")
         print(f"  {'':10s}           palettes: {', '.join(t['palettes'])}")
-    print("\nUse: jobhunt cv [job_id] --template <name> --palette <name> [--photo me.jpg]")
+    print("\nUse: legwork cv [job_id] --template <name> --palette <name> [--photo me.jpg]")
     print('Default: set "cv": {"template": ..., "palette": ...} in preferences.json')
     return 0
 
@@ -323,9 +323,9 @@ def cmd_cv_design(a):
         except cv_designs.DesignError as e:
             print("Not saved: " + "; ".join(e.problems))
             return 1
-        print(f"Saved as template '{name}'. Use it: jobhunt cv <job_id> --template {name} --palette custom")
+        print(f"Saved as template '{name}'. Use it: legwork cv <job_id> --template {name} --palette custom")
     else:
-        print(f'Refine: jobhunt cv-design "<change>" --draft {d["id"]}   Save: add --save "<name>" (or use CV Studio)')
+        print(f'Refine: legwork cv-design "<change>" --draft {d["id"]}   Save: add --save "<name>" (or use CV Studio)')
     return 0
 
 
@@ -381,7 +381,7 @@ def cmd_commute(a):
         print("Commute check: OFF (location.commute_check = false in preferences.json).")
     counts = commute.counts(rows, prefs)
     if not rows:
-        print("No open roles to classify - run `jobhunt run` first.")
+        print("No open roles to classify - run `legwork run` first.")
         return 0
     for r in rows:
         v = commute.verdict_key(r.get("verdict"))
@@ -405,7 +405,7 @@ def cmd_skip(a):
     if not res.get("ok"):
         return _err(res["error"])
     print(f"Skipped '{res['title']}' (feedback #{res['id']}). The advert reader will calibrate similar roles."
-          f"  Undo: jobhunt feedback remove {res['id']}")
+          f"  Undo: legwork feedback remove {res['id']}")
     return 0
 
 
@@ -437,7 +437,7 @@ def cmd_feedback(a):
         return 0
     rows = fit_feedback.list_fit_feedback(a.limit)
     if not rows:
-        print("No 'not for me' feedback yet. Use the board's 'Not for me' button or `jobhunt skip <job_id>`.")
+        print("No 'not for me' feedback yet. Use the board's 'Not for me' button or `legwork skip <job_id>`.")
     for f in rows:
         why = " / ".join([*f["chips"], f["reason"]] if f["reason"] else f["chips"]) or "no reason"
         print(f"#{f['id']:<4} {f['created_at'][:10]}  {str(f['title'])[:44]:44} {str(f['company'] or '')[:24]:24} {why}")
@@ -470,7 +470,7 @@ def cmd_outcome(a):
         return _err(res["error"])
     print(f"#{res['app_id']} {res['title']} @ {res['company']} -> {res['stage']}")
     if res.get("prep") == "building":
-        print(f"  building an interview prep pack in the background - `jobhunt prep {res['app_id']}` or /prep/{res['app_id']}")
+        print(f"  building an interview prep pack in the background - `legwork prep {res['app_id']}` or /prep/{res['app_id']}")
     return 0
 
 
@@ -585,7 +585,7 @@ def cmd_sweep_log(a):
 
 
 def cmd_alerts(a):
-    """`jobhunt alerts setup` prints pre-filled search links; `jobhunt alerts filters` writes the XML."""
+    """`legwork alerts setup` prints pre-filled search links; `legwork alerts filters` writes the XML."""
     from . import alert_setup, score
     prefs = score.load_prefs()
     act = getattr(a, "aact", None) or "setup"
@@ -617,7 +617,7 @@ def cmd_alerts(a):
         for l in g["links"]:
             tag = "remote" if l["remote"] else "local "
             print(f"  [{tag}] {l['query']}: {l['url']}")
-    print("\nThen run `jobhunt alerts filters --out gmail-filters.xml` and import it in Gmail "
+    print("\nThen run `legwork alerts filters --out gmail-filters.xml` and import it in Gmail "
           "(Settings > Filters and Blocked Addresses > Import filters).")
     return 0
 
@@ -635,7 +635,7 @@ def cmd_dispatch(a):
         return 0 if res.get("ok") else 1
     if a.action == "finish":
         if a.task_id is None or not a.status:
-            return _err("usage: jobhunt dispatch finish <task_id> ok|warn|failed \"result\" [found] [new]")
+            return _err("usage: legwork dispatch finish <task_id> ok|warn|failed \"result\" [found] [new]")
         res = dispatch.finish(a.task_id, a.status, a.result or "", a.found, a.new, chain=not a.no_chain)
         if not res.get("ok"):
             return _err(res["error"])
@@ -689,7 +689,7 @@ def _update_target(metadata, in_venv=None, editable=None):
     if (not branch or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-" for ch in branch)
             or ".." in branch or "//" in branch or branch.startswith("/") or branch.endswith("/")):
         return None, "The recorded branch name is invalid; re-run the installer to repair it."
-    return f"jobhunt-engine[mcp,import] @ git+{repo}@{branch}", None
+    return f"legwork-app[mcp,import] @ git+{repo}@{branch}", None
 
 
 def _is_editable_install():
@@ -697,7 +697,7 @@ def _is_editable_install():
     import importlib.metadata
 
     try:
-        dist = importlib.metadata.distribution("jobhunt-engine")
+        dist = importlib.metadata.distribution("legwork-app")
         direct_url = dist.read_text("direct_url.json")
         return bool(direct_url and json.loads(direct_url).get("dir_info", {}).get("editable"))
     except (importlib.metadata.PackageNotFoundError, ValueError, OSError):
@@ -707,7 +707,7 @@ def _is_editable_install():
 def _installed_version():
     """Read package metadata in a fresh interpreter to avoid stale importlib caches."""
     result = subprocess.run(
-        [sys.executable, "-c", "from importlib.metadata import version; print(version('jobhunt-engine'))"],
+        [sys.executable, "-c", "from importlib.metadata import version; print(version('legwork-app'))"],
         capture_output=True,
         text=True,
         check=False,
@@ -747,6 +747,13 @@ def cmd_doctor(a):
     return ops.doctor(network=not a.offline)
 
 
+def cmd_migrate_home(a):
+    from . import compat
+    ok, message = compat.migrate_home(dry_run=a.dry_run)
+    print(message)
+    return 0 if ok else 1
+
+
 def cmd_schedule(a):
     from . import ops
     return ops.schedule(a.time, a.install, a.remove)
@@ -766,7 +773,7 @@ def cmd_chat(a):
         print("Chat history cleared (applied changes and their undo records are kept).")
         return 0
     if not a.question:
-        return _err('give a question, e.g. jobhunt chat "which three jobs should I apply to today?"')
+        return _err('give a question, e.g. legwork chat "which three jobs should I apply to today?"')
     c = chat_store.conn()
     if a.provider:
         chat_store.viewer_set(c, "provider", a.provider)
@@ -838,7 +845,7 @@ def _semi(v):
 
 # ------------------------------------------------------------------ parser
 def build_parser():
-    prog = "legwork" if (sys.argv and Path(sys.argv[0]).stem.lower() == "legwork") else "jobhunt"
+    prog = "legwork" if (sys.argv and Path(sys.argv[0]).stem.lower() == "legwork") else "legwork"
     ap = argparse.ArgumentParser(prog=prog, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"Legwork {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="<command>")
@@ -888,7 +895,7 @@ def build_parser():
     p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
     ps = p.add_subparsers(dest="pact", metavar="<action>")
     ps.add_parser("show", help="show your profile (default)")
-    q = ps.add_parser("set", help="change one setting, e.g. `jobhunt profile set floor 32000`")
+    q = ps.add_parser("set", help="change one setting, e.g. `legwork profile set floor 32000`")
     q.add_argument("key"); q.add_argument("value"); q.add_argument("--yes", "-y", action="store_true")
     ps.add_parser("history", help="list saved versions")
     q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
@@ -896,7 +903,7 @@ def build_parser():
 
     p = add("ai", cmd_ai, "Show or configure AI routing for every task")
     p.add_argument("--json", action="store_true", help="print the routing table as JSON")
-    p.add_argument("--show", action="store_true", help="show routing table (same as bare `jobhunt ai`)")
+    p.add_argument("--show", action="store_true", help="show routing table (same as bare `legwork ai`)")
     ais = p.add_subparsers(dest="aiact", metavar="<action>")
     ais.add_parser("show", help="print the routing table")
     q = ais.add_parser("set", help="set the default or one task override")
@@ -907,7 +914,7 @@ def build_parser():
     p.set_defaults(aiact="show", fn=cmd_ai)
 
     p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
-    p.add_argument("--home", help="demo folder (default ~/.jobhunt-demo)")
+    p.add_argument("--home", help="demo folder (default ~/.legwork-demo)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-serve", action="store_true", help="just build it")
     p.add_argument("--no-browser", action="store_true")
@@ -919,20 +926,20 @@ def build_parser():
 
     p = add("harvest", cmd_harvest, "Fetch fresh roles with JobSpy (opt-in) using your saved searches")
     harvest_args(p)
-    p.add_argument("--out", help="seed file path (default ~/.jobhunt/data/seed_jobspy_<date>.json)")
+    p.add_argument("--out", help="seed file path (default ~/.legwork/data/seed_jobspy_<date>.json)")
 
     p = add("run", cmd_run, "The daily job: harvest, score, store, report")
     harvest_args(p)
     p.add_argument("--no-harvest", action="store_true", help="just re-score what is already there")
     p.add_argument("--seed", help="extra jobs JSON to include")
     p.add_argument("--seed-only", help="score only this jobs JSON")
-    p.add_argument("--log", action="store_true", help="append output to ~/.jobhunt/data/run.log (used by schedule)")
+    p.add_argument("--log", action="store_true", help="append output to ~/.legwork/data/run.log (used by schedule)")
     p = add("score", lambda a: cmd_run(a), "Re-score the board without harvesting (same as run --no-harvest)")
     harvest_args(p)
     p.set_defaults(no_harvest=True, seed=None, seed_only=None, log=False)
 
     p = add("serve", cmd_serve, "Open the dashboard (jobs board, stats, automations)")
-    p.add_argument("--port", type=int, default=int(os.environ.get("JOBHUNT_PORT", "8765")))
+    p.add_argument("--port", type=int, default=int(os.environ.get("LEGWORK_PORT", "8765")))
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--no-dispatch", action="store_true",
@@ -950,7 +957,7 @@ def build_parser():
 
     p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")
     p.add_argument("job_id", nargs="?"); p.add_argument("--allrounder", action="store_true")
-    p.add_argument("--template", help="CV design (see `jobhunt templates`)")
+    p.add_argument("--template", help="CV design (see `legwork templates`)")
     p.add_argument("--palette", help="colour palette for the template")
     p.add_argument("--photo", metavar="IMAGE", help="add a headshot (.jpg/.png/.webp); off by default")
     p.add_argument("--no-photo", action="store_true", help="ignore a photo set in preferences")
@@ -962,7 +969,7 @@ def build_parser():
     p.add_argument("--length", choices=("short", "standard", "long"))
     p.add_argument("--angle", help='what to lead with, e.g. "the reporting automation" (only if your facts back it)')
     p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: AI routing for cover_letters)")
-    p.add_argument("--template", help="match this CV design (see `jobhunt templates`)")
+    p.add_argument("--template", help="match this CV design (see `legwork templates`)")
     p.add_argument("--palette", help="colour palette for the template")
     p.add_argument("--force", action="store_true", help="replace a letter you edited by hand")
     p.add_argument("--json", action="store_true")
@@ -1103,6 +1110,9 @@ def build_parser():
     p = add("doctor", cmd_doctor, "Check your install, profile, database and connectivity")
     p.add_argument("--offline", action="store_true", help="skip the network check")
 
+    p = add("migrate-home", cmd_migrate_home, "Copy and verify your previous default home, then keep it as a backup")
+    p.add_argument("--dry-run", action="store_true", help="show what would be copied without changing anything")
+
     add("update", cmd_update, "Update this installed Legwork branch and show the old and new versions")
 
     p = add("schedule", cmd_schedule, "Show (or --install) a daily automatic run")
@@ -1152,7 +1162,7 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None):
         ap.print_help()
         if not paths.prefs_path().exists():
-            print("\nFirst time here? Run `jobhunt setup` - it finds your AI tools, reads your CV and gets you going.")
+            print("\nFirst time here? Run `legwork setup` - it finds your AI tools, reads your CV and gets you going.")
         return 0
     if a.fn is not cmd_mcp:   # the MCP server installs its own hooks
         from . import errlog
@@ -1162,7 +1172,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         return 130
     except ImportError as e:
-        return _err(f"{e}. Try: pip install --upgrade jobhunt-engine")
+        return _err(f"{e}. Try: pip install --upgrade legwork-app")
 
 
 if __name__ == "__main__":

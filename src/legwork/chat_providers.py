@@ -6,18 +6,18 @@ Provider       Tools      Isolation (all must hold, or chat is off for that prov
 Claude Code    MCP        ``--strict-mcp-config --mcp-config data/chat/mcp-chat.json``,
                           ``--tools ""`` (no built-ins), exact ``--allowedTools``, a
                           ``--disallowedTools`` list, ``--no-chrome``; the ``system/init``
-                          event may only list ``mcp__jobhunt_chat__*`` tools
+                          event may only list ``mcp__legwork_chat__*`` tools
 Ollama         native     loopback only; tool loop in process (max 6 calls per turn)
 Codex CLI      context    ``exec --json --sandbox read-only -c mcp_servers={}`` (probe). Its shell
                           tool can still READ any file the person can: off until they opt in
-Gemini CLI     context    ``--approval-mode plan --allowed-mcp-server-names __jobhunt_none__``.
+Gemini CLI     context    ``--approval-mode plan --allowed-mcp-server-names __legwork_none__``.
                           read_file / web_fetch stay on in plan mode: off until they opt in
 Antigravity    context    MCP isolation can't be confirmed: off until the person opts in
-Fake           scripted   tests and screenshots (``JOBHUNT_FAKE_CHAT``)
+Fake           scripted   tests and screenshots (``LEGWORK_FAKE_CHAT``)
 =============  =========  ==============================================================
 
 Each turn runs in a fresh empty temp folder with the prompt on stdin (argv for agy) and, for the
-context CLIs, without the ``JOBHUNT_*`` variables (so the data folder isn't handed to them). Never
+context CLIs, without the ``LEGWORK_*`` variables (so the data folder isn't handed to them). Never
 ``--chrome``, ``--bg``, ``--permission-mode auto`` or any skip-permissions flag.
 """
 from __future__ import annotations
@@ -36,10 +36,10 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from . import ai_detect, chat_tools, paths
+from . import ai_detect, chat_tools, compat, paths
 
 CAPS: dict = {}          # (key, exe) -> {flag: bool}
-CLAUDE_SERVER = "jobhunt_chat"
+CLAUDE_SERVER = "legwork_chat"
 CLAUDE_PREFIX = f"mcp__{CLAUDE_SERVER}__"
 CLAUDE_OK_EXTRA = ("ListMcpResourcesTool", "ReadMcpResourceTool")   # resource readers scoped to our one server
 DISALLOWED = ("Bash", "PowerShell", "Read", "Glob", "Grep", "LS", "Edit", "Write", "MultiEdit", "NotebookEdit",
@@ -47,7 +47,7 @@ DISALLOWED = ("Bash", "PowerShell", "Read", "Glob", "Grep", "LS", "Edit", "Write
               "ExitPlanMode", "EnterPlanMode", "BashOutput", "KillShell", "KillBash", "Monitor")
 NEVER_FLAGS = ("--chrome", "--bg", "auto", "--dangerously-skip-permissions", "bypassPermissions", "yolo")
 TIMEOUTS = {"claude": (90, 90, 240), "ollama": (30, 60, 120), "default": (90, 90, 180), "fake": (90, 90, 180)}
-ACTION_RE = re.compile(r"```jobhunt-action\s*\n(.*?)```", re.S)
+ACTION_RE = re.compile(r"```legwork-action\s*\n(.*?)```", re.S)
 PROPOSE_KINDS = ("settings", "apply_handoff", "automation", "bug_report")
 NAMES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "antigravity": "Antigravity", "ollama": "Ollama",
          "fake": "Test AI"}
@@ -135,7 +135,7 @@ def run_cli(argv, stdin_text, on_line, cancel, timeouts, holder=None, env=None):
     """Run a CLI in an empty temp folder, feeding stdout lines to on_line. Enforces first-output,
     idle and hard timeouts and cancel; kills the whole process tree. Returns stderr tail."""
     first, idle, hard = timeouts
-    with tempfile.TemporaryDirectory(prefix="jobhunt-chat-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
+    with tempfile.TemporaryDirectory(prefix="legwork-chat-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     cwd=cwd, env=env, **_popen_kw())
@@ -242,7 +242,7 @@ def action_to_call(a: dict) -> tuple[str, dict]:
 
 
 ACTION_SPEC = """You cannot call tools directly. To SUGGEST a change, end your reply with ONE fenced block:
-```jobhunt-action
+```legwork-action
 {"propose":"settings","ops":[{"op":"set","path":"salary.floor","value":28000}],"reason":"..."}
 ```
 propose is one of: settings (ops: set|add|remove on salary.floor, salary.target, salary.strong,
@@ -324,10 +324,10 @@ class ClaudeChat(ChatProvider):
         return e
 
     def mcp_config(self, ctx) -> str:
-        cfg = {"mcpServers": {CLAUDE_SERVER: {"command": sys.executable, "args": ["-m", "jobhunt", "mcp", "--profile", "chat"],
-                                              "env": {"JOBHUNT_HOME": str(paths.home()), "JOBHUNT_CHAT_CONV": ctx.conv_id or "",
-                                                      "JOBHUNT_CHAT_TURN": ctx.turn_id or "",
-                                                      "JOBHUNT_CHAT_READONLY": "1" if ctx.read_only else ""}}}}
+        cfg = {"mcpServers": {CLAUDE_SERVER: {"command": sys.executable, "args": ["-m", "legwork", "mcp", "--profile", "chat"],
+                                              "env": {"LEGWORK_HOME": str(paths.home()), compat.LEGACY_HOME_ENV: str(paths.home()),
+                                                      "LEGWORK_CHAT_CONV": ctx.conv_id or "", "LEGWORK_CHAT_TURN": ctx.turn_id or "",
+                                                      "LEGWORK_CHAT_READONLY": "1" if ctx.read_only else ""}}}}
         p = paths.chat_dir() / "mcp-chat.json"
         p.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
         return str(p)
@@ -433,8 +433,9 @@ def opted_in(key) -> bool:
 
 
 def _child_env():
-    """The person's environment minus JobHunt's own variables (no pointer to the data folder)."""
-    return {k: v for k, v in os.environ.items() if not k.upper().startswith("JOBHUNT_")}
+    """The person's environment minus Legwork's own variables (no pointer to the data folder)."""
+    return {k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("LEGWORK_", compat.LEGACY_PREFIX))}
 
 
 class _ContextCLI(ChatProvider):
@@ -512,7 +513,7 @@ class GeminiChat(_ContextCLI):
             a += ["--extensions", "none"]
         if self.model:
             a += ["-m", self.model]
-        return a + ["--allowed-mcp-server-names", "__jobhunt_none__"]
+        return a + ["--allowed-mcp-server-names", "__legwork_none__"]
 
     def parse(self, line):
         if not self.caps().get("stream-json"):
@@ -820,14 +821,15 @@ class FakeChat(ChatProvider):
     """Scripted provider for tests and screenshots. Script: a list of turns, each a list of steps:
     {"delta": str} | {"tool": name, "args": {...}} | {"sleep": s} | {"error": code} | {"cli": [argv...]}
     (runs a real process through run_cli, for timeout/cancel tests) | {"text_action": {...}} (appends an
-    action block, context mode). With JOBHUNT_FAKE_CHAT pointing at a JSON file, turns come from it."""
+    action block, context mode). With LEGWORK_FAKE_CHAT pointing at a JSON file, turns come from it."""
     key, name, local, streaming, tools = "fake", "Test AI", True, "tokens", "native"
 
     def __init__(self, script=None, timeouts=None, mode="native", local=True):
+        compat.apply_env_fallbacks()
         super().__init__(exe="fake")
         self.display_key = None
-        if script is None and os.environ.get("JOBHUNT_FAKE_CHAT"):
-            script = json.loads(open(os.environ["JOBHUNT_FAKE_CHAT"], encoding="utf-8").read())
+        if script is None and os.environ.get("LEGWORK_FAKE_CHAT"):
+            script = json.loads(open(os.environ["LEGWORK_FAKE_CHAT"], encoding="utf-8").read())
             if isinstance(script, dict):   # {"as": "claude", "local": false, "turns": [...]} - demo screenshots
                 self.display_key, local = script.get("as"), script.get("local", local)
                 script = script.get("turns")
@@ -867,7 +869,7 @@ class FakeChat(ChatProvider):
                       "why": chat_tools.why(res) or None})
                 emit({"e": "_tool_done", "name": s["tool"]})
             if "text_action" in s:
-                text += "\n```jobhunt-action\n" + json.dumps(s["text_action"]) + "\n```\n"
+                text += "\n```legwork-action\n" + json.dumps(s["text_action"]) + "\n```\n"
             if "error" in s:
                 raise ChatError(s["error"], s.get("text", "scripted failure"), s.get("hint", ""), s.get("stderr", ""))
             if "cli" in s:
@@ -1004,9 +1006,9 @@ def describe(p: ChatProvider | None, reason: str = "") -> dict:
 
 def choose(viewer_choice=None, found=None) -> tuple[ChatProvider | None, str, list]:
     """(provider, reason-if-none, listing). An explicit viewer choice wins; otherwise use chat routing."""
-    if os.environ.get("JOBHUNT_FAKE_CHAT"):
-        if _FAKE.get("path") != os.environ["JOBHUNT_FAKE_CHAT"]:   # one scripted instance per script file
-            _FAKE.update(path=os.environ["JOBHUNT_FAKE_CHAT"], p=FakeChat())
+    if os.environ.get("LEGWORK_FAKE_CHAT"):
+        if _FAKE.get("path") != os.environ["LEGWORK_FAKE_CHAT"]:   # one scripted instance per script file
+            _FAKE.update(path=os.environ["LEGWORK_FAKE_CHAT"], p=FakeChat())
         p = _FAKE["p"]
         return p, "", [{"key": "fake", "name": NAMES.get(p.display_key or "fake"), "ok": True, "reason": ""}]
     from . import ai_routing

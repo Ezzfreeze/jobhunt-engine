@@ -27,7 +27,7 @@ Both designs above were made from those exact prompts, using the fictional demo 
 4. **Refine it** in plain words (*"narrower sidebar, teal headings"*). Every version is kept, so you can step back to
    v1 at any time.
 5. **Save design.** It becomes a template named `my-<name>`. It appears in the layout picker on CV Studio and the
-   Profile page, in `jobhunt templates`, and works with every CV build:
+   Profile page, in `legwork templates`, and works with every CV build:
    - **PDF** uses the real design.
    - **DOCX** uses the nearest Word style (serif → Executive, sidebar → Modern, otherwise Classic) in your accent colour.
 6. **Make it your default** by selecting it in the picker and pressing **Review changes**. Like every settings change,
@@ -58,7 +58,7 @@ The request is yours, but whatever the AI returns is checked on the server befor
   never end up on a white page.
 - **Previews** render in a sandboxed iframe with a Content-Security-Policy that blocks scripts and all network access.
 - **Imports** are re-checked exactly as if an AI had written them.
-- **Endpoints:** dashboard actions accept same-origin requests carrying the `X-JobHunt` header only, like the Profile
+- **Endpoints:** dashboard actions accept same-origin requests carrying the `X-Legwork` header only, like the Profile
   page.
 
 ## Which AI
@@ -70,11 +70,11 @@ the HTML class structure and the starting template's CSS. The preview is built o
 ## From the terminal
 
 ```bash
-jobhunt cv-design "two columns, navy sidebar, serif headings" --from sidebar
-jobhunt cv-design "narrower sidebar" --draft <draft id>        # refine
-jobhunt cv-design "classic serif, very ATS-friendly" --save "Classic serif"
-jobhunt templates --mine
-jobhunt cv <job_id> --template my-classic-serif --palette custom
+legwork cv-design "two columns, navy sidebar, serif headings" --from sidebar
+legwork cv-design "narrower sidebar" --draft <draft id>        # refine
+legwork cv-design "classic serif, very ATS-friendly" --save "Classic serif"
+legwork templates --mine
+legwork cv <job_id> --template my-classic-serif --palette custom
 ```
 
 Each run prints the ATS and contrast checks, anything removed for safety, and the path of an HTML preview to open in

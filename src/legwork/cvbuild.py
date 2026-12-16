@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Generate a CV as BOTH .docx (editable/ATS) and .pdf (send/view), generic or tailored to a
 specific job. One content model, two renderers. All wording comes from your cv_content.json
-(~/.jobhunt/profile/; the shipped fictional example is used until you create one) - this file
+(~/.legwork/profile/; the shipped fictional example is used until you create one) - this file
 only decides WHICH content to show for a job.
 
-  jobhunt cv                    # generic CV -> ~/.jobhunt/cv/ (.docx + .pdf)
-  jobhunt cv <job_id>           # tailored to one job on the board
-  jobhunt cv --allrounder       # balanced both-track variant
+  legwork cv                    # generic CV -> ~/.legwork/cv/ (.docx + .pdf)
+  legwork cv <job_id>           # tailored to one job on the board
+  legwork cv --allrounder       # balanced both-track variant
 
 Importable: build(job=None, out_base=None) -> {"docx": path, "pdf": path}
 Facts only: tailoring re-orders and re-heads real experience; it never invents it.

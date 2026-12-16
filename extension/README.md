@@ -21,7 +21,7 @@ The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 back
 
 ## Install for development
 
-Start the Legwork dashboard on `127.0.0.1` (default `http://127.0.0.1:8765`). The bridge is served from that dashboard; it does not open another port. On **Automations → Browser companion**, choose **Copy pairing token**, then paste it into the extension popup. The token is stored locally at `$JOBHUNT_HOME/data/ext_token` (default `~/.jobhunt/data/ext_token`); it is never embedded in the dashboard page source. Never share the token.
+Start the Legwork dashboard on `127.0.0.1` (default `http://127.0.0.1:8765`). The bridge is served from that dashboard; it does not open another port. On **Automations → Browser companion**, choose **Copy pairing token**, then paste it into the extension popup. The token is stored locally at `$LEGWORK_HOME/data/ext_token` (default `~/.legwork/data/ext_token`); it is never embedded in the dashboard page source. Never share the token.
 
 - **Chrome:** open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/chrome/`.
 - **Edge:** open `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/edge/`.

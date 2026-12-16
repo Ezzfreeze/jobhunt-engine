@@ -193,7 +193,7 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
             else:
                 log += hlog
                 ac = automation.conn()
-                automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="jobhunt run")
+                automation.log_run(ac, "jobspy", len(jobs), len(jobs), f"{len(jobs)} roles from JobSpy", trigger="legwork run")
                 ac.commit()
         else:
             log.append(jobspy_harvest.OFF_HINT)
@@ -201,7 +201,7 @@ def run_pipeline(harvest: bool = True, hours: int = 48, per: int = 20, sites: st
         if pjobs:   # merge community-portals boards into the same seed file
             path = _merge_seed(path, pjobs)
         seed = seed or path
-    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read, trigger="jobhunt run")
+    res, out = _quiet(run_daily.run, seed=seed, auto_read=auto_read, trigger="legwork run")
     res["log"] = log + [ln for ln in out.splitlines() if ln.strip()][-15:]
     return res
 
@@ -650,7 +650,7 @@ def write_prefs_atomic(data: dict, backup: bool = True, keep: int = 20):
 def get_interview_prep(app_id: int | None = None, job_id: str | None = None) -> dict:
     """The interview prep pack for an application (or a job): logistics, brief, likely questions with
     story-linked answers, gaps, questions to ask. Read-only - build it on the dashboard (/prep/<app_id>)
-    or with `jobhunt prep <id>`."""
+    or with `legwork prep <id>`."""
     from . import interview_prep
     try:
         key = interview_prep.key_for(app_id, job_id)
@@ -658,7 +658,7 @@ def get_interview_prep(app_id: int | None = None, job_id: str | None = None) -> 
         return {"error": str(e)}
     p = interview_prep.load_pack(key)
     if not p:
-        return {"error": f"no prep pack yet for {key} - open /prep/{app_id or 'job/' + str(job_id)} or run `jobhunt prep`"}
+        return {"error": f"no prep pack yet for {key} - open /prep/{app_id or 'job/' + str(job_id)} or run `legwork prep`"}
     return {"key": key, "title": p.get("title"), "company": p.get("company"), "status": p.get("status"),
             "method": p.get("method"), "flags": p.get("flags", []),
             "sections": {k: (v or {}).get("text", "") for k, v in (p.get("sections") or {}).items()},

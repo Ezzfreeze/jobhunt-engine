@@ -20,7 +20,7 @@ engine reads the FULL advert for every role that could reach the board and resco
 Budget: `review.daily_cap` AI reads a day (default 40); jobs over the cap wait for tomorrow and
 are counted in the run log, never silently dropped.
 
-  jobhunt read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|rules]
+  legwork read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|rules]
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def _version():
         return "dev"
 
 
-UA = f"jobhunt-engine/{_version()} (+https://github.com/Ezzfreeze/jobhunt-engine; reads one advert at a time)"
+UA = f"legwork-app/{_version()} (+https://github.com/Ezzfreeze/jobhunt-engine; reads one advert at a time)"  # REPO-RENAME: update after repository rename
 
 
 def cfg(prefs=None) -> dict:
@@ -87,7 +87,7 @@ def cfg(prefs=None) -> dict:
 
 
 def auto_enabled(prefs=None) -> bool:
-    if os.environ.get("JOBHUNT_AUTO_READ", "").strip() in ("0", "false", "off", "no"):
+    if os.environ.get("LEGWORK_AUTO_READ", "").strip() in ("0", "false", "off", "no"):
         return False
     return bool(cfg(prefs).get("auto", True))
 

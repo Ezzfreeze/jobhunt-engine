@@ -8,12 +8,12 @@ queued task in the user's AI:
   a background session the user can watch or join with ``claude attach <id>``. It can drive
   Chrome, so it can prepare an application in the browser (and stops before Submit).
 * **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
-  ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``jobhunt`` CLI;
+  ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``legwork`` CLI;
   without a browser they prepare materials only (tailored CV + answers), never the form.
 
 One task at a time (they may share a browser). After a failed hand-off we back off for
 ``BACKOFF_MINUTES`` and log each distinct failure once. Every hand-off, finish and failure is a
-row in the Automations run log. ``jobhunt dispatch status|kick|finish`` drives it by hand.
+row in the Automations run log. ``legwork dispatch status|kick|finish`` drives it by hand.
 
 The assistant must never submit anything: prompts carry the hard rules, and nothing in
 Legwork can press a final Submit.
@@ -55,16 +55,16 @@ def notes_path() -> Path:
 
 
 def cli_hint() -> str:
-    """Where the jobhunt CLI lives. Hand-off sessions often start without the app's venv on PATH and
+    """Where the legwork CLI lives. Hand-off sessions often start without the app's venv on PATH and
     used to spend minutes searching the disk for it, so the prompt names it outright."""
     import sys
     exe = Path(sys.executable)
-    for name in ("legwork.exe", "jobhunt"):
+    for name in ("legwork.exe",):
         cand = exe.parent / name
         if cand.exists():
-            return (f"The jobhunt CLI is {cand.as_posix()} - it may not be on PATH, so call it by that full "
+            return (f"The legwork CLI is {cand.as_posix()} - it may not be on PATH, so call it by that full "
                     "path (or use the Legwork MCP tools); do not search the disk for it.")
-    return (f"The jobhunt CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m legwork <command> "
+    return (f"The legwork CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m legwork <command> "
             "(or use the Legwork MCP tools); do not search the disk for it.")
 
 
@@ -92,8 +92,8 @@ def rules() -> str:
 def closed_instruction(job_id="<job_id>") -> str:
     return ("If the listing or the employer's apply page says the position is filled, closed, expired, no longer "
             "accepting applications or no longer available (or the page is a 404 / job-not-found), do NOT treat it "
-            f"as a failure: run `jobhunt closed {job_id} --evidence '<exact short quote>' --url <page>` and finish "
-            "the task with status ok and result 'closed: <quote>'. Never use `jobhunt skip` for a closed vacancy - "
+            f"as a failure: run `legwork closed {job_id} --evidence '<exact short quote>' --url <page>` and finish "
+            "the task with status ok and result 'closed: <quote>'. Never use `legwork skip` for a closed vacancy - "
             "skip means the person is not interested.")
 
 
@@ -101,28 +101,28 @@ SWEEP_PROMPTS = {
     "gmail": "Do ONLY the email sweep: search the person's inbox for application confirmation emails and replies "
              "since the last gmail run. For a clear confirmation that an application was sent/received, match the "
              "company or role against Legwork's prepared/applied applications and record it with "
-             "`jobhunt confirm-applied <app_id> --source gmail --ref <message id> --date YYYY-MM-DD --note <subject>`. "
-             "For rejections, screenings, interviews or offers, use `jobhunt outcome <app_id> <stage> "
+             "`legwork confirm-applied <app_id> --source gmail --ref <message id> --date YYYY-MM-DD --note <subject>`. "
+             "For rejections, screenings, interviews or offers, use `legwork outcome <app_id> <stage> "
              "--source gmail --ref <message id>`. Do not treat job alerts or interview invitations as application "
-             "confirmations. List applications with `jobhunt applications`.",
+             "confirmations. List applications with `legwork applications`.",
     "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails, and alerts from Civil Service Jobs "
               "(civilservicejobs.service.gov.uk), Totaljobs, CV-Library, CharityJob and jobs.ac.uk, since the last alerts run. "
               "Set each role's `source` by sender: civilservice-alert, totaljobs-alert, cvlibrary-alert, charityjob-alert, "
               "jobsacuk-alert (indeed-alert / linkedin-alert / reed-alert for the others; email-alert if unsure). "
               "Save the roles as a JSON list (title, company, location, url, salary_text, description, source) to "
-              "data/seed_alerts_<date>.json and score them with `jobhunt run --no-harvest --seed <file>`.",
+              "data/seed_alerts_<date>.json and score them with `legwork run --no-harvest --seed <file>`.",
     "reed": "Do ONLY a Reed harvest in the browser: search reed.co.uk for the person's saved searches "
-            "(see `jobhunt where` -> profile/preferences.json harvest.searches), save the roles as a JSON list to "
-            "data/seed_reed_<date>.json and score them with `jobhunt run --no-harvest --seed <file>`.",
+            "(see `legwork where` -> profile/preferences.json harvest.searches), save the roles as a JSON list to "
+            "data/seed_reed_<date>.json and score them with `legwork run --no-harvest --seed <file>`.",
     "indeed": "Do ONLY an Indeed harvest in the browser for the saved searches, save a seed JSON in data/ and score it "
-              "with `jobhunt run --no-harvest --seed <file>`.",
+              "with `legwork run --no-harvest --seed <file>`.",
     "linkedin": "Do ONLY a LinkedIn jobs harvest in the browser for the saved searches, save a seed JSON in data/ and "
-                "score it with `jobhunt run --no-harvest --seed <file>`.",
-    "browser_read": "Do ONLY a browser advert-reading pass. Run `jobhunt read --needs-browser --json` to list the roles "
+                "score it with `legwork run --no-harvest --seed <file>`.",
+    "browser_read": "Do ONLY a browser advert-reading pass. Run `legwork read --needs-browser --json` to list the roles "
                     "whose adverts block plain fetches (Reed / LinkedIn / Indeed), highest score first. For up to {batch} of "
                     "them: open the advert in Chrome, read the WHOLE advert, compare it honestly with the person's "
-                    "profile (`jobhunt job <id>`, profile/cv_content.json, profile/notes.md - follow its fit "
-                    "calibration), then record `jobhunt review <id> <likelihood 0-100> '<one-line reason>' "
+                    "profile (`legwork job <id>`, profile/cv_content.json, profile/notes.md - follow its fit "
+                    "calibration), then record `legwork review <id> <likelihood 0-100> '<one-line reason>' "
                     "--haves 'a;b' --gaps 'c;d'`. Be strict: a missing essential (a language, a qualification, a "
                     "licence, sector experience the advert insists on, a people-manager role the notes rule out) means "
                     "likelihood 35 or lower. Pace page reads; stop on any login or verification check.",
@@ -324,9 +324,9 @@ def name_for(c, task) -> str:
 
 def prompt_for(c, task, key: str) -> str:
     tid, action = task["task_id"], task["action"]
-    finish = (f"When finished (or if you must stop), run: jobhunt dispatch finish {tid} STATUS 'RESULT' [found] [new]"
+    finish = (f"When finished (or if you must stop), run: legwork dispatch finish {tid} STATUS 'RESULT' [found] [new]"
               f" (or call the finish_task MCP tool) - STATUS is ok, warn or failed; RESULT is one line in single quotes.")
-    where = f"Work in the Legwork home folder ({paths.home()}). Use the jobhunt CLI or the Legwork MCP tools. {cli_hint()}"
+    where = f"Work in the Legwork home folder ({paths.home()}). Use the legwork CLI or the Legwork MCP tools. {cli_hint()}"
     if action == "apply":
         j = _job(c, task["job_id"])
         what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
@@ -343,24 +343,24 @@ def prompt_for(c, task, key: str) -> str:
                           f"{prepared['cover']}; factual draft answers {prepared['answers']}. "
                           "Do not regenerate or change the person's materials; use the answers as written and flag CHECK items.")
         if key == "claude":
-            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). "
+            steps = ("Read the advert live (`legwork job <id>` has the saved text). "
                      + ("Open the listing in Chrome, fill the form with the prepared CV and factual answers, and stop at "
                         "the final review page. Then record it with "
-                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`." if prepared else
+                        f"`legwork apply-log {task['job_id']} --stage prepared --method <site>`." if prepared else
                         "Make sure a tailored CV exists "
-                        f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
+                        f"(`legwork cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
                         "factual answers, and stop at the final review page. Then record it with "
-                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.") + paths_note)
+                        f"`legwork apply-log {task['job_id']} --stage prepared --method <site>`.") + paths_note)
         else:
-            steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
-                     f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
+            steps = ("You have no browser here: prepare the materials only. Read the advert (`legwork job <id>`), "
+                     f"build the tailored CV (`legwork cv {task['job_id']}`), and write factual draft answers to likely "
                      f"application questions in data/answers_{task['job_id']}.md for the person to paste." + paths_note)
         steps += " " + closed_instruction(task["job_id"])
         steps += (" Before filling any form, check where Apply leads. Normal employer ATS hosts include Workday, Greenhouse, Lever, "
                   "Ashby, Teamtailor, SuccessFactors, Oracle, Workable, PeopleHR, iCIMS, SmartRecruiters, Jobvite, TalentLink, "
                   "NHS Jobs and Civil Service Jobs. If Apply instead leads to an account-creation wall on the poster's own "
                   "site (not a normal employer ATS), or asks for payment / a CV review or training fee, STOP: never create an "
-                  "account on the poster's site and never pay. Run `jobhunt flag " + str(task["job_id"]) + " --evidence "
+                  "account on the poster's site and never pay. Run `legwork flag " + str(task["job_id"]) + " --evidence "
                   "'<short exact quote or URL>'`, then finish with status ok and result `flagged: <why>`. Do not continue applying. "
                   "Never create accounts on the poster's site.")
         cover = ""
@@ -400,7 +400,7 @@ def command_for(key: str, exe: str, name: str, prompt: str, model: str | None = 
 
 
 TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your Legwork folder ({home}). Press 'Open Claude here' "
-              "on the dashboard (or run `jobhunt open-ai`) and answer Yes to the trust question - queued tasks then start.")
+              "on the dashboard (or run `legwork open-ai`) and answer Yes to the trust question - queued tasks then start.")
 
 
 def _explain(key, out: str) -> str:
@@ -509,7 +509,7 @@ def _failed(c, rk, msg):
 
 
 def _watch(task_id, proc, fh, log):
-    """Close a non-Claude worker's task if it exits without calling `jobhunt dispatch finish`."""
+    """Close a non-Claude worker's task if it exits without calling `legwork dispatch finish`."""
     rc = proc.wait()
     if rc:
         from . import errlog
@@ -565,7 +565,7 @@ def status() -> list[dict]:
 
 
 def poller(interval: int = 60):
-    """Background loop for `jobhunt serve`: picks up anything queued while the AI was busy."""
+    """Background loop for `legwork serve`: picks up anything queued while the AI was busy."""
     def loop():
         import time
         while True:
@@ -589,9 +589,9 @@ def trust_check(key: str | None = None) -> tuple[str, str]:
     if key == "claude":
         st = ai_session.trust_state("claude")
         if st is False:
-            return "warn", (f"Claude isn't allowed to work in {paths.home()} yet - run `jobhunt open-ai` "
+            return "warn", (f"Claude isn't allowed to work in {paths.home()} yet - run `legwork open-ai` "
                             "and answer Yes to the trust question (one time)")
         if st is None:
-            return "ok", f"hand-offs go to claude ({exe}); folder trust unknown - `jobhunt open-ai` if hand-offs fail"
+            return "ok", f"hand-offs go to claude ({exe}); folder trust unknown - `legwork open-ai` if hand-offs fail"
         return "ok", f"hand-offs go to claude ({exe}); folder trusted"
     return "ok", f"hand-offs go to {key} ({exe})"

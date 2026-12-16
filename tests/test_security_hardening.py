@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from jobhunt import ai_routing, imap_alerts
+from legwork import ai_routing, imap_alerts
 
 
 def spec(**kw):
@@ -47,7 +47,7 @@ def test_base_url_allows_https_and_local_http(url):
     assert ai_routing.base_url_error(url) == ""
 
 
-@pytest.mark.parametrize("name", ["JOBHUNT_IMAP_PASSWORD", "PATH", "SSLKEYLOGFILE", "GITHUB_TOKEN",
+@pytest.mark.parametrize("name", ["LEGWORK_IMAP_PASSWORD", "PATH", "SSLKEYLOGFILE", "GITHUB_TOKEN",
                                   "AWS_SECRET_ACCESS_KEY", "HOME", "MONKEY"])
 def test_only_key_named_variables_are_read_or_written(monkeypatch, name):
     monkeypatch.setenv(name, "secret-value")
@@ -109,6 +109,6 @@ def test_saved_mail_password_is_not_sent_to_a_new_host(monkeypatch):
 
 
 def test_secret_actions_cover_every_key_and_mail_action():
-    from jobhunt import app
+    from legwork import app
     for a in ("ai_env_save", "ai_provider_save", "ai_provider_test", "ai_provider_models", "imap_test", "imap_save"):
         assert a in app.SECRET_ACTIONS

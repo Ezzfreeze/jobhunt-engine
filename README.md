@@ -12,7 +12,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a> <!-- REPO-RENAME -->
   <a href="https://ko-fi.com/danielvickery"><img src="https://img.shields.io/badge/Ko--fi-support%20this%20project-FF5E5B?logo=ko-fi&amp;logoColor=white" alt="Ko-fi"></a>
 </p>
 
@@ -67,13 +67,13 @@ One line installs it. You need Python 3.10 or newer; the installer tells you how
 **Windows (PowerShell):**
 
 ```powershell
-irm https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Ezzfreeze/legwork-app/main/install.ps1 | iex
 ```
 
 **macOS / Linux (Terminal):**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/legwork-app/main/install.sh | sh
 ```
 
 It installs Legwork in its own folder for your user only (no admin rights), runs a health check, and offers to open a demo with made-up data. Run it again to update, or see [docs/INSTALL.md](docs/INSTALL.md) for what it does line by line and how to uninstall.
@@ -81,7 +81,7 @@ It installs Legwork in its own folder for your user only (no admin rights), runs
 **Prefer to do it yourself?**
 
 ```bash
-pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME
 
 legwork demo        # look around first: fictional data in its own folder, opens the dashboard
 legwork setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
@@ -89,7 +89,7 @@ legwork run         # harvest fresh roles, score them, write the report
 legwork serve       # open the dashboard at http://127.0.0.1:8765
 ```
 
-Both `legwork` and `jobhunt` run the same command. `legwork demo` is the safe place to start: it uses made-up data and never touches your own.
+`legwork demo` is the safe place to start: it uses made-up data and never touches your own. Existing data in the previous default home is reused automatically; run `legwork migrate-home` when you want to move it to `~/.legwork`.
 
 Step-by-step instructions for Windows, macOS and Linux are in **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**. The **[user guide](docs/GUIDE.md)** walks through your first week, every page, the settings that matter, troubleshooting and privacy. The full documentation starts at **[docs/README.md](docs/README.md)**.
 
@@ -112,7 +112,7 @@ Everything below is for people who want to see how it works.
  alert mail  commute     content model             conversion stats   scoring
 ```
 
-- **Harvest:** job boards from ai-job-search's [community-portals](docs/JOB_BOARDS.md) (NHS Jobs, Germany, Denmark and more), your own browser session, or job-alert emails. [JobSpy](https://github.com/speedyapply/JobSpy) (Indeed and LinkedIn, no API keys) is **opt-in**: it stays off until you read the terms warning and run `jobhunt sources jobspy on` (see [Responsible use](#responsible-use-and-job-board-terms)). Rows are deduped, and expired or unverifiable adverts are kept off the board.
+- **Harvest:** job boards from ai-job-search's [community-portals](docs/JOB_BOARDS.md) (NHS Jobs, Germany, Denmark and more), your own browser session, or job-alert emails. [JobSpy](https://github.com/speedyapply/JobSpy) (Indeed and LinkedIn, no API keys) is **opt-in**: it stays off until you read the terms warning and run `legwork sources jobspy on` (see [Responsible use](#responsible-use-and-job-board-terms)). Rows are deduped, and expired or unverifiable adverts are kept off the board.
 - **Judge:** each role gets a 0–100 score that is mostly *likelihood of landing it* (60%), plus pay (15), location and work style (15) and time to hire (5). Likelihood starts as requirements-vs-profile matching. When the full advert has been read, that reading overrides it, with the reason, the skills you have and the gaps recorded. Hard rules keep long shots and non-commutable on-site roles off the board. See [docs/SCORING.md](docs/SCORING.md).
 - **Read:** after every harvest your AI automatically reads the full advert of each role that could reach the board, after the filters run and within a daily budget, and rescores it. Advert reads can use any OpenAI-compatible API ([advert reading](docs/ADVERT_READING.md)). "Not for me" on any role teaches it what to rank lower next time.
 - **Morning digest:** the **Today** page's "New strong matches today" card lists the roles whose full advert was read today and scored at or above your likelihood floor (65% by default), each with its reason. See [the user guide](docs/GUIDE.md#the-today-page).
@@ -157,20 +157,20 @@ The same workspace and practice pages in the other theme: [prep workspace, dark]
 
 | Command | What it does |
 |---|---|
-| `jobhunt run` | Harvest (JobSpy, opt-in), score, store and report. `--no-harvest` just re-scores |
-| `jobhunt board` | Open roles above the bar, best first |
-| `jobhunt job <id>` | One job in full: advert text, score reasons, your reviews |
-| `jobhunt commute [--job <id>]` | What the commute check makes of the open roles (office days, distance, verdict) |
-| `jobhunt review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
-| `jobhunt cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
-| `jobhunt apply-log <id> --method "company site"` | Record an application you submitted |
-| `jobhunt outcome <app> interview --source gmail --ref <msg id>` | Log a reply, with its evidence |
-| `jobhunt prep <app>` / `jobhunt mock <app>` | Interview prep pack / practise with your AI as the interviewer |
-| `jobhunt stats` | What is converting |
-| `jobhunt schedule --install` | Run every morning (Task Scheduler, launchd or cron) |
-| `jobhunt doctor` | Check the install, profile, database and connectivity |
+| `legwork run` | Harvest (JobSpy, opt-in), score, store and report. `--no-harvest` just re-scores |
+| `legwork board` | Open roles above the bar, best first |
+| `legwork job <id>` | One job in full: advert text, score reasons, your reviews |
+| `legwork commute [--job <id>]` | What the commute check makes of the open roles (office days, distance, verdict) |
+| `legwork review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
+| `legwork cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
+| `legwork apply-log <id> --method "company site"` | Record an application you submitted |
+| `legwork outcome <app> interview --source gmail --ref <msg id>` | Log a reply, with its evidence |
+| `legwork prep <app>` / `legwork mock <app>` | Interview prep pack / practise with your AI as the interviewer |
+| `legwork stats` | What is converting |
+| `legwork schedule --install` | Run every morning (Task Scheduler, launchd or cron) |
+| `legwork doctor` | Check the install, profile, database and connectivity |
 
-Your data lives in `~/.jobhunt` (set `JOBHUNT_HOME` to move it). Every setting is explained in [docs/CONFIG.md](docs/CONFIG.md).
+Your data lives in `~/.legwork` (set `LEGWORK_HOME` to move it). Every setting is explained in [docs/CONFIG.md](docs/CONFIG.md).
 
 `legwork setup` works with whatever AI you already have (Claude Code, Codex, Gemini CLI, Antigravity, Claude Desktop, Cursor or local Ollama), or none. If an AI reads your CV, every fact it returns is checked against the CV text, and anything it can't trace is dropped or flagged. Prefer no AI? `legwork init` asks the basics instead.
 
@@ -179,10 +179,10 @@ Your data lives in `~/.jobhunt` (set `JOBHUNT_HOME` to move it). Every setting i
 <details>
 <summary>Hook up your AI assistant (MCP)</summary>
 
-`jobhunt mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude (or any MCP client) can search, read adverts, record honest fit scores, draft CVs and log outcomes. It has no tool that submits applications or contacts employers.
+`legwork mcp` is an [MCP](https://modelcontextprotocol.io) server, so Claude (or any MCP client) can search, read adverts, record honest fit scores, draft CVs and log outcomes. It has no tool that submits applications or contacts employers.
 
 ```bash
-claude mcp add jobhunt -- jobhunt mcp          # Claude Code
+claude mcp add legwork -- legwork mcp          # Claude Code
 ```
 
 For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSISTANTS.md). The working rules the assistant follows are in [AGENTS.md](AGENTS.md).
@@ -192,7 +192,7 @@ For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSI
 <details>
 <summary>How scoring works and how it is built</summary>
 
-| Area | Files (`src/jobhunt/`) |
+| Area | Files (`src/legwork/`) |
 |---|---|
 | CLI and MCP | `cli.py`, `mcp_server.py`, with `tools.py` as the shared operations layer (no submit tool by design) |
 | Scoring | `score.py`: likelihood, pay, location and speed, with hard gates |
@@ -203,7 +203,7 @@ For Claude Desktop and example prompts, see [docs/AI_ASSISTANTS.md](docs/AI_ASSI
 | Outcomes | `outcomes.py`: evidence-logged events, plus stats and insights |
 | Dashboard | `app.py` (stdlib HTTP), `ui.py` shell, `jobs_page.py`, `stats_page.py`, `automations_page.py` |
 | CV | `cvbuild.py` (python-docx and reportlab from one content model), `cvimport.py` (CV to skeleton, never invents) |
-| Setup | `wizard.py` (`jobhunt init`), `ops.py` (`doctor`, `schedule`), `paths.py` (where files live) |
+| Setup | `wizard.py` (`legwork init`), `ops.py` (`doctor`, `schedule`), `paths.py` (where files live) |
 | Design & brand | `design/design-system.md` (tokens and components), `design/bar.md` (the quality bar each page was reviewed against), `docs/brand/brand.md` (brand guide and logo assets) |
 
 </details>
@@ -241,7 +241,7 @@ Legwork complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-
 
 - One day's harvest of **168 roles came down to 4 worth applying for** after the adverts were read; keyword scoring alone had put 89 above the bar. That gap is why advert reading overrides keywords.
 - Within a few weeks the outcome stats showed which role types and work styles were actually converting, and that roles rated "60%+ likely" were being over-scored. The scoring weights were rebalanced the same day.
-- The **Track record** page (`/track-record`, `jobhunt track-record`) now calibrates read likelihoods against each user's own interview outcomes and learns strongly-shrunk factor offsets. With little history it stays close to the original read and labels the prediction as learning; unread adverts remain capped at 65%.
+- The **Track record** page (`/track-record`, `legwork track-record`) now calibrates read likelihoods against each user's own interview outcomes and learns strongly-shrunk factor offsets. With little history it stays close to the original read and labels the prediction as learning; unread adverts remain capped at 65%.
 - Reconciliation checks caught dead and duplicate adverts, applications missing from the board, and a date error in a CV template. Each one became an automated rule.
 
 </details>
@@ -249,14 +249,14 @@ Legwork complements [ai-job-search](https://github.com/ai-job-search-dev/ai-job-
 <details>
 <summary>Testing and CI</summary>
 
-Install for development with `pip install -e ".[dev,mcp,import]"`, then run `pytest`. CI runs on Ubuntu and Windows with Python 3.10–3.12. Tests use a temporary `JOBHUNT_HOME`, fake the AI and never touch a real profile.
+Install for development with `pip install -e ".[dev,mcp,import]"`, then run `pytest`. CI runs on Ubuntu and Windows with Python 3.10–3.12. Tests use a temporary `LEGWORK_HOME`, fake the AI and never touch a real profile.
 
 </details>
 
 <details>
 <summary>Contributing and working rules</summary>
 
-Stars, issues and pull requests are welcome. Before you change anything, read [AGENTS.md](AGENTS.md) (the workflow and the hard rules: facts only, never auto-submit, harvest gently, evidence for every outcome) and [CLAUDE.md](CLAUDE.md). Code lives in `src/jobhunt/`, and `tools.py` is the shared operations layer. Keep examples fictional, and never add a tool that submits applications: that boundary is the product. See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the roadmap.
+Stars, issues and pull requests are welcome. Before you change anything, read [AGENTS.md](AGENTS.md) (the workflow and the hard rules: facts only, never auto-submit, harvest gently, evidence for every outcome) and [CLAUDE.md](CLAUDE.md). Code lives in `src/legwork/`, and `tools.py` is the shared operations layer. Keep examples fictional, and never add a tool that submits applications: that boundary is the product. See [PRODUCT_PLAN.md](PRODUCT_PLAN.md) for the roadmap.
 
 </details>
 
@@ -265,14 +265,14 @@ Stars, issues and pull requests are welcome. Before you change anything, read [A
 
 Respect each job board's terms. Keep harvesting low-volume and personal, never submit applications automatically, and only put true facts in your profile.
 
-JobSpy harvests Indeed and LinkedIn by scraping, which those sites' terms of service prohibit. It is therefore off until you switch it on: `jobhunt run` skips it and prints one reminder line, and the Automations page shows it as Off. Read the warning and opt in with `jobhunt sources jobspy on` (it prints the warning first and asks for a `yes`); `jobhunt sources jobspy off` turns it back off and `jobhunt sources jobspy status` shows where you are. Accounts and IP addresses can be rate-limited or blocked, so keep it to a few searches a day - the choice, and the responsibility, are yours.
+JobSpy harvests Indeed and LinkedIn by scraping, which those sites' terms of service prohibit. It is therefore off until you switch it on: `legwork run` skips it and prints one reminder line, and the Automations page shows it as Off. Read the warning and opt in with `legwork sources jobspy on` (it prints the warning first and asks for a `yes`); `legwork sources jobspy off` turns it back off and `legwork sources jobspy status` shows where you are. Accounts and IP addresses can be rate-limited or blocked, so keep it to a few searches a day - the choice, and the responsibility, are yours.
 
 </details>
 
 <details>
 <summary>About this project</summary>
 
-Legwork was previously called JobHunt Engine; the `jobhunt` command still works. It began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
+Legwork was previously called Legwork; the `legwork` command still works. It began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
 **Case study:** how it was framed, specified and delivered, and the decisions the evidence changed - [read it](docs/case-study/index.html) or [download the PDF](docs/case-study/case-study.pdf). A hosted GitBook version of the documentation is coming.
 

@@ -5,12 +5,12 @@ import types
 
 import pytest
 
-from jobhunt import automation, db, dispatch, paths
+from legwork import automation, db, dispatch, paths
 
 
 @pytest.fixture()
 def demo(home):
-    from jobhunt import demo as demo_mod
+    from legwork import demo as demo_mod
     demo_mod.build(home)
     dispatch._fail.update(msg=None, at=None)
     c = db.init_db()
@@ -46,7 +46,7 @@ def test_apply_is_handed_to_claude_in_background(demo, monkeypatch):
     assert cmd[cmd.index("-n") + 1].startswith("Legwork: apply")
     prompt = cmd[-1]
     assert "never click a final Submit" in prompt and demo.job in prompt
-    assert f"jobhunt dispatch finish {tid}" in prompt
+    assert f"legwork dispatch finish {tid}" in prompt
     assert dispatch.cli_hint() in prompt
     assert kw["cwd"] == str(paths.home())
     t = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
@@ -118,7 +118,7 @@ def test_no_ai_found_leaves_task_queued(demo, monkeypatch):
 
 
 def test_cmd_wrapper_is_sanitised():
-    cmd = dispatch.command_for("claude", "C:/npm/claude.cmd", "JobHunt: x", 'say "hi" <a> | b & c ^ 50%')
+    cmd = dispatch.command_for("claude", "C:/npm/claude.cmd", "Legwork: x", 'say "hi" <a> | b & c ^ 50%')
     assert not any(ch in cmd[-1] for ch in '"<>|&^%')
     real = dispatch.command_for("claude", "C:/bin/claude.exe", "n", 'keep "quotes"')
     assert real[-1] == 'keep "quotes"'
@@ -137,12 +137,12 @@ def test_private_notes_are_in_the_prompt(demo):
     t = db.enqueue_task(demo.c, demo.job, "apply")
     task = demo.c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (t,)).fetchone()
     assert str(paths.profile_dir() / "notes.md") in dispatch.prompt_for(demo.c, task, "claude")
-    from jobhunt import tools
+    from legwork import tools
     assert tools.get_profile()["notes"] == "Never apply to Acme."
 
 
 def test_closed_vacancy_updates_records_and_is_idempotent(demo):
-    from jobhunt import apply_queue, outcomes, tools
+    from legwork import apply_queue, outcomes, tools
 
     app_id = tools.log_application(demo.job, stage="prepared")["app_id"]
     apply_queue.queue(demo.job)
@@ -181,15 +181,15 @@ def test_apply_prompt_teaches_closed_not_skip(demo):
     task_id = db.enqueue_task(demo.c, demo.job, "apply")
     task = demo.c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
     prompt = dispatch.prompt_for(demo.c, task, "claude")
-    assert f"jobhunt closed {demo.job} --evidence" in prompt
-    assert "Never use `jobhunt skip`" in prompt and "jobhunt dispatch finish" in prompt
+    assert f"legwork closed {demo.job} --evidence" in prompt
+    assert "Never use `legwork skip`" in prompt and "legwork dispatch finish" in prompt
 
 
 def test_sweep_prompts_teach_closed_not_skip():
     for sweep in ("browser_read", "reed", "indeed", "linkedin", "alerts"):
         prompt = dispatch.SWEEP_PROMPTS[sweep]
-        assert "jobhunt closed <job_id> --evidence" in prompt
-        assert "Never use `jobhunt skip`" in prompt
+        assert "legwork closed <job_id> --evidence" in prompt
+        assert "Never use `legwork skip`" in prompt
 
 
 def test_late_apply_finish_does_not_overwrite_cancelled_closed_task(demo):
@@ -238,7 +238,7 @@ def test_claude_sweep_run_button_hands_off(demo, monkeypatch):
 
 
 def test_instant_cv_draft_builds_and_logs(demo):
-    from jobhunt import app
+    from legwork import app
     tid = db.enqueue_task(demo.c, demo.job, "draft_cv")
     app.build_cv_now(tid, demo.job)
     row = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
@@ -258,7 +258,7 @@ def test_action_automations_are_never_stale(demo):
 
 
 def test_apply_log_prepared_is_not_counted_as_sent(demo, monkeypatch):
-    from jobhunt import tools
+    from legwork import tools
     moved = []
     monkeypatch.setattr(dispatch, "on_application_moved", lambda app_id: moved.append(app_id))
     res = tools.log_application(demo.job, stage="prepared")
@@ -269,7 +269,7 @@ def test_apply_log_prepared_is_not_counted_as_sent(demo, monkeypatch):
 
 
 def test_application_outcome_resumes_dispatch(demo, monkeypatch):
-    from jobhunt import tools
+    from legwork import tools
     res = tools.log_application(demo.job, stage="prepared")
     kicked = []
     monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(True))
@@ -290,7 +290,7 @@ def _claude_cfg(tmp_path, monkeypatch, projects):
 
 
 def test_trust_state_reads_claude_record(demo, tmp_path, monkeypatch):
-    from jobhunt import ai_session
+    from legwork import ai_session
     h = str(paths.home()).replace("\\", "/")
     _claude_cfg(tmp_path, monkeypatch, {h: {"hasTrustDialogAccepted": False}})
     assert ai_session.trust_state("claude") is False
@@ -302,7 +302,7 @@ def test_trust_state_reads_claude_record(demo, tmp_path, monkeypatch):
 
 
 def test_launcher_builds_visible_terminal_per_os(tmp_path):
-    from jobhunt import ai_session
+    from legwork import ai_session
     home = tmp_path / "h"
     w = ai_session.launch_command("claude", "C:/bin/claude.exe", home, platform="win32")
     # /c: the window closes itself when the person exits Claude
@@ -324,7 +324,7 @@ def test_launcher_builds_visible_terminal_per_os(tmp_path):
 
 
 def test_open_session_launches_without_real_window(demo, monkeypatch):
-    from jobhunt import ai_session
+    from legwork import ai_session
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
     monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
     # CI runners have no terminal app; pretend one exists so the launch path is exercised everywhere.
@@ -337,7 +337,7 @@ def test_open_session_launches_without_real_window(demo, monkeypatch):
 
 
 def test_banner_follows_trust_state_and_last_failure(demo, tmp_path, monkeypatch):
-    from jobhunt import ai_session, app
+    from legwork import ai_session, app
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
     h = str(paths.home())
     _claude_cfg(tmp_path, monkeypatch, {h: {"hasTrustDialogAccepted": False}})
@@ -367,7 +367,7 @@ def test_backoff_clears_once_folder_is_trusted(demo, tmp_path, monkeypatch):
 def test_open_ai_session_action_is_origin_checked(demo):
     import threading, urllib.request, urllib.error
     from http.server import ThreadingHTTPServer
-    from jobhunt import app
+    from legwork import app
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     port = srv.server_address[1]
     old = app.PORT
@@ -384,25 +384,25 @@ def test_open_ai_session_action_is_origin_checked(demo):
 
 
 def test_setup_trust_step_never_opens_windows_unattended(demo, monkeypatch, capsys):
-    from jobhunt import setup as setup_mod
+    from legwork import setup as setup_mod
     a = types.SimpleNamespace(yes=True, dry_run=False, provider=None)
     w = setup_mod.Wizard(a, input_fn=lambda q: "", out=print)
     w.tools = [types.SimpleNamespace(key="claude", found=True)]
     w.launch = lambda *x, **k: (_ for _ in ()).throw(AssertionError("opened a window"))
     monkeypatch.setenv("CLAUDE_CONFIG_PATH", str(paths.home() / "none.json"))
     w.trust_step()
-    assert "jobhunt open-ai" in capsys.readouterr().out
+    assert "legwork open-ai" in capsys.readouterr().out
 
 
 def test_cv_extra_sections_and_skills(home):
     import importlib, json as j
-    from jobhunt import paths as p
+    from legwork import paths as p
     ex = j.loads(p.resource("cv_content.example.json").read_text(encoding="utf-8"))
     ex["extra_skills"] = [["kv", "AI & automation", "AI coding agents, MCP"]]
     ex["extra_sections"] = [{"title": "AI & automation", "items": [["bullet", "Built tool A."], ["bullet", "Uses B."]],
                              "stopgap_max": 1}]
     p.cv_content_path().write_text(j.dumps(ex), encoding="utf-8")
-    from jobhunt import cvbuild
+    from legwork import cvbuild
     importlib.reload(cvbuild)
     m = dict(cvbuild.build_model({"title": "Process Analyst", "track": "dream"}) ["sections"])
     assert m["AI & automation"] == [("bullet", "Built tool A."), ("bullet", "Uses B.")]
@@ -419,8 +419,8 @@ def test_trust_endpoint_and_kick_action(tmp_path, monkeypatch):
     """Banner polls /trust after 'Open Claude here'; 'kick' starts queued hand-offs right away."""
     import json, threading, urllib.request
     from http.server import ThreadingHTTPServer
-    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path / "home"))
-    from jobhunt import app, ai_session, dispatch
+    monkeypatch.setenv("LEGWORK_HOME", str(tmp_path / "home"))
+    from legwork import app, ai_session, dispatch
     monkeypatch.setattr(ai_session, "trust_state", lambda *a, **k: True)
     kicked = []
     monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(1))
@@ -439,7 +439,7 @@ def test_trust_endpoint_and_kick_action(tmp_path, monkeypatch):
 
 
 def test_prompt_names_the_cli_path_and_env_puts_it_on_path(demo):
-    """Hand-off sessions used to search the disk for `jobhunt`; the prompt now names it and PATH has it."""
+    """Hand-off sessions used to search the disk for `legwork`; the prompt now names it and PATH has it."""
     import os
     import sys
     from pathlib import Path

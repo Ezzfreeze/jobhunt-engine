@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import email.utils
 
-from jobhunt import confirmations, db, score, tools
+from legwork import confirmations, db, score, tools
 
 
 TODAY = dt.date.today().isoformat()
@@ -149,7 +149,7 @@ def test_match_requires_recent_application_and_unacked_applied_stage(home):
 
 
 def test_cli_and_mcp_include_confirm_applied(home):
-    from jobhunt import cli, dispatch, mcp_server
+    from legwork import cli, dispatch, mcp_server
     assert "confirm-applied" in dispatch.SWEEP_PROMPTS["gmail"]
     parser = cli.build_parser()
     assert parser.parse_args(["confirm-applied", "4", "--source", "gmail", "--ref", "mail-4"]).cmd == "confirm-applied"
@@ -160,7 +160,7 @@ def test_cli_and_mcp_include_confirm_applied(home):
 
 
 def test_imap_scan_searches_inbox_read_only_and_applies(home, monkeypatch):
-    from jobhunt import imap_alerts
+    from legwork import imap_alerts
 
     class FakeIMAP:
         def __init__(self, host):
@@ -207,7 +207,7 @@ def test_imap_scan_searches_inbox_read_only_and_applies(home, monkeypatch):
 
 
 def test_imap_dry_run_does_not_write_outcomes(home, monkeypatch):
-    from jobhunt import imap_alerts
+    from legwork import imap_alerts
     c, app_id = _app(home)
     msg = _messages_for(dict(c.execute("SELECT * FROM applications WHERE app_id=?", (app_id,)).fetchone()))[0]
     monkeypatch.setattr(confirmations, "_fetch_inbox", lambda *a, **kw: [msg])
@@ -230,13 +230,13 @@ def test_confirm_applied_tool_requires_message_reference(home):
 
 
 def test_automation_registry_includes_apply_detection(home):
-    from jobhunt import automation
+    from legwork import automation
     assert any(row[0] == "apply_detect" for row in automation.all_automations())
 
 
 def test_cli_confirm_applied_twice_is_a_quiet_no_op(monkeypatch, capsys):
     """A repeat confirm-applied for the same message id used to crash the CLI (KeyError 'source')."""
-    from jobhunt import cli, tools
+    from legwork import cli, tools
     monkeypatch.setattr(tools, "confirm_applied",
                         lambda *a, **k: {"ok": True, "app_id": 7, "stage": "applied", "changed": False, "duplicate": True})
 

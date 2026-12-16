@@ -170,8 +170,8 @@ def _imap_card(prefs=None) -> str:
         badge = '<span class="chip c-amber"><i></i>Password missing</span>'
     else:
         badge = '<span class="chip c-amber"><i></i>Not configured</span>'
-    pwd_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>JOBHUNT_IMAP_PASSWORD set</span>'
-                 if st["password_set"] else '<span class="chip c-amber"><i></i>JOBHUNT_IMAP_PASSWORD not set</span>')
+    pwd_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>LEGWORK_IMAP_PASSWORD set</span>'
+                 if st["password_set"] else '<span class="chip c-amber"><i></i>LEGWORK_IMAP_PASSWORD not set</span>')
     pwd_ph = "Leave blank to keep existing password" if st["password_set"] else "xxxx xxxx xxxx xxxx (16-char Google App Password)"
     scan_btn = ('<button type="button" class="btn sm" id="im-scan">Scan confirmations now</button>'
                 if st["ready"] else "")
@@ -215,7 +215,7 @@ def _imap_card(prefs=None) -> str:
         f'<label>Lookback days (job alerts)<input class="pf-in" id="im-days" type="number" min="1" max="30" value="{st["since_days"]}"></label>'
         f'<label class="full"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">App Password {pwd_badge}</span>'
         f'<input class="pf-in" id="im-pass" type="password" autocomplete="new-password" placeholder="{e(pwd_ph)}">'
-        '<span class="hint">Spaces are stripped automatically. Saved to your Windows User environment variable <code>JOBHUNT_IMAP_PASSWORD</code> — never written to preferences.json.</span></label>'
+        '<span class="hint">Spaces are stripped automatically. Saved to your Windows User environment variable <code>LEGWORK_IMAP_PASSWORD</code> — never written to preferences.json.</span></label>'
         f'<label class="pf-tog full"><input type="checkbox" id="im-enabled" {"checked" if st["enabled"] else ""}>Enable read-only IMAP (unattended confirmation detection &amp; alert emails)</label>'
         '</div>'
         f'<div class="im-acts">'
@@ -490,7 +490,7 @@ def build(snap, prefs=None):
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
                         f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{_conn_status(c)}</td></tr>'
                         for n, a, d, c in conns)
-    boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">jobhunt sources add-portal &lt;folder URL&gt;</code> '
+    boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">legwork sources add-portal &lt;folder URL&gt;</code> '
                    '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
     alerts_hint = ('<div class="keyrow"><span class="dim">Email alerts:</span> '
                    '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
@@ -583,7 +583,7 @@ def build(snap, prefs=None):
 })();
 (()=>{
  const tokenButton=document.querySelector('[data-copy-companion]'),pause=document.querySelector('[data-companion-pause]'),note=document.querySelector('[data-companion-note]');
- const post=async body=>{const token=document.querySelector('meta[name="jh-token"]')?.content||'';return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt-Token':token},body:JSON.stringify(body)}).then(r=>r.json())};
+ const post=async body=>{const token=document.querySelector('meta[name="jh-token"]')?.content||'';return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':token},body:JSON.stringify(body)}).then(r=>r.json())};
  if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'});if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Pairing token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
  if(pause)pause.addEventListener('change',async()=>{pause.disabled=true;try{const r=await post({action:'companion_pause',paused:pause.checked});if(!r.ok)throw new Error(r.error||'Could not update pause state');note.textContent=pause.checked?'Browser companion paused.':'Browser companion resumed.'}catch(err){pause.checked=!pause.checked;note.textContent=err.message||'Could not update pause state'}finally{pause.disabled=false}});
 })();
@@ -616,7 +616,7 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
  const setSt=(txt,cls)=>{const s=g('im-status');s.textContent=txt||'';s.className='ai-status'+(cls?' '+cls:'')};
  const readForm=()=>({enabled:g('im-enabled').checked,imap_user:g('im-user').value.trim(),imap_host:g('im-host').value.trim(),
   folder:g('im-folder').value.trim(),since_days:g('im-days').value});
- async function ipost(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ async function ipost(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
   body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
   if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
  box.querySelectorAll('[data-improv]').forEach(c=>c.addEventListener('click',()=>{

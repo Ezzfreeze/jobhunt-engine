@@ -1,4 +1,4 @@
-"""Resolve one explicit AI choice for each JobHunt task.
+"""Resolve one explicit AI choice for each Legwork task.
 
 Preferences live under ``ai``. Resolution is read-only: legacy settings continue to work,
 but are never migrated or rewritten automatically.
@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from . import ai_detect
+from . import ai_detect, compat
 
 TASKS = (
     ("reads", "Advert reading", "Read and score full job adverts", "Advert reading - bulk, runs daily; a cheap/fast model is fine"),
@@ -45,7 +45,8 @@ _BLOCKED_ENV = frozenset({
     "SSLKEYLOGFILE", "GITHUB_TOKEN", "GH_TOKEN", "NPM_TOKEN", "PYPI_TOKEN",
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "PYTHONPATH", "PYTHONHOME",
-    "JOBHUNT_HOME", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+    "LEGWORK_HOME", compat.LEGACY_HOME_ENV, "LEGWORK_IMAP_PASSWORD", compat.LEGACY_IMAP_PASSWORD_ENV,
+    "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
     "CLAUDE_CONFIG_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
     "NODE_OPTIONS", "SHELL", "PSMODULEPATH",
 })
@@ -150,7 +151,9 @@ def cred_env_ok(name) -> bool:
     """True for a variable name Legwork may store an API key under or read one from."""
     n = str(name or "").strip()
     upper = n.upper()
-    return bool(_CRED_ENV.fullmatch(n)) and upper not in _BLOCKED_ENV and not upper.startswith("JOBHUNT_")
+    return bool(_CRED_ENV.fullmatch(n)) and upper not in _BLOCKED_ENV and not upper.startswith(
+        ("LEGWORK_", compat.LEGACY_PREFIX)
+    )
 
 
 def base_url_error(base_url) -> str:
@@ -606,7 +609,7 @@ def save_env_key(env_name: str, value: str, persist: bool = True) -> dict:
     if not _ENV.fullmatch(name):
         raise ValueError("API key variable name must be letters, numbers and underscores")
     upper = name.upper()
-    if upper in _BLOCKED_ENV or upper.startswith("JOBHUNT_"):
+    if upper in _BLOCKED_ENV or upper.startswith(("LEGWORK_", compat.LEGACY_PREFIX)):
         raise ValueError(f"{name} is a reserved environment variable")
     if not cred_env_ok(name):
         raise ValueError("API key variable name must end in _KEY, _TOKEN or _SECRET (e.g. OPENAI_API_KEY)")
@@ -629,6 +632,24 @@ def _persist_windows_user_env(name: str, secret: str) -> bool:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as k:
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, secret)
         # Notify Explorer / new shells without blocking.
+        try:
+            ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 1000, None)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
+
+
+def _delete_windows_user_env(name: str) -> bool:
+    try:
+        import ctypes
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as key:
+            try:
+                winreg.DeleteValue(key, name)
+            except FileNotFoundError:
+                return True
         try:
             ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 1000, None)
         except Exception:
@@ -664,7 +685,7 @@ def hydrate_user_env(reader=None, force: bool = False) -> int:
 
     Windows child processes spawned from an already-running parent (Explorer, IDE, Task Scheduler)
     inherit the parent's old environment snapshot and miss keys persisted in-app until reboot.
-    Only loads credential-named variables (never PATH/HOME/JOBHUNT_HOME) and never overwrites
+    Only loads credential-named variables (never PATH/HOME or Legwork home variables) and never overwrites
     an already-set process variable. Skipped automatically inside pytest unless ``force=True``.
     """
     if not force and os.environ.get("PYTEST_CURRENT_TEST"):
@@ -677,9 +698,13 @@ def hydrate_user_env(reader=None, force: bool = False) -> int:
         upper = name.upper()
         if upper in _BLOCKED_ENV:
             continue
-        is_imap = upper == "JOBHUNT_IMAP_PASSWORD"
-        if upper.startswith("JOBHUNT_") and not is_imap:
+        is_imap = upper in ("LEGWORK_IMAP_PASSWORD", compat.LEGACY_IMAP_PASSWORD_ENV)
+        if upper.startswith(("LEGWORK_", compat.LEGACY_PREFIX)) and not is_imap:
             continue
+        if is_imap:
+            alias = compat.LEGACY_IMAP_PASSWORD_ENV if upper == "LEGWORK_IMAP_PASSWORD" else "LEGWORK_IMAP_PASSWORD"
+            if os.environ.get(alias):
+                continue
         if not (is_imap or upper in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY", "REED_API_KEY")
                 or any(tok in upper for tok in ("KEY", "TOKEN", "SECRET", "PASSWORD"))):
             continue
@@ -692,7 +717,7 @@ def hydrate_user_env(reader=None, force: bool = False) -> int:
 def _resolve_key(env_name: str, override: str | None = None) -> str:
     if override and str(override).strip():
         return str(override).strip()
-    if not cred_env_ok(env_name):   # never read PATH, JOBHUNT_IMAP_PASSWORD, GITHUB_TOKEN ... as "an API key"
+    if not cred_env_ok(env_name):   # never read PATH, LEGWORK_IMAP_PASSWORD, GITHUB_TOKEN ... as "an API key"
         raise ValueError("api_key_env must be a key variable name such as OPENAI_API_KEY")
     val = os.environ.get(env_name)
     if not val:

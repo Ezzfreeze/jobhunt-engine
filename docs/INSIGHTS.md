@@ -8,9 +8,9 @@ The **Insights** page (`/insights`, More → Insights) gathers those reasons int
 shows the gaps that cost you the most roles, with real examples and one concrete next step for each.
 
 ```bash
-jobhunt insights              # the last 30 days
-jobhunt insights --days 90
-jobhunt insights --json
+legwork insights              # the last 30 days
+legwork insights --days 90
+legwork insights --json
 ```
 
 ## It needs real reads first

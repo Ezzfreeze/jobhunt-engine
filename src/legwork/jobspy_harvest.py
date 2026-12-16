@@ -1,10 +1,10 @@
 """Harvest fresh jobs with JobSpy (Indeed + LinkedIn, no API keys) into a seed file.
 
-    jobhunt harvest                  # last 48h -> ~/.jobhunt/data/seed_jobspy_<date>.json
-    jobhunt harvest --hours 72 --per 25
+    legwork harvest                  # last 48h -> ~/.legwork/data/seed_jobspy_<date>.json
+    legwork harvest --hours 72 --per 25
 
 JobSpy is OPT-IN. Indeed and LinkedIn forbid automated scraping in their terms, so nothing is
-scraped until the person switches it on (`jobhunt sources jobspy on`, or the setup wizard).
+scraped until the person switches it on (`legwork sources jobspy on`, or the setup wizard).
 Homes created before the opt-in existed - a preferences.json with no `harvest.jobspy_enabled`
 key - keep harvesting as they always did (see enabled()).
 
@@ -19,7 +19,7 @@ from . import paths, score
 
 # Opt-in plumbing: one place decides whether JobSpy runs, one hint tells people how to change it.
 PREF_KEY = "jobspy_enabled"
-OFF_HINT = "JobSpy harvest is off - enable with `jobhunt sources jobspy on` (read the terms warning)"
+OFF_HINT = "JobSpy harvest is off - enable with `legwork sources jobspy on` (read the terms warning)"
 TERMS_WARNING = (
     "JobSpy scrapes Indeed and LinkedIn with python-jobspy, without API keys.",
     "Those sites' terms of service prohibit automated scraping, and using it can get",
@@ -142,7 +142,7 @@ def run(hours=48, per=20, sites=("indeed", "linkedin"), out=None, prefs=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="jobhunt harvest")
+    ap = argparse.ArgumentParser(prog="legwork harvest")
     ap.add_argument("--hours", type=int, default=48)
     ap.add_argument("--per", type=int, default=20, help="results per site per search")
     ap.add_argument("--sites", default="indeed,linkedin")

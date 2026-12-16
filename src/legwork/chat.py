@@ -1,4 +1,4 @@
-"""The "Ask your AI" orchestrator behind the dashboard side panel (and ``jobhunt chat``).
+"""The "Ask your AI" orchestrator behind the dashboard side panel (and ``legwork chat``).
 
 One active turn at a time (a second send gets 409 ``busy``). Each turn runs on a worker thread
 and writes numbered events into a buffer (max 2,000, kept 10 min after the turn ends) that the
@@ -34,7 +34,7 @@ HARD RULES (from AGENTS.md):
 - If something is broken: first call recent_errors and doctor_report, label any guess as a guess, then
   draft_bug_report. Never put personal data (name, contact details, employers) in a report.
 - You cannot run harvests, log applications/outcomes, change which AI is used, edit notes or touch GitHub.
-  Point the person at the dashboard or the `jobhunt` command for those."""
+  Point the person at the dashboard or the `legwork` command for those."""
 
 
 class Turn:
@@ -243,7 +243,7 @@ class Chat:
     def _actions(self, turn, p, ctx, c, reply, prompt, system, tool_rows) -> str:
         visible, actions, errors = cp.parse_actions(reply)
         if errors and not actions:
-            fix = (prompt + "\n\nASSISTANT (previous reply):\n" + reply + "\n\nSYSTEM: your jobhunt-action block was invalid ("
+            fix = (prompt + "\n\nASSISTANT (previous reply):\n" + reply + "\n\nSYSTEM: your legwork-action block was invalid ("
                    + "; ".join(errors) + "). Reply with ONLY the corrected block, or with no block.")
             try:
                 retry = p.run(fix, ctx, lambda ev: None, turn.cancel, turn.holder, system=system)
@@ -418,10 +418,10 @@ def _mode(p) -> str:
 
 def _visible_prefix(text: str) -> str:
     """While streaming in context mode, hide anything from a (possibly partial) action fence on."""
-    i = text.find("```jobhunt-action")
+    i = text.find("```legwork-action")
     if i >= 0:
         return text[:i]
-    for k in range(min(len(text), 17), 0, -1):    # a partial "```jobhunt-action" at the very end
-        if "```jobhunt-action".startswith(text[-k:]):
+    for k in range(min(len(text), 17), 0, -1):    # a partial "```legwork-action" at the very end
+        if "```legwork-action".startswith(text[-k:]):
             return text[:-k]
     return text

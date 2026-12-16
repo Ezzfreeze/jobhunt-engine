@@ -431,9 +431,9 @@ document.addEventListener('click',async ev=>{const undo=ev.target.closest('[data
  const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,job_id:jid})}).then(x=>x.json()).catch(()=>({ok:false}));
  if(!r.ok){b.disabled=false;toast(r.error||'Could not update flag');return}toast(restore?'Restored to Discover':'Removed');location.reload()});
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-block-title]');if(!b)return;const phrase=b.dataset.blockTitle;
- const p=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},body:JSON.stringify({action:'title_block_preview',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
+ const p=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},body:JSON.stringify({action:'title_block_preview',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
  if(!p.ok){toast(p.error||'Could not preview title block');return}if(!confirm(`Block \"${phrase}\"? This would hide ${p.would_hide} role(s) on your board.`))return;
- const s=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},body:JSON.stringify({action:'title_block_save',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
+ const s=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},body:JSON.stringify({action:'title_block_save',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
  if(!s.ok){toast(s.error||'Could not save title block');return}toast('Title block saved; board rescored');location.reload()});
 function closePop(){if(pop){pop.remove();pop=null}}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){if(pop&&!ev.target.closest('.nfmpop'))closePop();return}

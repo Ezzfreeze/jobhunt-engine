@@ -5,20 +5,20 @@ import shutil
 
 import pytest
 
-from jobhunt import advert_read, ai_runner, automation, dispatch
+from legwork import advert_read, ai_runner, automation, dispatch
 
 
 @pytest.fixture(scope="module")
 def _demo_template(tmp_path_factory):
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("morning-demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
@@ -26,7 +26,7 @@ def _demo_template(tmp_path_factory):
 def demo(_demo_template, tmp_path, monkeypatch):
     h = tmp_path / "home"
     shutil.copytree(_demo_template, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     monkeypatch.setattr(advert_read._Http, "page", lambda self, url: advert_read.Fetched(
         origin="test", status="failed", note="no network in tests"))
     advert_read.FETCHERS.clear()
@@ -38,7 +38,7 @@ def demo(_demo_template, tmp_path, monkeypatch):
 
 
 def _prefs(**review):
-    from jobhunt import score
+    from legwork import score
     p = score.load_prefs()
     p["review"] = dict(p.get("review") or {}, **review)
     return p
@@ -163,7 +163,7 @@ def test_sweep_prompt_carries_the_configured_batch(demo, monkeypatch):
 
 
 def test_candidates_best_first_so_the_cap_leaves_the_weakest(demo):
-    from jobhunt import score
+    from legwork import score
     c = advert_read.conn()
     cands = advert_read.candidates(c, _prefs())
     ranks = [(j["likelihood"], j["score"]) for j in cands]
@@ -195,7 +195,7 @@ def test_coverage_counts(demo):
     _block(c, ids[:2])
     c.execute("INSERT OR REPLACE INTO adverts (job_id, text, origin, status, note, chars, fetched_at) VALUES (?,?,?,?,?,?,?)",
               (ids[2], "", "t", "failed", "", 0, automation.now()))
-    from jobhunt import rescore_db
+    from legwork import rescore_db
     rescore_db.add(c, [ids[3], "70", "read it in the browser"])    # a browser read lands as a plain review
     cov = advert_read.coverage(p)
     assert cov["needs_browser"] == 2 and cov["failed"] == 1
@@ -206,7 +206,7 @@ def test_coverage_counts(demo):
 
 
 def test_coverage_labels_adzuna_companion_route_only_when_connected(demo, monkeypatch):
-    from jobhunt import browser_bridge
+    from legwork import browser_bridge
 
     c = advert_read.conn()
     p = _prefs()
@@ -242,7 +242,7 @@ def test_failed_ai_read_stays_unread_and_never_becomes_a_score(demo):
 
 
 def test_cli_read_status_and_automations_row_show_coverage(demo, capsys):
-    from jobhunt import cli
+    from legwork import cli
     rc = cli.main(["read", "--status", "--json"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and "fetch" in out and "linkedin_guest" in out and "companion" in out
@@ -251,7 +251,7 @@ def test_cli_read_status_and_automations_row_show_coverage(demo, capsys):
 
 
 def test_doctor_reports_advert_reads(demo):
-    from jobhunt import ops
+    from legwork import ops
     rows = ops.doctor_checks(network=False, cli_connections=False)
     assert any(r["check"] == "advert reads" and "unread" in r["msg"] for r in rows)
 
@@ -277,6 +277,6 @@ def test_read_all_now_ignores_the_daily_sweep_limit_until_the_backlog_is_empty(d
 
 
 def test_today_card_offers_read_all_only_when_something_is_unread(monkeypatch):
-    from jobhunt import studio
+    from legwork import studio
     assert "data-read-all" in studio._read_all_btn({"unread": 12}) and "(12)" in studio._read_all_btn({"unread": 12})
     assert studio._read_all_btn({"unread": 0}) == ""

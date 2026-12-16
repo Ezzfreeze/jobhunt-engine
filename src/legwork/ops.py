@@ -1,4 +1,4 @@
-"""`jobhunt doctor` and `jobhunt schedule`."""
+"""`legwork doctor` and `legwork schedule`."""
 from __future__ import annotations
 
 import importlib
@@ -23,7 +23,12 @@ def _check(results, level, what, detail=""):
 
 def doctor_checks(network=True, cli_connections=True) -> list[dict]:
     """Every install check as data: [{check, level: ok|warn|fail, msg}] (doctor() prints the same)."""
-    return [{"check": w, "level": {BAD: "fail"}.get(lv, lv), "msg": d} for lv, w, d in _run_checks(network, cli_connections)]
+    rows = _run_checks(network, cli_connections)
+    from . import compat
+    message = compat.compatibility_message()
+    if message:
+        _check(rows, OK, "compatibility", message)
+    return [{"check": w, "level": {BAD: "fail"}.get(lv, lv), "msg": d} for lv, w, d in rows]
 
 
 def _run_checks(network=True, cli_connections=True) -> list:
@@ -31,9 +36,9 @@ def _run_checks(network=True, cli_connections=True) -> list:
     v = sys.version_info
     _check(r, OK if v >= (3, 10) else BAD, "Python", f"{v.major}.{v.minor}.{v.micro} ({sys.executable})")
     for mod, need, hint in (("docx", True, "python-docx"), ("reportlab", True, "reportlab"),
-                            ("jobspy", False, "only needed if you switch JobSpy on: jobhunt sources jobspy on"),
-                            ("mcp", False, 'pip install "jobhunt-engine[mcp]"'),
-                            ("pypdf", False, 'pip install "jobhunt-engine[import]" (PDF CV import)')):
+                            ("jobspy", False, "only needed if you switch JobSpy on: legwork sources jobspy on"),
+                            ("mcp", False, 'pip install "legwork-app[mcp]"'),
+                            ("pypdf", False, 'pip install "legwork-app[import]" (PDF CV import)')):
         try:
             importlib.import_module(mod)
             _check(r, OK, f"package {mod}")
@@ -57,13 +62,13 @@ def _run_checks(network=True, cli_connections=True) -> list:
             if missing:
                 _check(r, BAD, "preferences.json", f"missing sections: {', '.join(missing)}")
             elif not searches:
-                _check(r, WARN, "preferences.json", "no harvest searches - `jobhunt harvest` will find nothing")
+                _check(r, WARN, "preferences.json", "no harvest searches - `legwork harvest` will find nothing")
             else:
                 _check(r, OK, "preferences.json", f"{len(searches)} searches, floor {p['salary'].get('floor')}")
         except ValueError as e:
             _check(r, BAD, "preferences.json", f"not valid JSON: {e}")
     else:
-        _check(r, WARN, "preferences.json", "not created yet - run `jobhunt init` (using the fictional example)")
+        _check(r, WARN, "preferences.json", "not created yet - run `legwork init` (using the fictional example)")
     cp = paths.cv_content_path()
     if cp.exists():
         try:
@@ -87,7 +92,7 @@ def _run_checks(network=True, cli_connections=True) -> list:
         _check(r, BAD, "database", str(e))
     if network:
         try:
-            req = urllib.request.Request("https://uk.indeed.com/", headers={"User-Agent": "Mozilla/5.0 jobhunt-doctor"})
+            req = urllib.request.Request("https://uk.indeed.com/", headers={"User-Agent": "Mozilla/5.0 legwork-doctor"})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 _check(r, OK, "job boards reachable", f"indeed HTTP {resp.status}")
         except Exception as e:
@@ -99,13 +104,13 @@ def _run_checks(network=True, cli_connections=True) -> list:
         from . import ai_detect
         tools = [t for t in ai_detect.detect(check_cli_connections=cli_connections) if t.found]
         if not tools:
-            _check(r, WARN, "AI tools", "none found - Legwork works without one; `jobhunt setup` explains options")
+            _check(r, WARN, "AI tools", "none found - Legwork works without one; `legwork setup` explains options")
         for t in tools:
             bits = []
             if t.headless:
                 bits.append("can read CVs")
             if t.mcp:
-                bits.append({True: "MCP connected", False: "MCP not connected - `jobhunt setup --connect "
+                bits.append({True: "MCP connected", False: "MCP not connected - `legwork setup --connect "
                              + t.key + "`", None: "MCP status unknown"}[t.connected])
             if t.key == "ollama":
                 bits.append(f"{len(t.models)} model(s)" if t.models else "not running / no models")
@@ -166,6 +171,10 @@ def _run_checks(network=True, cli_connections=True) -> list:
 
 def doctor(network=True) -> int:
     r = _run_checks(network)
+    from . import compat
+    message = compat.compatibility_message()
+    if message:
+        _check(r, OK, "compatibility", message)
     width = max(len(w) for _, w, _ in r)
     for level, what, detail in r:
         print(f"  [{level:^4}] {what:<{width}}  {detail}")
@@ -178,24 +187,30 @@ def doctor(network=True) -> int:
 
 # ------------------------------------------------------------------ schedule
 def _cmd():
-    exe = shutil.which("jobhunt")
-    return [exe, "run", "--log"] if exe else [sys.executable, "-m", "jobhunt", "run", "--log"]
+    exe = shutil.which("legwork")
+    return [exe, "run", "--log"] if exe else [sys.executable, "-m", "legwork", "run", "--log"]
 
 
 def schedule(time="07:30", install=False, remove=False) -> int:
     hh, mm = time.split(":")
     cmd = _cmd()
-    env_home = os.environ.get("JOBHUNT_HOME")
+    env_home = os.environ.get("LEGWORK_HOME")
     if sys.platform == "win32":
+        from . import compat
         from .automation import TASK_NAME
         tr = subprocess.list2cmdline(cmd)
         if env_home:
-            tr = f'cmd /c "set JOBHUNT_HOME={env_home}&& {tr}"'
+            tr = f'cmd /c "set LEGWORK_HOME={env_home}&& {tr}"'
         if remove:
             args = ["schtasks", "/delete", "/tn", TASK_NAME, "/f"]
         else:
             args = ["schtasks", "/create", "/tn", TASK_NAME, "/tr", tr, "/sc", "daily", "/st", time, "/f"]
         print("Windows Task Scheduler:\n  " + subprocess.list2cmdline(args))
+        if install:
+            old_args = ["schtasks", "/delete", "/tn", compat.LEGACY_TASK_NAME, "/f"]
+            old = subprocess.run(old_args, capture_output=True, text=True)
+            if old.returncode == 0:
+                print("Removed previous Legwork scheduled task name.")
         if install or remove:
             p = subprocess.run(args, capture_output=True, text=True)
             print((p.stdout or p.stderr).strip())
@@ -204,7 +219,7 @@ def schedule(time="07:30", install=False, remove=False) -> int:
             return p.returncode
     elif sys.platform == "darwin":
         plist = Path.home() / "Library" / "LaunchAgents" / "com.legwork.daily.plist"
-        env = (f"<key>EnvironmentVariables</key><dict><key>JOBHUNT_HOME</key><string>{env_home}</string></dict>"
+        env = (f"<key>EnvironmentVariables</key><dict><key>LEGWORK_HOME</key><string>{env_home}</string></dict>"
                if env_home else "")
         body = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -228,12 +243,12 @@ def schedule(time="07:30", install=False, remove=False) -> int:
             print("installed" if p.returncode == 0 else p.stderr)
             return p.returncode
     else:
-        prefix = f"JOBHUNT_HOME={shlex.quote(env_home)} " if env_home else ""
-        line = f"{int(mm)} {int(hh)} * * * {prefix}{' '.join(shlex.quote(c) for c in cmd)}  # jobhunt-daily"
+        prefix = f"LEGWORK_HOME={shlex.quote(env_home)} " if env_home else ""
+        line = f"{int(mm)} {int(hh)} * * * {prefix}{' '.join(shlex.quote(c) for c in cmd)}  # legwork-daily"
         print(f"cron line:\n  {line}")
         if install or remove:
             cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
-            kept = [ln for ln in cur.splitlines() if "# jobhunt-daily" not in ln]
+            kept = [ln for ln in cur.splitlines() if "# legwork-daily" not in ln]
             new = "\n".join(kept + ([] if remove else [line])) + "\n"
             p = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)
             print("done" if p.returncode == 0 else p.stderr)

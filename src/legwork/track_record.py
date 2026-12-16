@@ -1592,7 +1592,7 @@ def format_html(pred: dict | None) -> str:
 
 
 def report_text(model: dict, prefs=None) -> str:
-    """Plain-text report for `jobhunt track-record`."""
+    """Plain-text report for `legwork track-record`."""
     s = model.get("summary") or {}
     n = int(model.get("n") or 0)
     pos = int(model.get("positives") or 0)

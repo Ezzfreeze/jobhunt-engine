@@ -1,4 +1,4 @@
-"""`jobhunt sources ...` - manage community-portals job boards (see portals.py)."""
+"""`legwork sources ...` - manage community-portals job boards (see portals.py)."""
 from __future__ import annotations
 
 import re
@@ -34,7 +34,7 @@ def _state(p: portals.Portal) -> str:
     if p.enabled:
         return "enabled"
     if portals.needs_acceptance(p) and not p.terms_accepted:
-        return "disabled (read its terms, then: jobhunt sources enable %s --accept-terms)" % p.label
+        return "disabled (read its terms, then: legwork sources enable %s --accept-terms)" % p.label
     return "disabled"
 
 
@@ -49,7 +49,7 @@ def show_terms(p_or_info) -> None:
 
 
 def _jobspy(a) -> int:
-    """`jobhunt sources jobspy on|off|status` - the JobSpy opt-in (see jobspy_harvest.enabled).
+    """`legwork sources jobspy on|off|status` - the JobSpy opt-in (see jobspy_harvest.enabled).
 
     JobSpy scrapes Indeed and LinkedIn, whose terms prohibit automated scraping, so it is off
     until the person says yes here. Writes go through profile.save_prefs (snapshot first)."""
@@ -73,7 +73,7 @@ def _jobspy(a) -> int:
         return 0
     if op == "on":
         if not paths.prefs_path().exists():   # never write the shipped fictional example as their settings
-            print("No preferences.json yet - run `jobhunt setup` (or `jobhunt init`) first, then opt in here.")
+            print("No preferences.json yet - run `legwork setup` (or `legwork init`) first, then opt in here.")
             return 1
         if written is True:
             print("JobSpy harvest is already on.")
@@ -86,19 +86,19 @@ def _jobspy(a) -> int:
         except (EOFError, OSError):
             agreed = False
         if not agreed:
-            print("Nothing changed. Read the warning above, then: jobhunt sources jobspy on --yes")
+            print("Nothing changed. Read the warning above, then: legwork sources jobspy on --yes")
             return 1
         prefs.setdefault("harvest", {})[jobspy_harvest.PREF_KEY] = True
-        profile.save_prefs(prefs, "`jobhunt sources jobspy on`")
+        profile.save_prefs(prefs, "`legwork sources jobspy on`")
         print(f"JobSpy harvest: ON. Saved {paths.prefs_path()} (the previous settings are in profile/history).")
-        print("Turn it off any time: jobhunt sources jobspy off")
+        print("Turn it off any time: legwork sources jobspy off")
         return 0
     if not on:   # off: already off explicitly, or a new home (where nothing is written)
         print("JobSpy harvest is already off.")
         return 0
     prefs.setdefault("harvest", {})[jobspy_harvest.PREF_KEY] = False
-    profile.save_prefs(prefs, "`jobhunt sources jobspy off`")
-    print("JobSpy harvest: off. Nothing was deleted; `jobhunt sources jobspy on` switches it back.")
+    profile.save_prefs(prefs, "`legwork sources jobspy off`")
+    print("JobSpy harvest: off. Nothing was deleted; `legwork sources jobspy on` switches it back.")
     return 0
 
 
@@ -112,7 +112,7 @@ def cmd_sources(a) -> int:
             if not reg:
                 print("No job boards installed yet.")
                 print(f"Browse boards: {portals.COMMUNITY_URL}/tree/main/portals")
-                print("Add one:       jobhunt sources add-portal <github folder URL or local path>")
+                print("Add one:       legwork sources add-portal <github folder URL or local path>")
                 return 0
             v = portals.bun_version()
             print(f"Job boards (community-portals) · Bun {v or 'NOT INSTALLED - get it from https://bun.sh'}")
@@ -133,11 +133,11 @@ def cmd_sources(a) -> int:
             print(f"Installed into {p.dir()}")
             if p.needs_bun:
                 print("Bun isn't installed: the board can't run until you install it (https://bun.sh), "
-                      "then `jobhunt sources update`.")
+                      "then `legwork sources update`.")
             if p.enabled:
-                print(f"Enabled - it joins your next harvest (`jobhunt run`). Try it now: jobhunt sources run {p.label}")
+                print(f"Enabled - it joins your next harvest (`legwork run`). Try it now: legwork sources run {p.label}")
             else:
-                print(f"Installed but DISABLED. After reading the terms above: jobhunt sources enable {p.label} --accept-terms")
+                print(f"Installed but DISABLED. After reading the terms above: legwork sources enable {p.label} --accept-terms")
             return 0
         if op == "show":
             p = portals.get(a.board)
@@ -152,7 +152,7 @@ def cmd_sources(a) -> int:
             p = portals.get(a.board)
             if portals.needs_acceptance(p) and not p.terms_accepted and not a.accept_terms:
                 show_terms(p)
-                print(f"\nTo switch it on after reading the above: jobhunt sources enable {p.label} --accept-terms")
+                print(f"\nTo switch it on after reading the above: legwork sources enable {p.label} --accept-terms")
                 return 1
             p = portals.set_enabled(a.board, True, accept_terms=a.accept_terms)
             print(f"{p.board}: enabled")
@@ -191,12 +191,12 @@ def cmd_sources(a) -> int:
     except portals.PortalError as e:
         print(str(e))
         return 1
-    print("usage: jobhunt sources list|add-portal|show|enable|disable|remove|update|run|jobspy")
+    print("usage: legwork sources list|add-portal|show|enable|disable|remove|update|run|jobspy")
     return 2
 
 
 def add_parser(add) -> None:
-    """Register `jobhunt sources` on the main parser (add = cli.build_parser's add())."""
+    """Register `legwork sources` on the main parser (add = cli.build_parser's add())."""
     p = add("sources", cmd_sources, "Job boards from ai-job-search's community-portals, plus the JobSpy opt-in: "
                                     "list, add, enable, update, jobspy on|off")
     sp = p.add_subparsers(dest="op", metavar="<op>")

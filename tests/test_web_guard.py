@@ -1,7 +1,7 @@
 """Request guard: Host on every route; Origin / token / content type / size / rate on /chat/* and /clientlog."""
 import json
 
-from jobhunt import web_guard
+from legwork import web_guard
 
 
 def test_rebinding_host_is_refused_everywhere(chat_server):
@@ -22,8 +22,8 @@ def test_origin_rules(chat_server):
 
 def test_token_content_type_and_size(chat_server):
     cl = chat_server()
-    assert cl.post("/chat/state", {}, headers={"X-JobHunt-Token": None})[0] == 403
-    assert cl.post("/chat/state", {}, headers={"X-JobHunt-Token": "nope"})[0] == 403
+    assert cl.post("/chat/state", {}, headers={"X-Legwork-Token": None})[0] == 403
+    assert cl.post("/chat/state", {}, headers={"X-Legwork-Token": "nope"})[0] == 403
     assert cl.post("/chat/state", {}, headers={"Content-Type": "text/plain"})[0] == 403
     code, _ = cl.raw("/chat/send", b"{" + b" " * (70 * 1024) + b"}")
     assert code == 413
@@ -43,16 +43,16 @@ def test_rate_limit_429(chat_server, monkeypatch):
 
 def test_action_still_works_without_origin(chat_server):
     cl = chat_server()
-    code, body = cl.post("/action", {"action": "kick"}, headers={"Origin": None, "X-JobHunt-Token": None})
+    code, body = cl.post("/action", {"action": "kick"}, headers={"Origin": None, "X-Legwork-Token": None})
     assert code == 200 and body["ok"]
 
 
 def test_token_in_page_meta_and_never_logged(chat_server):
-    from jobhunt import paths, errlog
+    from legwork import paths, errlog
     cl = chat_server()
     code, html = cl.get("/")
     assert code == 200 and f'<meta name="jh-token" content="{web_guard.TOKEN}">'.encode() in html
-    cl.post("/chat/state", {}, headers={"X-JobHunt-Token": "wrong"})
+    cl.post("/chat/state", {}, headers={"X-Legwork-Token": "wrong"})
     errlog.record("app", "warning", "after request", where="t")
     log = paths.errors_log().read_text(encoding="utf-8") if paths.errors_log().exists() else ""
     assert web_guard.TOKEN not in log
@@ -68,7 +68,7 @@ def test_security_headers(chat_server):
 
 def test_lan_bind_serves_pages_to_any_host_but_keeps_chat_strict(chat_server, monkeypatch):
     """serve --host 0.0.0.0: a browser on the LAN sends Host 192.168.x.y:PORT or mypc.local:PORT."""
-    from jobhunt import app
+    from legwork import app
     cl = chat_server()
     monkeypatch.setattr(app, "HOST", "0.0.0.0")
     web_guard.set_bind("0.0.0.0")

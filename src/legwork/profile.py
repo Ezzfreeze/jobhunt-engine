@@ -1,13 +1,13 @@
 """Profile: keep a person's CV facts, interview answers and settings current after setup.
 
-Everything here is pure-ish logic shared by the dashboard Profile page and the `jobhunt profile`
+Everything here is pure-ish logic shared by the dashboard Profile page and the `legwork profile`
 CLI. The rules:
 
 * Nothing is silently overwritten. A new CV produces a **diff** against the current facts; the person
   ticks which changes to keep (additions ticked by default, removals unticked).
 * Every save first writes a **snapshot** of preferences.json, cv_content.json and interview.json to
   ``profile/history/<timestamp>/`` (last 30 kept). Restores are diffed and confirmed like any change.
-* Facts only: CV re-reads go through the same grounding check as `jobhunt setup` (cv_ai.parse).
+* Facts only: CV re-reads go through the same grounding check as `legwork setup` (cv_ai.parse).
 """
 from __future__ import annotations
 

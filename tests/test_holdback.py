@@ -1,13 +1,13 @@
 """What's holding you back: themes from real advert reads, ranking, suggestions, page and CLI.
 
 Everything is synthetic: jobs, reviews and advert reads are written straight into a throwaway
-JOBHUNT_HOME. No network, no AI - the only provider used is a fake that counts its calls.
+LEGWORK_HOME. No network, no AI - the only provider used is a fake that counts its calls.
 """
 import datetime as dt
 import json
 import re
 
-from jobhunt import advert_read, db, holdback
+from legwork import advert_read, db, holdback
 
 
 def _iso():
@@ -183,7 +183,7 @@ def test_insights_are_built_from_stored_reads(home):
 
 # ------------------------------------------------------------------ page + CLI
 def test_page_escapes_everything(home):
-    from jobhunt import insights_page
+    from legwork import insights_page
     c = advert_read.conn()
     for i in range(10):
         _add(c, "j%02d" % i, gaps=["Power BI development"],
@@ -197,14 +197,14 @@ def test_page_escapes_everything(home):
 
 
 def test_page_empty_state(home):
-    from jobhunt import insights_page
+    from legwork import insights_page
     _seed(3)
     body, _ = insights_page.build()
     assert "Not enough reads yet" in body and "Role" not in body
 
 
 def test_cli_insights_json_and_text(home, capsys):
-    from jobhunt import cli
+    from legwork import cli
     _seed(10, title="Process Analyst")
     assert cli.main(["insights", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
@@ -215,7 +215,7 @@ def test_cli_insights_json_and_text(home, capsys):
 
 
 def test_cli_insights_handles_an_empty_home(home, capsys):
-    from jobhunt import cli
+    from legwork import cli
     db.init_db()
     assert cli.main(["insights", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
@@ -339,7 +339,7 @@ def test_search_and_hard_bar_ai_prompts_use_their_own_template(home):
 
 
 def test_page_renders_one_ask_ai_button_per_theme_with_its_prompt(home):
-    from jobhunt import insights_page
+    from legwork import insights_page
     c = advert_read.conn()
     for i in range(6):
         _add(c, "p%d" % i, gaps=["Power BI development"], title="BI Analyst", company="Acme")
@@ -355,7 +355,7 @@ def test_page_renders_one_ask_ai_button_per_theme_with_its_prompt(home):
 
 
 def test_page_ask_ai_prompt_is_escaped_and_no_ai_is_called_server_side(home, monkeypatch):
-    from jobhunt import insights_page
+    from legwork import insights_page
     _seed(10, title='Role " onmouseover="alert(1)', company="Acme & Sons")
     fake = _Fake(steps=["Try this instead"] * 5)
     monkeypatch.setattr(holdback, "pick_provider", lambda name=None, prefs=None: ("fake", fake))

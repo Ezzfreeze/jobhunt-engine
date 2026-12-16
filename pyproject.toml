@@ -3,8 +3,8 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jobhunt-engine"
-version = "0.4.0"
+name = "legwork-app"
+version = "0.5.0"
 description = "Legwork: local-first, AI-assisted job search for UK job seekers. Harvest roles, judge fit honestly, build factual tailored CVs, learn from outcomes. You make the call."
 readme = "README.md"
 license = "MIT"
@@ -31,18 +31,17 @@ dev = ["pytest>=8", "pillow>=10"]
 all = ["mcp>=1.2", "pypdf>=4.0"]
 
 [project.scripts]
-jobhunt = "jobhunt.cli:main"
-legwork = "jobhunt.cli:main"
+legwork = "legwork.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Ezzfreeze/jobhunt-engine"
-Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"
+Homepage = "https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename.
+Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"  # REPO-RENAME
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-jobhunt = ["resources/*", "resources/brand/*", "resources/help/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
+legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

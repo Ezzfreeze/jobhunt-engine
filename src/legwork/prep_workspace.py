@@ -297,7 +297,7 @@ def day_of(p: dict, bank: list[dict] | None = None) -> dict:
 def cli_practice(key: str, provider=None, input_fn=input, out=print) -> dict:
     p = ip.load_pack(key)
     if not p or not p.get("sections"):
-        raise ValueError("build the prep pack first: jobhunt prep <id>")
+        raise ValueError("build the prep pack first: legwork prep <id>")
     qs = questions(p)
     out(f"Practice: {p.get('title')} at {p.get('company')} - {len(qs)} questions. Blank to skip, 'q' to stop.\n")
     n = 0

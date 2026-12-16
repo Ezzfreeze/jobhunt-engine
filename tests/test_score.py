@@ -1,4 +1,4 @@
-from jobhunt import score
+from legwork import score
 
 
 def prefs():
@@ -85,7 +85,7 @@ def test_strong_reads_outrank_capped_estimates_and_weak_reads_sink():
     assert score.sort_by_likelihood(rows) == [rows[4], rows[1], rows[0], rows[2], rows[3]]
 
 def test_title_exclude_matches_title_only():
-    from jobhunt import score
+    from legwork import score
     prefs = {"scoring": {"hard_exclude": [], "employer_exclude": [], "title_exclude": ["accountant", "fp&a"]}}
     assert score.check_exclude({"title": "Management Accountant", "description": ""}, prefs)[0] is True
     assert score.check_exclude({"title": "FP&A Analyst", "description": ""}, prefs)[0] is True

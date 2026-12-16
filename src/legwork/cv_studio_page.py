@@ -93,7 +93,7 @@ JS = r"""
 (function(){
 const $=id=>document.getElementById(id);
 async function csact(action,payload){const r=await fetch('/cv-studio/action',{method:'POST',
- headers:{'Content-Type':'application/json','X-JobHunt':'1'},body:JSON.stringify(Object.assign({action},payload||{}))});
+ headers:{'Content-Type':'application/json','X-Legwork':'1'},body:JSON.stringify(Object.assign({action},payload||{}))});
  let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
 let draft=null;
 const status=t=>{$('csstatus').textContent=t||''};
@@ -148,7 +148,7 @@ const imp=$('csimport');if(imp)imp.addEventListener('change',async()=>{const f=i
 
 # ------------------------------------------------------------------ actions
 def handle_action(data: dict) -> tuple[int, dict]:
-    """POST /cv-studio/action. Returns (status, json). Same-origin + X-JobHunt are checked by the caller."""
+    """POST /cv-studio/action. Returns (status, json). Same-origin + X-Legwork are checked by the caller."""
     act = data.get("action")
     try:
         if act in ("design", "refine"):

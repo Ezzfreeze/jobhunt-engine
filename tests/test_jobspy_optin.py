@@ -4,15 +4,15 @@ The rules under test:
   * a NEW home (no preferences.json) is OFF;
   * a home from before the opt-in (preferences.json with no `harvest.jobspy_enabled` key) still
     harvests, and its file is never rewritten to add the key;
-  * `jobhunt sources jobspy on|off|status` is the only way to change it, and `on` needs consent;
-  * `jobhunt run` skips JobSpy with one clear line when it is off.
+  * `legwork sources jobspy on|off|status` is the only way to change it, and `on` needs consent;
+  * `legwork run` skips JobSpy with one clear line when it is off.
 
 Nothing here touches the network: the harvest entry points are monkeypatched or gated.
 """
 import json
 import types
 
-from jobhunt import cli, jobspy_harvest, paths, profile, score, tools
+from legwork import cli, jobspy_harvest, paths, profile, score, tools
 
 
 def _write_prefs(**harvest):
@@ -58,7 +58,7 @@ def test_key_true_opens_and_key_false_closes(home):
     assert jobspy_harvest.enabled() is False
 
 
-# ------------------------------------------------------------------ `jobhunt sources jobspy`
+# ------------------------------------------------------------------ `legwork sources jobspy`
 def test_sources_jobspy_on_yes_writes_the_key_and_snapshots(home):
     _write_prefs()
     assert cli.main(["sources", "jobspy", "on", "--yes"]) == 0
@@ -86,7 +86,7 @@ def test_sources_jobspy_on_needs_a_profile_first(home, capsys):
     # never materialise the shipped fictional example as someone's real settings
     assert not paths.prefs_path().exists()
     assert cli.main(["sources", "jobspy", "on", "--yes"]) == 1
-    assert "jobhunt setup" in capsys.readouterr().out
+    assert "legwork setup" in capsys.readouterr().out
     assert not paths.prefs_path().exists()
 
 
@@ -96,7 +96,7 @@ def test_sources_jobspy_status_defaults_to_status(home, capsys):
     assert "JobSpy harvest: off" in capsys.readouterr().out
 
 
-# ------------------------------------------------------------------ `jobhunt init`
+# ------------------------------------------------------------------ `legwork init`
 def test_init_records_the_off_default_for_a_new_home(home):
     assert cli.main(["init", "--yes", "--name", "Jo", "--town", "Leeds"]) == 0
     assert _key() is False and jobspy_harvest.enabled() is False
@@ -109,7 +109,7 @@ def test_init_force_on_a_legacy_home_keeps_its_choice(home):
     assert jobspy_harvest.enabled() is True
 
 
-# ------------------------------------------------------------------ `jobhunt run`
+# ------------------------------------------------------------------ `legwork run`
 def test_run_skips_jobspy_when_disabled(home, monkeypatch, capsys):
     def boom(*a, **k):
         raise AssertionError("JobSpy must not run when it is off")
@@ -135,7 +135,7 @@ def test_run_uses_jobspy_when_enabled(home, monkeypatch):
 
 # ------------------------------------------------------------------ Automations page
 def test_automations_page_shows_jobspy_off_not_failed(home):
-    from jobhunt import automation, automations_page, db
+    from legwork import automation, automations_page, db
     db.init_db()
     snap = automation.snapshot(automation.conn())
     row = next(i for i in snap["items"] if i["key"] == "jobspy")
@@ -147,7 +147,7 @@ def test_automations_page_shows_jobspy_off_not_failed(home):
 
 
 def test_automations_page_shows_jobspy_on_when_opted_in(home):
-    from jobhunt import automation, automations_page, db
+    from legwork import automation, automations_page, db
     db.init_db()
     _write_prefs(**{jobspy_harvest.PREF_KEY: True})
     snap = automation.snapshot(automation.conn())
@@ -159,7 +159,7 @@ def test_automations_page_shows_jobspy_on_when_opted_in(home):
 
 # ------------------------------------------------------------------ setup wizard
 def test_setup_asks_once_and_defaults_to_no(home):
-    from jobhunt import setup as setup_mod
+    from legwork import setup as setup_mod
     lines, prompts = [], []
 
     def fake_input(prompt):
@@ -176,7 +176,7 @@ def test_setup_asks_once_and_defaults_to_no(home):
 
 
 def test_setup_records_the_answer_in_a_new_home(home, monkeypatch):
-    from jobhunt import ai_detect
+    from legwork import ai_detect
     monkeypatch.setattr(ai_detect, "detect", lambda **kw: [])
     assert cli.main(["setup", "--yes", "--provider", "none", "--town", "Leeds"]) == 0
     assert _key() is False                     # --yes takes the default: off

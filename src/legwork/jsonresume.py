@@ -1,7 +1,7 @@
 """Export cv_content to the JSON Resume schema (https://jsonresume.org/schema), so people can use any
-community theme with resume-cli without JobHunt bundling third-party themes.
+community theme with resume-cli without Legwork bundling third-party themes.
 
-    jobhunt cv --export-jsonresume resume.json
+    legwork cv --export-jsonresume resume.json
     npx resume-cli export resume.html --theme even   # community theme, run by the user
 
 Mapping is factual only: it re-shapes what is in cv_content.json and adds nothing.
@@ -62,7 +62,7 @@ def export(content: dict | None = None, variant: str = "dream") -> dict:
     out = {"$schema": "https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json",
            "basics": _basics(s["name"], s["headline"], model.get("contact", ""), summary),
            "work": [], "skills": [], "certificates": [], "education": [],
-           "meta": {"canonical": "", "version": "v1.0.0", "generator": "jobhunt-engine"}}
+           "meta": {"canonical": "", "version": "v1.0.0", "generator": "legwork-app"}}
     for sec in s["sections"]:
         for it in sec["items"]:
             if sec["key"] == "experience" and it["type"] == "role":

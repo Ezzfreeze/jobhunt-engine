@@ -1,6 +1,6 @@
 # Candidate profile (FICTIONAL example)
 
-Optional notes for your AI assistant: copy to `~/.jobhunt/profile/candidate.md` and replace with your own facts. This is the
+Optional notes for your AI assistant: copy to `~/.legwork/profile/candidate.md` and replace with your own facts. This is the
 long-form "capability library" the AI reads when it judges an advert or tailors a CV:
 everything you can prove, in your own words. The CV builder never invents experience;
 it only re-orders and re-heads what is here and in `cv_content.json`.

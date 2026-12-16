@@ -2,7 +2,7 @@
 
 For each tool we report whether it is present, its version and path, whether it can run a prompt
 headlessly (used to read your CV and run the optional interview), and whether it can host an MCP
-server (used to let it drive JobHunt). Nothing here writes anything.
+server (used to let it drive Legwork). Nothing here writes anything.
 """
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ import sys
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from . import compat
 
 def _ollama_url() -> str:
     """OLLAMA_HOST is often a *listen* address (0.0.0.0, or just a port); turn it into one we can call."""
@@ -38,10 +40,10 @@ class Tool:
     path: str = ""
     version: str = ""
     headless: bool = False          # can run a one-off prompt for CV parsing / interview
-    mcp: bool = False               # can host the JobHunt MCP server
+    mcp: bool = False               # can host the Legwork MCP server
     mcp_method: str = ""            # cli | json | toml | manual
     config_path: str = ""
-    connected: bool | None = None   # is `jobhunt` already registered? None = unknown
+    connected: bool | None = None   # is `legwork` already registered? None = unknown
     models: list = field(default_factory=list)
     note: str = ""
 
@@ -92,20 +94,24 @@ def _version(exe, timeout=8) -> str:
         return ""
 
 
-def _json_has_server(cfg: Path, name="jobhunt"):
+def _json_has_server(cfg: Path, name="legwork"):
     if not cfg.exists():
         return False
     try:
-        return name in (json.loads(cfg.read_text(encoding="utf-8") or "{}").get("mcpServers") or {})
+        servers = json.loads(cfg.read_text(encoding="utf-8") or "{}").get("mcpServers") or {}
+        return name in servers or (name == "legwork" and compat.LEGACY_MCP_SERVER in servers)
     except (ValueError, OSError):
         return None
 
 
-def _toml_has_server(cfg: Path, name="jobhunt"):
+def _toml_has_server(cfg: Path, name="legwork"):
     if not cfg.exists():
         return False
     try:
-        return f"[mcp_servers.{name}]" in cfg.read_text(encoding="utf-8")
+        text = cfg.read_text(encoding="utf-8")
+        return f"[mcp_servers.{name}]" in text or (
+            name == "legwork" and f"[mcp_servers.{compat.LEGACY_MCP_SERVER}]" in text
+        )
     except OSError:
         return None
 
@@ -127,7 +133,7 @@ def detect(path=None, check_versions=True, check_cli_connections=False) -> list[
     t = Tool("claude", "Claude Code (CLI)", bool(exe), exe, ver(exe) if exe else "", headless=bool(exe), mcp=bool(exe),
              mcp_method="cli", note="registers with `claude mcp add --scope user`")
     if exe and check_cli_connections:
-        t.connected = _cli_has(exe, ["mcp", "get", "jobhunt"])
+        t.connected = _cli_has(exe, ["mcp", "get", "legwork"])
     tools.append(t)
 
     exe = _which("codex", path)
@@ -146,7 +152,7 @@ def detect(path=None, check_versions=True, check_cli_connections=False) -> list[
     t = Tool("antigravity", "Google Antigravity (agy CLI)", bool(exe), exe, ver(exe) if exe else "",
              headless=bool(exe), mcp=bool(exe), mcp_method="cli", note="registers with `agy mcp add`")
     if exe and check_cli_connections:
-        t.connected = _cli_has(exe, ["mcp", "list"], needle="jobhunt")
+        t.connected = _cli_has(exe, ["mcp", "list"], needle="legwork")
     tools.append(t)
 
     cfg = claude_desktop_config()

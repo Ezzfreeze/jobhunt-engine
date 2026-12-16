@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt import app, cli
+from legwork import app, cli
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -29,6 +29,7 @@ def test_installer_scripts_are_ascii_safe_and_have_one_repo_setting():
         data = (REPO / name).read_bytes()
         text = data.decode("ascii")
         assert text.count(expected) == 1
+        assert "REPO-RENAME" in text
         assert "sudo" not in text.lower()
         assert "-executionpolicy" not in text.lower()
 
@@ -63,7 +64,7 @@ def test_powershell_installer_passes_powershell_parser():
 
 def test_update_requires_managed_non_editable_virtualenv():
     target, reason = cli._update_target(
-        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "main"},
+        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "main"},  # REPO-RENAME: update after repository rename
         in_venv=False,
         editable=False,
     )
@@ -72,7 +73,7 @@ def test_update_requires_managed_non_editable_virtualenv():
     assert cli._update_target({"kind": "local"}, in_venv=True, editable=False)[0] is None
 
     target, reason = cli._update_target(
-        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "main"},
+        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "main"},  # REPO-RENAME: update after repository rename
         in_venv=True,
         editable=True,
     )
@@ -82,12 +83,12 @@ def test_update_requires_managed_non_editable_virtualenv():
 
 def test_update_target_is_derived_from_installer_metadata():
     target, reason = cli._update_target(
-        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "release/1.2"},
+        {"kind": "git", "repo": "https://github.com/Ezzfreeze/jobhunt-engine", "branch": "release/1.2"},  # REPO-RENAME: update after repository rename
         in_venv=True,
         editable=False,
     )
     assert reason is None
-    assert target == "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine@release/1.2"
+    assert target == "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine@release/1.2"  # REPO-RENAME: update after repository rename
 
     for metadata in (
         {"kind": "git", "repo": "https://evil.example/repo", "branch": "main"},
@@ -103,7 +104,7 @@ def test_update_target_is_derived_from_installer_metadata():
 def test_update_runs_pip_and_reports_version_change(monkeypatch, tmp_path, capsys):
     metadata = tmp_path / "install.json"
     metadata.write_text(
-        '{"kind":"git","repo":"https://github.com/Ezzfreeze/jobhunt-engine","branch":"main"}',
+        '{"kind":"git","repo":"https://github.com/Ezzfreeze/jobhunt-engine","branch":"main"}',  # REPO-RENAME: update after repository rename
         encoding="utf-8",
     )
     monkeypatch.setattr(cli.sys, "prefix", str(tmp_path / "venv"))
@@ -118,7 +119,7 @@ def test_update_runs_pip_and_reports_version_change(monkeypatch, tmp_path, capsy
         return type("VersionResult", (), {"returncode": 0, "stdout": next(versions)})()
 
     monkeypatch.setattr(cli.subprocess, "run", fake_run)
-    from jobhunt import ops
+    from legwork import ops
     monkeypatch.setattr(ops, "doctor", lambda network=False: 0)
     assert cli.cmd_update(None) == 0
     output = capsys.readouterr().out
@@ -128,7 +129,7 @@ def test_update_runs_pip_and_reports_version_change(monkeypatch, tmp_path, capsy
 
 def test_fresh_serve_page_shows_demo_and_setup_guidance(home, monkeypatch):
     assert not (home / "profile" / "preferences.json").exists()
-    from jobhunt import web_guard
+    from legwork import web_guard
     web_guard.set_bind("127.0.0.1")
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     monkeypatch.setattr(app, "PORT", server.server_address[1])

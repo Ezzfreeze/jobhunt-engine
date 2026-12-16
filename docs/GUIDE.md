@@ -19,18 +19,18 @@ What it will **never** do:
 The full steps for Windows, macOS and Linux are in [GETTING_STARTED.md](GETTING_STARTED.md). In short, you need Python 3.10 or newer, then:
 
 ```bash
-pip install "jobhunt-engine[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"
-legwork doctor      # checks the install (the `jobhunt` command works everywhere too)
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+legwork doctor      # checks the install (the `legwork` command works everywhere too)
 legwork demo        # try it first
 legwork setup       # set up your own search
 legwork serve       # open the dashboard
 ```
 
-- **`jobhunt demo`** builds a fictional candidate in its own folder (`~/.jobhunt-demo`) and opens the dashboard. It never touches your data. Look around, then press `Ctrl+C` in the terminal.
-- **`jobhunt setup`** is the first-run wizard. It finds your AI tools (Claude Code, Codex, Gemini CLI, Antigravity or Ollama), reads your CV, asks a few questions about pay and commute, and offers to connect your AI. It checks every fact against your CV text. You can run it with no AI at all; `jobhunt init` is the plain version.
-- **`jobhunt serve`** opens the dashboard at `http://127.0.0.1:8765`.
+- **`legwork demo`** builds a fictional candidate in its own folder (`~/.legwork-demo`) and opens the dashboard. It never touches your data. Look around, then press `Ctrl+C` in the terminal.
+- **`legwork setup`** is the first-run wizard. It finds your AI tools (Claude Code, Codex, Gemini CLI, Antigravity or Ollama), reads your CV, asks a few questions about pay and commute, and offers to connect your AI. It checks every fact against your CV text. You can run it with no AI at all; `legwork init` is the plain version.
+- **`legwork serve`** opens the dashboard at `http://127.0.0.1:8765`.
 
-Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace anything marked **TODO**. Confirm anything marked **UNVERIFIED**. `jobhunt where` shows where your files are.
+Afterwards, open `~/.legwork/profile/cv_content.json` and replace anything marked **TODO**. Confirm anything marked **UNVERIFIED**. `legwork where` shows where your files are.
 
 **No AI?** Everything still works, but adverts are read by simple rules rather than an AI, which is less accurate. **Ollama** is a free AI that runs on your computer, so nothing leaves it.
 
@@ -38,21 +38,21 @@ Afterwards, open `~/.jobhunt/profile/cv_content.json` and replace anything marke
 
 ### Day 1: set up and look at the board
 
-Run `jobhunt setup`, then `jobhunt run` once to fetch your first roles (see "Sources" below if it finds nothing), then `jobhunt serve`. Your data lives in `~/.jobhunt`.
+Run `legwork setup`, then `legwork run` once to fetch your first roles (see "Sources" below if it finds nothing), then `legwork serve`. Your data lives in `~/.legwork`.
 
-If you use **Claude Code**, do one more thing: run `jobhunt open-ai` and answer **Yes** when it asks whether to trust your Legwork folder. You only do this once. Without it, hand-offs can't start by themselves. The dashboard shows an **Open Claude here** banner until it's done.
+If you use **Claude Code**, do one more thing: run `legwork open-ai` and answer **Yes** when it asks whether to trust your Legwork folder. You only do this once. Without it, hand-offs can't start by themselves. The dashboard shows an **Open Claude here** banner until it's done.
 
 ### Every morning: the scan
 
 Set up the daily scan once:
 
 ```bash
-jobhunt schedule --install          # 07:30 every day
-jobhunt schedule --time 06:45 --install
-jobhunt schedule --remove
+legwork schedule --install          # 07:30 every day
+legwork schedule --time 06:45 --install
+legwork schedule --remove
 ```
 
-This uses Task Scheduler on Windows, launchd on macOS and cron on Linux. The computer must be on at that time (on Windows, tick **wake to run** on the Automations page if it sleeps). Output goes to `~/.jobhunt/data/run.log`.
+This uses Task Scheduler on Windows, launchd on macOS and cron on Linux. The computer must be on at that time (on Windows, tick **wake to run** on the Automations page if it sleeps). Output goes to `~/.legwork/data/run.log`.
 
 To change or pause it, open **More → Automations**. The scan's row has a start-time dropdown (this changes the Windows task). Other rows have a **pause** button and a cadence dropdown (12 hours up to weekly). Pausing stops that automation until you resume it.
 
@@ -80,7 +80,7 @@ When you queue a role, Legwork prepares in the background:
 - a **cover letter**, drafted then checked against your CV ([COVER_LETTERS.md](COVER_LETTERS.md));
 - **drafted answers** to the usual form questions (right to work, notice, salary, "why this role"). Anything your profile doesn't say is marked **CHECK - not in your profile**. Fill those in yourself. Never leave a CHECK in a real application.
 
-Prefer to do it manually? Use the CV and cover-letter buttons on a role, or `jobhunt cv <job_id>` and `jobhunt cover <job_id>`.
+Prefer to do it manually? Use the CV and cover-letter buttons on a role, or `legwork cv <job_id>` and `legwork cover <job_id>`.
 
 ### Day 3: apply
 
@@ -89,13 +89,13 @@ Back on **Today**, the **Ready to apply** card shows each prepared role with lin
 - **Apply hand-off.** Your AI fills in the application form and **stops at the Review page**. With Claude Code it works in Chrome; with other AIs it only prepares the materials. **You press Submit**, on the employer's site. If you haven't done the one-time trust step, do that first.
 - Or apply by hand using the materials.
 
-When you have really submitted, press **Mark applied**. That only records it. If you applied some other way, `jobhunt apply-log <job_id> --method "company site"` does the same.
+When you have really submitted, press **Mark applied**. That only records it. If you applied some other way, `legwork apply-log <job_id> --method "company site"` does the same.
 
 ### Days 4 to 7: Pipeline, replies and interviews
 
 - **Pipeline** shows your roles by stage: Saved, Applied, Interview, Offer. Move a role on when something happens.
-- **Log each reply with its evidence** (an email or message). In the terminal: `jobhunt outcome <app_id> interview --source gmail --ref <message id>`. The **Stats** page uses these to show what converts, and the scoring learns from it.
-- **Interview prep.** When an application reaches screening, assessment or interview, Legwork builds a prep pack: a brief of the role, your "tell me about yourself", likely questions linked to your real examples, awkward points handled honestly, and questions to ask. Practise with `jobhunt mock <app_id>` or on the practice page. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
+- **Log each reply with its evidence** (an email or message). In the terminal: `legwork outcome <app_id> interview --source gmail --ref <message id>`. The **Stats** page uses these to show what converts, and the scoring learns from it.
+- **Interview prep.** When an application reaches screening, assessment or interview, Legwork builds a prep pack: a brief of the role, your "tell me about yourself", likely questions linked to your real examples, awkward points handled honestly, and questions to ask. Practise with `legwork mock <app_id>` or on the practice page. See [INTERVIEW_PREP.md](INTERVIEW_PREP.md).
 - **CV Studio** (More → CV Studio) lets you describe a look to your AI ("two columns, navy sidebar, serif headings") and save it as your own template. It designs the look only; your words never change. See [CV_STUDIO.md](CV_STUDIO.md) and [CV_TEMPLATES.md](CV_TEMPLATES.md).
 - **Profile changes are confirmed diffs.** On **Profile**, a new CV, a lower pay floor or a different commute is shown as a list of changes first. Nothing is saved until you tick and confirm, and every save can be undone from history. See [PROFILE.md](PROFILE.md).
 - **The chat panel.** The **Ask AI** button (or `Ctrl+/`) opens a side panel on every page that talks to the AI you already have. It can read your board and suggest changes, such as "lower my pay floor". It shows a card, and nothing changes until you press **Apply**. See [AI_ASSISTANTS.md](AI_ASSISTANTS.md#chat-panel).
@@ -119,7 +119,7 @@ When you have really submitted, press **Mark applied**. That only records it. If
 
 ## 5. Settings that matter
 
-Everything lives in `~/.jobhunt/profile/preferences.json`. Edit it in a text editor, then run `jobhunt score` and `jobhunt doctor`. The full reference is [CONFIG.md](CONFIG.md). These are the ones that change daily behaviour. Each default below was checked in the code.
+Everything lives in `~/.legwork/profile/preferences.json`. Edit it in a text editor, then run `legwork score` and `legwork doctor`. The full reference is [CONFIG.md](CONFIG.md). These are the ones that change daily behaviour. Each default below was checked in the code.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -143,53 +143,53 @@ Example:
 
 ### Sources
 
-By default `jobhunt run` skips JobSpy. To see roles you need a source:
+By default `legwork run` skips JobSpy. To see roles you need a source:
 
-- **Community job boards** such as NHS Jobs: `jobhunt sources add-portal <url>`, then `jobhunt sources enable <board> --accept-terms`. See [JOB_BOARDS.md](JOB_BOARDS.md). These need [Bun](https://bun.sh).
+- **Community job boards** such as NHS Jobs: `legwork sources add-portal <url>`, then `legwork sources enable <board> --accept-terms`. See [JOB_BOARDS.md](JOB_BOARDS.md). These need [Bun](https://bun.sh).
 - **Adzuna and Reed** (optional API keys). Reed's key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). See [CONFIG.md](CONFIG.md#sources).
-- **JobSpy** (Indeed and LinkedIn). Those sites' terms prohibit scraping, and accounts or IP addresses can be blocked. If you accept that risk: `jobhunt sources jobspy on` (it prints the warning and asks for `yes`). `jobhunt sources jobspy status` shows where you are, and `jobhunt sources jobspy off` turns it off. Keep to a few searches a day.
+- **JobSpy** (Indeed and LinkedIn). Those sites' terms prohibit scraping, and accounts or IP addresses can be blocked. If you accept that risk: `legwork sources jobspy on` (it prints the warning and asks for `yes`). `legwork sources jobspy status` shows where you are, and `legwork sources jobspy off` turns it off. Keep to a few searches a day.
 - **Job-alert emails** (no AI, any provider). Legwork can read the alert emails your boards already send you, from one folder you nominate, read-only. See [ALERTS.md](ALERTS.md).
 - **Your own browser**, driven by your AI from the Automations page.
 
 ## 6. Troubleshooting and FAQ
 
-**`jobhunt: command not found`.** Activate your virtual environment again (the `Activate.ps1` or `source` line in GETTING_STARTED).
+**`legwork: command not found`.** Activate your virtual environment again (the `Activate.ps1` or `source` line in GETTING_STARTED).
 
-**It says my AI isn't detected.** Run `jobhunt ai`. It lists what it found and whether Legwork is connected. The tool must be installed and on your PATH (type its name in a fresh terminal). Then run `jobhunt setup --connect all --dry-run` to preview connecting. Claude Desktop and Cursor can be connected but can't run the chat panel. With no AI, the panel offers help mode only.
+**It says my AI isn't detected.** Run `legwork ai`. It lists what it found and whether Legwork is connected. The tool must be installed and on your PATH (type its name in a fresh terminal). Then run `legwork setup --connect all --dry-run` to preview connecting. Claude Desktop and Cursor can be connected but can't run the chat panel. With no AI, the panel offers help mode only.
 
 **Adverts are stuck as "not read yet".**
-1. Run `jobhunt read --status`. It shows unread, needs-browser, read-today and failed counts.
+1. Run `legwork read --status`. It shows unread, needs-browser, read-today and failed counts.
 2. Over your `review.daily_cap`? They'll be read tomorrow, or raise the cap.
 3. Marked **needs browser read**? Press **Read all unread** on Today. That only works with Claude Code as your AI, with Chrome and the Claude in Chrome extension available. Otherwise open the advert yourself.
 4. A failed read is retried after `review.failed_retry_days`.
 
 **The Apply hand-off doesn't start.** Check these in order:
-1. Did you do the one-time `jobhunt open-ai` trust step?
+1. Did you do the one-time `legwork open-ai` trust step?
 2. Is another task running? One hand-off runs at a time, and the next starts when it ends.
 3. A failed hand-off waits 10 minutes before retrying. Look at the run log on Automations.
-4. `jobhunt dispatch status` shows what's queued, and `jobhunt dispatch kick --dry-run` shows the exact command.
+4. `legwork dispatch status` shows what's queued, and `legwork dispatch kick --dry-run` shows the exact command.
 5. Is `ai.worker` set to `none`? Then tasks stay queued for you.
 6. Did you start the dashboard with `--no-dispatch`? That version is read-only.
 
-**Nothing came up on a harvest.** Check `harvest.searches` (`jobhunt doctor` warns if it's empty) and that you've turned on at least one source (section 5).
+**Nothing came up on a harvest.** Check `harvest.searches` (`legwork doctor` warns if it's empty) and that you've turned on at least one source (section 5).
 
-**The dashboard port is busy.** `jobhunt serve --port 8766`.
+**The dashboard port is busy.** `legwork serve --port 8766`.
 
-**Is something broken?** Run `jobhunt doctor` first. To report a bug:
+**Is something broken?** Run `legwork doctor` first. To report a bug:
 - In the Ask AI panel, choose **⋯ → Report a problem**, or press **Report this** on a red error row.
-- Or in the terminal: `jobhunt bug-report "the Stats page is blank"`.
+- Or in the terminal: `legwork bug-report "the Stats page is blank"`.
 
 Legwork writes the report, removes your name, contact details, employers, town, file paths and keys, and shows you every word. **You** open the prefilled GitHub issue and press Submit. Legwork never posts anything and has no GitHub token. Details: [BUG_REPORTS.md](BUG_REPORTS.md).
 
 ## 7. Privacy
 
-Everything is stored on your computer in `~/.jobhunt` (or the folder in `JOBHUNT_HOME`): your profile, CV facts, database, chat history and error log. There is no Legwork server and no account. Legwork sends no data to the developer.
+Everything is stored on your computer in `~/.legwork` (or the folder in `LEGWORK_HOME`): your profile, CV facts, database, chat history and error log. There is no Legwork server and no account. Legwork sends no data to the developer.
 
 What leaves your computer is only what you send to **your own AI provider**:
 
 - Adverts and a summary of your CV facts, when your AI reads or drafts something.
 - Your chat messages and the data it looks up.
-- Your CV, once, if you let `jobhunt setup` read it.
+- Your CV, once, if you let `legwork setup` read it.
 
 With **Ollama** none of that leaves your computer. With Claude Code, Codex, Gemini CLI or Antigravity it goes to that company's service, as if you pasted it in. Other traffic is polite page fetches of job adverts and, if you enable them, job-board harvests. Bug reports are redacted and stay local until you file them yourself.
 

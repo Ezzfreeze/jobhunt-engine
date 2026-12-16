@@ -1,4 +1,4 @@
-"""Job boards from ai-job-search's community-portals, as JobHunt sources.
+"""Job boards from ai-job-search's community-portals, as Legwork sources.
 
 community-portals (https://github.com/ai-job-search-dev/community-portals, MIT) is a community collection of
 job-board CLIs, one folder per board (`portals/<country>/<board>-search/`), written for AI Job Search
@@ -13,9 +13,9 @@ This module installs those folders into ``<home>/portals/``, applies community-p
 guards before anything runs, records where each came from (pinned commit), keeps every portal disabled until
 the person has read its terms, and runs enabled portals during harvest.
 
-    jobhunt sources add-portal https://github.com/ai-job-search-dev/community-portals/tree/main/portals/gb/nhsjobs-search
-    jobhunt sources add-portal C:/path/to/community-portals/portals/gb/nhsjobs-search --accept-terms
-    jobhunt sources list | enable <board> --accept-terms | disable <board> | remove <board> | update [<board>]
+    legwork sources add-portal https://github.com/ai-job-search-dev/community-portals/tree/main/portals/gb/nhsjobs-search
+    legwork sources add-portal C:/path/to/community-portals/portals/gb/nhsjobs-search --accept-terms
+    legwork sources list | enable <board> --accept-terms | disable <board> | remove <board> | update [<board>]
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from pathlib import Path
 from . import paths
 
 COMMUNITY_URL = "https://github.com/ai-job-search-dev/community-portals"
-UA = "jobhunt-engine (+https://github.com/Ezzfreeze/jobhunt-engine)"
+UA = "legwork-app (+https://github.com/Ezzfreeze/jobhunt-engine)"  # REPO-RENAME: update after repository rename
 
 # --- community-portals' own guards (tools/security_guards.py, MIT), ported ---------------------
 FORBIDDEN_SCRIPTS = {"preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare", "prepack"}
@@ -124,7 +124,7 @@ def get(board: str) -> Portal:
     reg = load()
     board = board if board.endswith("-search") else board + "-search"
     if board not in reg:
-        raise PortalError(f"no installed job board {board!r} - see `jobhunt sources list`")
+        raise PortalError(f"no installed job board {board!r} - see `legwork sources list`")
     return reg[board]
 
 
@@ -137,7 +137,7 @@ _FM_KEY = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*)$")
 
 
 def parse_skill(text: str) -> dict:
-    """Frontmatter (stdlib, same shape community-portals' guard accepts) + the parts JobHunt shows."""
+    """Frontmatter (stdlib, same shape community-portals' guard accepts) + the parts Legwork shows."""
     text = text.lstrip("\ufeff")
     lines = text.splitlines()
     fm: dict = {}
@@ -357,7 +357,7 @@ def bun_install(portal_dir: Path) -> tuple[bool, str]:
     """`bun install --ignore-scripts` in cli/ (dev types only for most portals). (ok, message)."""
     exe = bun_exe()
     if not exe:
-        return False, "Bun isn't installed - get it from https://bun.sh, then run `jobhunt sources update`"
+        return False, "Bun isn't installed - get it from https://bun.sh, then run `legwork sources update`"
     cli = portal_dir / "cli"
     try:
         p = subprocess.run([exe, "install", "--ignore-scripts"], cwd=str(cli), capture_output=True, text=True,
@@ -425,7 +425,7 @@ def set_enabled(board: str, on: bool, accept_terms: bool = False) -> Portal:
     p = get(board)
     if on and needs_acceptance(p) and not (p.terms_accepted or accept_terms):
         raise PortalError(f"{p.board} ships {'disabled' if not p.ships_enabled else 'with terms'} - read them "
-                          f"(`jobhunt sources show {p.label}`) and enable with --accept-terms")
+                          f"(`legwork sources show {p.label}`) and enable with --accept-terms")
     if on and accept_terms:
         p.terms_accepted = True
     p.enabled = on
@@ -572,7 +572,7 @@ def harvest(prefs: dict, hours: int = 48, per: int | None = None, pause: float =
         st = stats.setdefault(p.board, {"found": 0, "errors": 0, "searches": 0, "note": ""})
         if not p.cli().exists():
             st["errors"] += 1
-            st["note"] = "files missing - run `jobhunt sources update`"
+            st["note"] = "files missing - run `legwork sources update`"
             continue
         if p.needs_bun and not bun_exe():
             st["errors"] += 1
@@ -619,7 +619,7 @@ def _paused_keys() -> set:
         return set()
 
 
-def log_runs(stats: dict, trigger: str = "jobhunt run") -> None:
+def log_runs(stats: dict, trigger: str = "legwork run") -> None:
     """One run-log row per portal per harvest (Automations page)."""
     from . import automation
     c = automation.conn()
@@ -675,7 +675,7 @@ def automation_rows() -> list[tuple]:
 
 
 def doctor_rows() -> list[tuple[str, str, str]]:
-    """(status, name, detail) rows for `jobhunt doctor`."""
+    """(status, name, detail) rows for `legwork doctor`."""
     reg = load()
     if not reg:
         return []

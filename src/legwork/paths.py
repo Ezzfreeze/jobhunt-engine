@@ -1,17 +1,18 @@
-"""Where JobHunt keeps its files.
+"""Where Legwork keeps its files.
 
-Everything personal lives in one home folder, ``~/.jobhunt`` by default (override with the
-``JOBHUNT_HOME`` environment variable)::
+Everything personal lives in one home folder, ``~/.legwork`` by default (override with the
+``LEGWORK_HOME`` environment variable). An existing previous default home remains in place for one
+release and is reused until the user migrates it.
 
-    ~/.jobhunt/
-      profile/preferences.json   your search settings  (jobhunt init writes it)
+    ~/.legwork/
+      profile/preferences.json   your search settings  (legwork init writes it)
       profile/cv_content.json    the facts your CV is built from
       data/jobs.db               jobs, applications, outcomes, runs
       data/seed_*.json           harvested job lists
       cv/                        tailored CVs (DOCX + PDF)
       reports/                   daily reports
 
-Paths are resolved on every call so a test or ``jobhunt demo`` can switch homes at runtime.
+Paths are resolved on every call so a test or ``legwork demo`` can switch homes at runtime.
 """
 from __future__ import annotations
 
@@ -121,8 +122,8 @@ def read_resource_bytes(name: str) -> bytes:
 
 
 def home() -> Path:
-    h = os.environ.get("JOBHUNT_HOME")
-    return Path(h).expanduser() if h else Path.home() / ".jobhunt"
+    from . import compat
+    return compat.home()
 
 
 def _d(*parts: str) -> Path:
@@ -145,7 +146,7 @@ def cv_dir() -> Path:
 
 
 def tmp_dir() -> Path:
-    """Scratch space for AI calls, CV renders and portal installs, inside the JobHunt home.
+    """Scratch space for AI calls, CV renders and portal installs, inside the Legwork home.
     The system temp folder can be unwritable (locked-down PCs, sandboxes) - when it was, every AI
     call failed instantly and adverts were scored by the no-AI fallback instead."""
     return _d("data", "tmp")

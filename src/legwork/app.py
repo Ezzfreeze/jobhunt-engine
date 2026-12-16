@@ -2,21 +2,22 @@
 """Legwork local app — interactive dashboard with Draft CV / Apply buttons.
 
 Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (legwork.dispatch). Once a
-Draft CV is generated (file exists in ~/.jobhunt/cv/), the Draft button is replaced by
+Draft CV is generated (file exists in ~/.legwork/cv/), the Draft button is replaced by
 a thumbnail link that opens the CV (served from /cv/<job_id>). The page polls
 /state every few seconds so this updates live.
 
-  jobhunt serve                   # then open http://127.0.0.1:8765
+  legwork serve                   # then open http://127.0.0.1:8765
 """
 import os, sys, json, datetime, re, threading
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import db as dbmod
+from . import compat, db as dbmod
 from . import errlog, web_guard
 from . import report as reportmod
 from . import score as scoremod
 
-HOST, PORT = "127.0.0.1", int(os.environ.get("JOBHUNT_PORT", "8765"))
+HOST, PORT = "127.0.0.1", int(os.environ.get("LEGWORK_PORT", "8765"))
 from . import paths
 DOCX_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 CHAT = None          # chat.Chat when the Ask AI panel is on (serve --no-chat turns it off)
@@ -25,6 +26,16 @@ READ_ONLY = False    # serve --no-dispatch: a second, read-only dashboard
 SECRET_ACTIONS = frozenset({"ai_env_save", "ai_provider_save", "ai_provider_delete", "ai_provider_test",
                             "ai_provider_models", "ai_save", "imap_test", "imap_save",
                             "imap_scan_confirmations"})
+
+
+def _mutation_header_ok(headers):
+    """Accept the new mutation header and the previous name for this compatibility release."""
+    return headers.get("X-Legwork") == "1" or headers.get(compat.LEGACY_MUTATION_HEADER) == "1"
+
+
+def _token_header(headers):
+    """Prefer the new token header, falling back to the previous name for this release."""
+    return headers.get("X-Legwork-Token") or headers.get(compat.LEGACY_TOKEN_HEADER) or ""
 
 
 def _slug(s):
@@ -330,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
                 from . import ui
                 self._send(500, f'<!doctype html><meta charset="utf-8"><title>Error</title><body style="font:14px system-ui;'
                                 f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in Legwork. '
-                                f'It was logged as <code>{ui.e(eid)}</code>. Run <code>jobhunt bug-report --error-id '
+                                f'It was logged as <code>{ui.e(eid)}</code>. Run <code>legwork bug-report --error-id '
                                 f'{ui.e(eid)}</code> or use Ask AI &rarr; Report a problem.</body>')
         except Exception:
             pass
@@ -518,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
             from . import alert_setup
             xml = alert_setup.gmail_filters_xml(prefs)
             self._send(200, xml, "application/xml; charset=utf-8",
-                       {"Content-Disposition": 'attachment; filename="jobhunt-gmail-filters.xml"'})
+                       {"Content-Disposition": 'attachment; filename="legwork-gmail-filters.xml"'})
             return
         if self.path.split("?")[0].rstrip("/") == "/alerts-setup":
             from . import alert_setup_page, ui
@@ -657,7 +668,8 @@ class Handler(BaseHTTPRequestHandler):
         if origin and browser_bridge._EXTENSION_ORIGIN_RE.fullmatch(origin):
             extra = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
                      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-                     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Legwork-Token",
+                     "Access-Control-Allow-Headers": ", ".join(
+                         ("Authorization", "Content-Type", "X-Legwork-Token", compat.LEGACY_TOKEN_HEADER)),
                      "Access-Control-Max-Age": "600"}
         body = "" if code == 204 else json.dumps(payload, ensure_ascii=False)
         self._send(code, body, "application/json; charset=utf-8", extra)
@@ -724,9 +736,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, ui.shell("prep", "Interview prep", body, **shell_ctx(conn), script=script))
 
     def _prep_post(self):
-        """POST /prep/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        """POST /prep/action - same-origin AND the X-Legwork header, like /profile/action."""
         from . import prep_page
-        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+        if not self._origin_ok() or not _mutation_header_ok(self.headers):
             self._drain()
             return self._json(403, {"ok": False, "error": "forbidden"})
         ln = int(self.headers.get("Content-Length", "0") or 0)
@@ -742,10 +754,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(*prep_page.handle_action(data))
 
     def _studio_post(self):
-        """POST /cv-studio/action - same-origin AND the X-JobHunt header, like /profile/action."""
+        """POST /cv-studio/action - same-origin AND the X-Legwork header, like /profile/action."""
         from . import cv_studio_page
         ln = int(self.headers.get("Content-Length", "0") or 0)
-        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+        if not self._origin_ok() or not _mutation_header_ok(self.headers):
             if 0 < ln <= 128 * 1024:
                 self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
             return self._json(403, {"ok": False, "error": "forbidden"})
@@ -760,11 +772,11 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(*cv_studio_page.handle_action(data))
 
     def _profile_post(self):
-        """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-JobHunt header -
+        """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-Legwork header -
         a plain cross-site form can't set custom headers, so these can't be forged from another site."""
         from . import profile, profile_page
         ln = int(self.headers.get("Content-Length", "0") or 0)
-        if not self._origin_ok() or self.headers.get("X-JobHunt") != "1":
+        if not self._origin_ok() or not _mutation_header_ok(self.headers):
             if 0 < ln <= 256 * 1024:
                 self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
             return self._json(403, {"ok": False, "error": "forbidden"})
@@ -843,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if route in ("/profile/action", "/profile/upload"):
-                self._profile_post()      # own origin + X-JobHunt header check inside
+                self._profile_post()      # own origin + X-Legwork header check inside
             elif route == "/prep/action":
                 self._prep_post()         # same checks as /profile/action
             elif route == "/cv-studio/action":
@@ -995,9 +1007,9 @@ class Handler(BaseHTTPRequestHandler):
             data = {}
         action = data.get("action", "draft_cv")
         if action in ("companion_pause", "companion_token"):
-            if self.headers.get("X-JobHunt-Token") != web_guard.TOKEN:
+            if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
                 return self._json(403, {"ok": False, "error": "bad token"})
-            ok, code, msg = web_guard.check(self, PORT, chat=True)
+            ok, code, msg = web_guard.check(self, PORT, chat=True, token=_token_header(self.headers))
             if not ok:
                 return self._json(code, {"ok": False, "error": msg})
             if READ_ONLY:
@@ -1179,7 +1191,7 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
             threading.Thread(target=apply_queue.resume, daemon=True).start()
         except Exception:
             pass
-        try:   # interview prep packs queued while the dashboard was closed (e.g. `jobhunt outcome ... interview`)
+        try:   # interview prep packs queued while the dashboard was closed (e.g. `legwork outcome ... interview`)
             from . import interview_prep
             interview_prep.SERVER = True
             threading.Thread(target=interview_prep.kick_pending, daemon=True).start()

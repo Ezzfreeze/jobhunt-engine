@@ -1,4 +1,4 @@
-"""`jobhunt prep`, `jobhunt mock`, `jobhunt stories` - interview prep from the terminal."""
+"""`legwork prep`, `legwork mock`, `legwork stories` - interview prep from the terminal."""
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,7 @@ def _key(a):
     if getattr(a, "job", None):
         return ip.key_for(job_id=a.job)
     if a.target is None:
-        raise ValueError("give an application id (see `jobhunt applications`) or --job <job_id>")
+        raise ValueError("give an application id (see `legwork applications`) or --job <job_id>")
     t = str(a.target)
     return ip.key_for(app_id=int(t)) if t.isdigit() else ip.key_for(job_id=t)
 
@@ -35,7 +35,7 @@ def cmd_prep_list() -> int:
         ready = f"{rd['pct']:>3}% ready" if rd else f"{'pack ' + r['pack']:>10}"
         print(f"#{r['app_id']:<4} {ready}  {r['countdown']:<18} {r['stage']:<10} {r['title']} - {r['company']}")
     print()
-    print("Open one: jobhunt prep <id>   Practise: jobhunt practice <id>   Dashboard: /prep")
+    print("Open one: legwork prep <id>   Practise: legwork practice <id>   Dashboard: /prep")
     return 0
 
 
@@ -104,13 +104,13 @@ def cmd_stories(a):
     if a.action == "list":
         bank = stories.load()
         if not bank:
-            print("No stories yet - `jobhunt stories build`.")
+            print("No stories yet - `legwork stories build`.")
         for s in bank:
             flag = f"  ⚠ {'; '.join(s['flags'][:2])}" if s.get("flags") else ""
             print(f"{s['id']}  [{s.get('status')}] {s.get('title')} ({s.get('role')}){flag}")
         drafts = stories.load_drafts()
         if drafts:
-            print(f"\n{len(drafts)} drafted stories waiting - `jobhunt stories accept` or review them on /stories")
+            print(f"\n{len(drafts)} drafted stories waiting - `legwork stories accept` or review them on /stories")
         return 0
     if a.action == "build":
         res = stories.build(provider=_provider(a.provider))
@@ -121,7 +121,7 @@ def cmd_stories(a):
         print(f"Drafted {len(res['stories'])} stories ({res['method']}); {res['flagged']} have things to check.")
         for s in res["stories"]:
             print(f"  {s['id']}  {s['title']}" + (f"  ⚠ {'; '.join(s['flags'][:2])}" if s["flags"] else ""))
-        print("Add them with `jobhunt stories accept` (or pick on /stories).")
+        print("Add them with `legwork stories accept` (or pick on /stories).")
         return 0
     if a.action == "accept":
         r = stories.accept_drafts(a.ids or None)
@@ -133,7 +133,7 @@ def cmd_stories(a):
         r = stories.remove(a.ids[0] if a.ids else "")
     elif a.action == "edit":
         if not a.ids or not a.field:
-            print("usage: jobhunt stories edit <id> --field action --value '...'", file=sys.stderr)
+            print("usage: legwork stories edit <id> --field action --value '...'", file=sys.stderr)
             return 1
         r = stories.edit(a.ids[0], {a.field: a.value or ""})
     else:

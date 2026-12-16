@@ -1,13 +1,13 @@
 """Email-alert setup: pre-filled links, the narrow Gmail filters export, the CLI and the page.
 
-No real network: everything here builds strings or reads a temp JOBHUNT_HOME.
+No real network: everything here builds strings or reads a temp LEGWORK_HOME.
 """
 import json
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from jobhunt import alert_setup, cli, paths, score
+from legwork import alert_setup, cli, paths, score
 
 PREFS = {
     "candidate": {"name": "Alex Morgan"},

@@ -1,4 +1,4 @@
-"""`jobhunt profile` and `jobhunt setup --update` - the Profile page in the terminal.
+"""`legwork profile` and `legwork setup --update` - the Profile page in the terminal.
 
 Same rules as the page: show a diff, ask before saving, snapshot every save.
 """
@@ -31,7 +31,7 @@ def show(out=print) -> int:
     sv = profile.settings_view()
     out("Your CV facts")
     if not s["exists"]:
-        out("  none yet - run `jobhunt setup --update --cv FILE` (or `jobhunt setup`)")
+        out("  none yet - run `legwork setup --update --cv FILE` (or `legwork setup`)")
     else:
         out(f"  {s['name']}  ·  {s['n_roles']} roles  ·  {len(s['skills'])} skills  ·  {len(s['certs'])} certs")
         out(f"  last updated {ui.ago(s['updated'])}  ·  {s['todo']} TODO  ·  {s['unverified']} UNVERIFIED")
@@ -52,8 +52,8 @@ def show(out=print) -> int:
         for n in ns:
             out(f"  * {n['text']}")
     h = profile.history()
-    out(f"\nHistory: {len(h)} save(s) - `jobhunt profile history`")
-    out("Change a setting: `jobhunt profile set floor 32000` (keys: " + ", ".join(SET_KEYS) + ")")
+    out(f"\nHistory: {len(h)} save(s) - `legwork profile history`")
+    out("Change a setting: `legwork profile set floor 32000` (keys: " + ", ".join(SET_KEYS) + ")")
     return 0
 
 
@@ -81,8 +81,8 @@ def set_value(a, input_fn=input, out=print) -> int:
     if not _confirm(a, "Save?", input_fn):
         out("Nothing saved.")
         return 1
-    profile.save_prefs(new, f"`jobhunt profile set {a.key}`")
-    out("Saved (undo with `jobhunt profile history` / `restore`).")
+    profile.save_prefs(new, f"`legwork profile set {a.key}`")
+    out("Saved (undo with `legwork profile history` / `restore`).")
     return 0
 
 
@@ -93,7 +93,7 @@ def history(a, out=print) -> int:
         return 0
     for x in h:
         out(f"  {x['ts']}  {ui.when(x['at']):<20} {x['reason']}")
-    out("\nRestore one with `jobhunt profile restore <id>`.")
+    out("\nRestore one with `legwork profile restore <id>`.")
     return 0
 
 
@@ -144,7 +144,7 @@ def _pick(changes, a, input_fn, out) -> list[str]:
 
 
 def update_cv(a, input_fn=input, out=print) -> int:
-    """`jobhunt setup --update --cv FILE`: re-read a CV and merge chosen changes (nothing silent)."""
+    """`legwork setup --update --cv FILE`: re-read a CV and merge chosen changes (nothing silent)."""
     path = Path(a.cv or "")
     if not a.cv or not path.exists():
         out("Give your new CV with --cv FILE (.pdf, .docx or .txt).")
@@ -181,7 +181,7 @@ def update_cv(a, input_fn=input, out=print) -> int:
         return 0
     new = profile.apply_changes(profile.load_content(), ch, sel)
     profile.save_content(new, f"CV updated from {path.name} ({len(sel)} change(s))")
-    out(f"Saved {len(sel)} change(s) to {profile.paths.cv_content_path()} (undo with `jobhunt profile history`).")
+    out(f"Saved {len(sel)} change(s) to {profile.paths.cv_content_path()} (undo with `legwork profile history`).")
     return 0
 
 
@@ -215,8 +215,8 @@ def set_ai(a, input_fn=input, out=print) -> int:
     if not _confirm(a, "Save?", input_fn):
         out("Nothing saved.")
         return 1
-    profile.save_prefs(new, f"`jobhunt ai set {task} {spec}`")
-    out("Saved (undo with `jobhunt profile history` / `restore`).")
+    profile.save_prefs(new, f"`legwork ai set {task} {spec}`")
+    out("Saved (undo with `legwork profile history` / `restore`).")
     return 0
 
 

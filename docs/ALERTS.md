@@ -5,14 +5,14 @@ looking for. Legwork can set the alerts up for you and then read them back as a 
 
 There are two ways to get roles out of alert email:
 
-- **Set up the alerts** so the sites send them (the `/alerts-setup` page, or `jobhunt alerts setup`).
+- **Set up the alerts** so the sites send them (the `/alerts-setup` page, or `legwork alerts setup`).
 - **Read them** from your mailbox, either with a Gmail filters file or straight over IMAP.
 
 Neither needs an AI. Neither needs an API key.
 
 ## Set up the alerts
 
-Open **http://127.0.0.1:8765/alerts-setup**, or run `jobhunt alerts setup`. You get pre-filled searches for
+Open **http://127.0.0.1:8765/alerts-setup**, or run `legwork alerts setup`. You get pre-filled searches for
 these boards: Civil Service Jobs, Totaljobs, CV-Library, CharityJob, jobs.ac.uk, Indeed, LinkedIn and Reed.
 
 1. Sign in to each site.
@@ -28,7 +28,7 @@ default). Totaljobs caps you at three alerts and jobs.ac.uk at five; the page te
 The same page has **Download Gmail filters**, or run:
 
 ```bash
-jobhunt alerts filters --out gmail-filters.xml
+legwork alerts filters --out gmail-filters.xml
 ```
 
 Import it in Gmail under **Settings → Filters and Blocked Addresses → Import filters**. Alert mail is then
@@ -54,27 +54,27 @@ key, any email provider** - from one folder you nominate, read-only.
    password** (`myaccount.google.com/apppasswords`). Your normal password will not work.
    **Outlook/Microsoft 365:** create an app password too, or use an app-specific password for your provider.
 3. Put the app password in the environment - never in `preferences.json`:
-   - Windows (PowerShell): `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a **new** terminal.
-   - macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"` (add it to `~/.zshrc` or
+   - Windows (PowerShell): `setx LEGWORK_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a **new** terminal.
+   - macOS/Linux: `export LEGWORK_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"` (add it to `~/.zshrc` or
      `~/.bashrc` to keep it).
-4. In `~/.jobhunt/profile/preferences.json`, set:
+4. In `~/.legwork/profile/preferences.json`, set:
 
    ```json
    "alerts": { "enabled": true, "imap_host": "imap.gmail.com",
                "imap_user": "you@example.com", "folder": "Legwork/Alerts", "since_days": 3 }
    ```
 
-5. Try it: `jobhunt alerts imap --dry-run` shows what it found and imports nothing. `jobhunt alerts imap`
-   imports and scores. `jobhunt run` runs it after the harvest once it is on.
+5. Try it: `legwork alerts imap --dry-run` shows what it found and imports nothing. `legwork alerts imap`
+   imports and scores. `legwork run` runs it after the harvest once it is on.
 
-`jobhunt doctor` shows `IMAP alerts  on (folder ...)`, `off`, `enabled but no password`, or `login failed`.
+`legwork doctor` shows `IMAP alerts  on (folder ...)`, `off`, `enabled but no password`, or `login failed`.
 It never prints the password.
 
 ### What it touches, and what it doesn't
 
 It opens only that one folder, read-only. It fetches with `BODY.PEEK`, so nothing is marked as read. It
 never deletes, flags, moves or sends anything, and it never opens another folder. The password is read only
-from `JOBHUNT_IMAP_PASSWORD`, and it is scrubbed from logs, run notes and bug reports.
+from `LEGWORK_IMAP_PASSWORD`, and it is scrubbed from logs, run notes and bug reports.
 
 See [Privacy](PRIVACY.md) for the full picture.
 
@@ -87,10 +87,10 @@ same-company matches are left for you to resolve. Rejections, interview invitati
 counted as confirmations.
 
 It uses the same `alerts.enabled`, `alerts.imap_host`, `alerts.imap_user` and
-`JOBHUNT_IMAP_PASSWORD` settings above. `jobhunt detect-applied --days 14 --dry-run` previews matches;
-`jobhunt detect-applied` records unique matches during the last 14 days. `jobhunt run` runs the sweep
+`LEGWORK_IMAP_PASSWORD` settings above. `legwork detect-applied --days 14 --dry-run` previews matches;
+`legwork detect-applied` records unique matches during the last 14 days. `legwork run` runs the sweep
 when IMAP is configured. If you do not use IMAP, your Gmail AI sweep can record a confirmation with
-`jobhunt confirm-applied <app_id> --source gmail --ref <message-id> --date YYYY-MM-DD --note <subject>`.
+`legwork confirm-applied <app_id> --source gmail --ref <message-id> --date YYYY-MM-DD --note <subject>`.
 Every recorded confirmation keeps the source and message ID as evidence.
 
 The scan selects INBOX read-only and fetches only message headers and the opening 2 KiB of message text

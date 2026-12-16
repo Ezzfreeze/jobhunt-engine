@@ -21,7 +21,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import paths
+from . import compat, paths
 
 PKG_DIR = Path(__file__).resolve().parent
 
@@ -57,7 +57,7 @@ UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 LONG_RE = re.compile(r"[A-Za-z0-9_\-+/=]{32,}")
 PLACEHOLDER_RE = re.compile(r"<[A-Z_]+(?:_\d+)?>")
 
-KIND_COUNT = {"EMAIL": "email", "PATH": "path", "JOBHUNT_HOME": "path", "NAME": "name", "SECRET": "secret",
+KIND_COUNT = {"EMAIL": "email", "PATH": "path", "LEGWORK_HOME": "path", "NAME": "name", "SECRET": "secret",
               "COMPANY": "company", "EMPLOYER": "company", "PHONE": "phone", "PLACE": "place", "POSTCODE": "place",
               "ADDRESS": "place", "NINO": "secret", "IP": "other", "REF": "other", "URL": "other", "USER": "name",
               "HOST": "other", "ROLE": "other"}
@@ -104,8 +104,8 @@ def _collect(obj, keys, out):
 
 
 def known_literals(refresh: bool = False) -> dict[str, list[str]]:
-    """{kind: [values]} of personal strings to hide. Cached for 60 s per JOBHUNT_HOME."""
-    key = os.environ.get("JOBHUNT_HOME", "")
+    """{kind: [values]} of personal strings to hide. Cached for 60 s per LEGWORK_HOME."""
+    key = str(paths.home())
     if not refresh and _cache["key"] == key and time.time() - _cache["at"] < 60 and _cache["val"] is not None:
         return {**_cache["val"], "KEY": _api_keys()}
     lit: dict[str, list[str]] = {"NAME": [], "EMAIL": [], "PHONE": [], "PLACE": [], "EMPLOYER": [], "COMPANY": [],
@@ -265,11 +265,12 @@ class Redactor:
         for v in self.literals.get("KEY", []):
             if len(v) >= 6:
                 t = t.replace(v, self._tag("SECRET", "", False))
-        # 1. known paths (package / JobHunt home / APPDATA / user home)
+        # 1. known paths (package / Legwork home / APPDATA / user home)
         for v in _path_variants(PKG_DIR):
             t = re.sub(re.escape(v) + r"([\\/][^\s\"'<>|)\]]*)?",
-                       lambda m: "jobhunt" + (m.group(1) or "").replace("\\", "/"), t, flags=re.I)
-        for v in _path_variants(paths.home()):
+                       lambda m: "legwork" + (m.group(1) or "").replace("\\", "/"), t, flags=re.I)
+        legacy_home = Path.home() / compat.LEGACY_DEFAULT_HOME
+        for v in {variant for base in (paths.home(), legacy_home) for variant in _path_variants(base)}:
             t = re.sub(re.escape(v) + r"((?:[\\/][^\s\"'<>|)\]\\/]+)*)",
                        lambda m: self._home_tag(m.group(1)), t, flags=re.I)
         for env in ("APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME"):
@@ -312,7 +313,8 @@ class Redactor:
     def _home_tag(self, rest: str) -> str:
         self._count("PATH")
         parts = [p for p in re.split(r"[\\/]", rest or "") if p]
-        return "<JOBHUNT_HOME>" + ("/" + parts[-1] if parts else "")
+        # Legacy path values are data, but never preserve the retired branding in redacted output.
+        return "<LEGWORK_HOME>" + ("/" + parts[-1] if parts else "")
 
     def _url(self, m) -> str:
         url = m.group(0)

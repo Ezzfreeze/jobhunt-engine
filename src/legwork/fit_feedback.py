@@ -1,7 +1,7 @@
 """The "Not for me" feedback loop: the person skips a role and says why; the advert reader learns from it.
 
-  jobhunt skip <job_id> [--reason "..."] [--chip "wrong level"]...
-  jobhunt feedback list | remove <id>
+  legwork skip <job_id> [--reason "..."] [--chip "wrong level"]...
+  legwork feedback list | remove <id>
 
 Skipping marks the job `skipped` (off the board) and stores the reason. The AI advert reader is
 shown the last ~20 reasons and told to calibrate similar roles; the rules-based reader gives a

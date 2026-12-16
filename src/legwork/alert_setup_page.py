@@ -76,7 +76,7 @@ def build(prefs):
         plus_note = ('Tip: put a <code class="mono">+jobalerts</code> alias (e.g. '
                      '<code class="mono">you+jobalerts@example.com</code>) in <code class="mono">'
                      'alerts.plus_address</code> in preferences.json and re-run <code class="mono">'
-                     'jobhunt alerts filters</code> to file alert mail without touching replies.')
+                     'legwork alerts filters</code> to file alert mail without touching replies.')
     intro = ('<div class="al-intro"><p>' + INTRO + '</p>'
              '<a class="btn primary" href="/alerts-setup/filters.xml" download>Download Gmail filters</a></div>')
     cards = "".join(_card(g) for g in groups)

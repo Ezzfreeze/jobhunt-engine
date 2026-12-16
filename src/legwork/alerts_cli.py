@@ -1,6 +1,6 @@
-"""`jobhunt alerts ...` - job-alert emails read straight from the mailbox.
+"""`legwork alerts ...` - job-alert emails read straight from the mailbox.
 
-Currently one command: ``jobhunt alerts imap [--dry-run]`` (see imap_alerts.py). The group is a
+Currently one command: ``legwork alerts imap [--dry-run]`` (see imap_alerts.py). The group is a
 plain subparser so more alert channels can hang off it later.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ def cmd_alerts(a) -> int:
             print(f"  {item['title']}: {item['old_url']} -> {item['new_url']}")
         return 0
     if op != "imap":
-        print("usage: jobhunt alerts imap [--dry-run]")
+        print("usage: legwork alerts imap [--dry-run]")
         return 2
     return _imap(a)
 
@@ -87,7 +87,7 @@ def _preview(prefs, res, cfg) -> None:
 
 
 def add_parser(add) -> None:
-    """Register `jobhunt alerts` on the main parser (add = cli.build_parser's add())."""
+    """Register `legwork alerts` on the main parser (add = cli.build_parser's add())."""
     p = add("alerts", cmd_alerts, "Job-alert emails over IMAP: read one folder, no AI, any provider")
     sp = p.add_subparsers(dest="aact", metavar="<command>")
     q = sp.add_parser("imap", help="read the alert folder now and import the roles it links to")

@@ -1,4 +1,4 @@
-"""`jobhunt setup`: AI detection, MCP connection, grounded CV parsing, interview mapping.
+"""`legwork setup`: AI detection, MCP connection, grounded CV parsing, interview mapping.
 
 Nothing here touches a real AI tool or a real config: HOME/USERPROFILE/APPDATA point at tmp dirs,
 and AI calls go through FakeProvider.
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt import ai_detect, ai_runner, cli, cv_ai, interview, mcp_connect, paths
+from legwork import ai_detect, ai_runner, cli, cv_ai, interview, mcp_connect, paths
 
 CV_TEXT = """Jo Bloggs
 jo.bloggs@example.com | 07700 900456 | Leeds
@@ -69,29 +69,29 @@ def test_ollama_host_listen_address_is_translated(monkeypatch):
 def test_json_merge_keeps_other_servers_backs_up_and_is_idempotent(tmp_path):
     cfg = tmp_path / "settings.json"
     cfg.write_text(json.dumps({"theme": "dark", "mcpServers": {"other": {"command": "x", "args": []}}}))
-    p = mcp_connect.plan_json("gemini", cfg, "/abs/jobhunt", ["mcp"])
+    p = mcp_connect.plan_json("gemini", cfg, "/abs/legwork", ["mcp"])
     assert not p.already and "keeps your other servers: other" in p.preview
-    assert mcp_connect.apply_json(cfg, "/abs/jobhunt", ["mcp"]).startswith("written (backup:")
+    assert mcp_connect.apply_json(cfg, "/abs/legwork", ["mcp"]).startswith("written (backup:")
     data = json.loads(cfg.read_text())
     assert data["theme"] == "dark" and "other" in data["mcpServers"]
-    assert data["mcpServers"]["jobhunt"] == {"command": "/abs/jobhunt", "args": ["mcp"]}
+    assert data["mcpServers"]["legwork"] == {"command": "/abs/legwork", "args": ["mcp"]}
     assert len(list(tmp_path.glob("settings.json.bak-*"))) == 1
     # second run: nothing to do, no new backup
-    assert mcp_connect.plan_json("gemini", cfg, "/abs/jobhunt", ["mcp"]).already
-    assert mcp_connect.apply_json(cfg, "/abs/jobhunt", ["mcp"]) == "already connected - nothing changed"
+    assert mcp_connect.plan_json("gemini", cfg, "/abs/legwork", ["mcp"]).already
+    assert mcp_connect.apply_json(cfg, "/abs/legwork", ["mcp"]) == "already connected - nothing changed"
     assert len(list(tmp_path.glob("settings.json.bak-*"))) == 1
 
 
 def test_json_creates_missing_file(tmp_path):
     cfg = tmp_path / "Claude" / "claude_desktop_config.json"
-    assert mcp_connect.apply_json(cfg, "/abs/jobhunt", ["mcp"]) == "written"
-    assert json.loads(cfg.read_text())["mcpServers"]["jobhunt"]["args"] == ["mcp"]
+    assert mcp_connect.apply_json(cfg, "/abs/legwork", ["mcp"]) == "written"
+    assert json.loads(cfg.read_text())["mcpServers"]["legwork"]["args"] == ["mcp"]
 
 
 def test_invalid_json_is_never_overwritten(tmp_path):
     cfg = tmp_path / "mcp.json"
     cfg.write_text("{not json")
-    p = mcp_connect.plan_json("cursor", cfg, "/abs/jobhunt", ["mcp"])
+    p = mcp_connect.plan_json("cursor", cfg, "/abs/legwork", ["mcp"])
     assert p.action == "manual"
     assert cfg.read_text() == "{not json"
 
@@ -102,12 +102,12 @@ def test_toml_merge_for_codex(tmp_path):
     assert mcp_connect.apply_toml(cfg, "C:\\bin\\legwork.exe", ["mcp"]).startswith("written")
     text = cfg.read_text()
     assert '[mcp_servers.other]' in text and 'model = "gpt-5"' in text
-    assert '[mcp_servers.jobhunt]\ncommand = "C:\\\\bin\\\\legwork.exe"\nargs = ["mcp"]' in text
+    assert '[mcp_servers.legwork]\ncommand = "C:\\\\bin\\\\legwork.exe"\nargs = ["mcp"]' in text
     assert mcp_connect.apply_toml(cfg, "C:\\bin\\legwork.exe", ["mcp"]) == "already connected - nothing changed"
     # a changed path replaces the block in place, keeping everything else
-    mcp_connect.apply_toml(cfg, "/new/jobhunt", ["mcp"])
+    mcp_connect.apply_toml(cfg, "/new/legwork", ["mcp"])
     text = cfg.read_text()
-    assert text.count("[mcp_servers.jobhunt]") == 1 and "/new/jobhunt" in text and "[mcp_servers.other]" in text
+    assert text.count("[mcp_servers.legwork]") == 1 and "/new/legwork" in text and "[mcp_servers.other]" in text
     try:
         import tomllib
         tomllib.loads(text)  # still valid TOML
@@ -116,10 +116,10 @@ def test_toml_merge_for_codex(tmp_path):
 
 
 def test_cli_tools_are_registered_by_their_own_command():
-    cmd = mcp_connect.cli_command("claude", "/bin/claude", "/abs/jobhunt", ["mcp"])
-    assert cmd == ["/bin/claude", "mcp", "add", "--scope", "user", "jobhunt", "--", "/abs/jobhunt", "mcp"]
-    assert mcp_connect.cli_command("antigravity", "/bin/agy", "/abs/jobhunt", ["mcp"])[:4] == \
-        ["/bin/agy", "mcp", "add", "jobhunt"]
+    cmd = mcp_connect.cli_command("claude", "/bin/claude", "/abs/legwork", ["mcp"])
+    assert cmd == ["/bin/claude", "mcp", "add", "--scope", "user", "legwork", "--", "/abs/legwork", "mcp"]
+    assert mcp_connect.cli_command("antigravity", "/bin/agy", "/abs/legwork", ["mcp"])[:4] == \
+        ["/bin/agy", "mcp", "add", "legwork"]
 
 
 def test_connect_dry_run_and_decline_write_nothing(tmp_path):
@@ -144,8 +144,8 @@ def test_cli_connect_uses_runner_not_real_tool():
             returncode, stdout, stderr = 0, "added", ""
         return R()
     t = ai_detect.Tool("claude", "Claude Code", True, path="/bin/claude", mcp=True, mcp_method="cli")
-    p = mcp_connect.plan(t, "/abs/jobhunt", ["mcp"])
-    assert mcp_connect.apply(t, p, "/abs/jobhunt", ["mcp"], runner=runner) == "done"
+    p = mcp_connect.plan(t, "/abs/legwork", ["mcp"])
+    assert mcp_connect.apply(t, p, "/abs/legwork", ["mcp"], runner=runner) == "done"
     assert calls[0][:3] == ["/bin/claude", "mcp", "add"]
 
 
@@ -205,7 +205,7 @@ def test_parse_with_fake_provider_and_fallback(home, tmp_path):
 
 # ------------------------------------------------------------------ interview
 def test_interview_ai_questions_mapping_and_diff(home):
-    from jobhunt import wizard
+    from legwork import wizard
     prefs = wizard.build_prefs(name="Jo", town="Leeds", floor=28000)
     fake = ai_runner.FakeProvider(replies=[
         {"questions": [f"Q{i}?" for i in range(14)]},
@@ -259,7 +259,7 @@ def test_cli_setup_unattended_with_fake_ai(home, tmp_path, monkeypatch):
         "mapping": {"dream_titles": ["Operations Manager"], "salary_floor": 31000}}), encoding="utf-8")
     answers = tmp_path / "answers.json"
     answers.write_text(json.dumps(["Operations Manager", "31000"]), encoding="utf-8")
-    monkeypatch.setenv("JOBHUNT_FAKE_AI", str(script))
+    monkeypatch.setenv("LEGWORK_FAKE_AI", str(script))
     rc = cli.main(["setup", "--yes", "--provider", "fake", "--cv", str(cv), "--town", "Leeds", "--floor", "28000",
                    "--interview", "--answers", str(answers)])
     assert rc == 0
@@ -272,7 +272,7 @@ def test_cli_setup_unattended_with_fake_ai(home, tmp_path, monkeypatch):
     assert bullets == ["Led a shift of 12 pickers and loaders"]  # invented one dropped
     iv = json.loads((paths.profile_dir() / "interview.json").read_text(encoding="utf-8"))
     # --answers always pairs with the FIXED questions (AI-written ones vary run to run)
-    from jobhunt import interview
+    from legwork import interview
     assert iv["answers"][0] == {"q": interview.FIXED[0][1], "a": "Operations Manager"}
 
 
@@ -287,11 +287,11 @@ def test_cli_setup_dry_run_writes_nothing(home, tmp_path, monkeypatch):
 
 def test_bare_command_suggests_setup(home, capsys):
     assert cli.main([]) == 0
-    assert "jobhunt setup" in capsys.readouterr().out
+    assert "legwork setup" in capsys.readouterr().out
 
 
 def test_rule_map_drops_workstyle_qualifiers_from_titles():
-    from jobhunt import interview
+    from legwork import interview
     assert interview._titles("Process improvement lead, ideally hybrid") == ["Process improvement lead"]
     assert interview._titles("BI analyst / data analyst, remote") == ["BI analyst", "data analyst"]
 
@@ -299,7 +299,7 @@ def test_rule_map_drops_workstyle_qualifiers_from_titles():
 # ------------------------------------------------------------------ step 4: sources
 def _wiz(answers, monkeypatch, *, yes=False, dry=False, bun=False, probe=None):
     from types import SimpleNamespace
-    from jobhunt import portals, setup as setup_mod
+    from legwork import portals, setup as setup_mod
     monkeypatch.setattr(portals, "bun_exe", lambda: "/fake/bun" if bun else None)
     lines, it = [], iter(answers)
     w = setup_mod.Wizard(SimpleNamespace(yes=yes, dry_run=dry), input_fn=lambda prompt="": next(it), out=lines.append)
@@ -319,7 +319,7 @@ def test_sources_adzuna_and_reed_enabled_and_masked(monkeypatch):
     text = "\n".join(lines)
     assert "SECRETKEY9876" not in text and "reedkey-ABCD5678" not in text and "****9876" in text and "****5678" in text
     assert "You already have 2 sources on" in text and "will find nothing" not in text
-    assert "jobhunt sources add-portal" in text and "Test search worked" in text
+    assert "legwork sources add-portal" in text and "Test search worked" in text
 
 
 def test_sources_all_skipped_warns(monkeypatch):
@@ -328,7 +328,7 @@ def test_sources_all_skipped_warns(monkeypatch):
     w.ask_sources(prefs)
     assert not prefs.get("sources") and prefs["harvest"]["jobspy_enabled"] is False
     text = "\n".join(lines)
-    assert "will find nothing" in text and "jobhunt sources jobspy on" in text and "need Bun" in text
+    assert "will find nothing" in text and "legwork sources jobspy on" in text and "need Bun" in text
 
 
 def test_sources_jobspy_yes_path(monkeypatch):

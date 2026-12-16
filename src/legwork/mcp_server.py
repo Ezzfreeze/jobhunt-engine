@@ -1,7 +1,7 @@
 """MCP server: lets an AI assistant (Claude Desktop, Claude Code, any MCP client) use Legwork.
 
-    jobhunt mcp                  # stdio transport - your assistant starts it, you don't
-    jobhunt mcp --profile chat   # the restricted set the dashboard chat panel gives Claude
+    legwork mcp                  # stdio transport - your assistant starts it, you don't
+    legwork mcp --profile chat   # the restricted set the dashboard chat panel gives Claude
 
 The assistant can search, read adverts, record its reading of fit, draft CVs and log what YOU
 did. There is deliberately no tool that submits an application or sends a message.
@@ -62,9 +62,9 @@ def _chat_tool(name):
             params.append(inspect.Parameter(k, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=ann | None))
 
     def fn(**kw):
-        ctx = chat_tools.TurnCtx(conv_id=os.environ.get("JOBHUNT_CHAT_CONV") or None,
-                                 turn_id=os.environ.get("JOBHUNT_CHAT_TURN") or None,
-                                 read_only=bool(os.environ.get("JOBHUNT_CHAT_READONLY")))
+        ctx = chat_tools.TurnCtx(conv_id=os.environ.get("LEGWORK_CHAT_CONV") or None,
+                                 turn_id=os.environ.get("LEGWORK_CHAT_TURN") or None,
+                                 read_only=bool(os.environ.get("LEGWORK_CHAT_READONLY")))
         return chat_tools.call(name, {k: v for k, v in kw.items() if v is not None}, ctx)
     fn.__name__ = name
     fn.__doc__ = desc
@@ -80,7 +80,7 @@ def build_server(profile: str = "full"):
         try:  # SDK 1.x
             from mcp.server.fastmcp import FastMCP as Server
         except ImportError as e:  # pragma: no cover - depends on the optional extra
-            raise SystemExit('The MCP server needs the mcp extra:  pip install "jobhunt-engine[mcp]"') from e
+            raise SystemExit('The MCP server needs the mcp extra:  pip install "legwork-app[mcp]"') from e
     if profile == "chat":
         from . import chat_tools
         mcp = Server("Legwork Chat", instructions=CHAT_INSTRUCTIONS)

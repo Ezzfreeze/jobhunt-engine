@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from jobhunt import imap_alerts
+from legwork import imap_alerts
 
 PASSWORD = "abcd efgh ijkl mnop"
 
@@ -141,7 +141,7 @@ def _isolate(monkeypatch):
     FakeIMAP.instances.clear()
     monkeypatch.delenv(imap_alerts.ENV_PASSWORD, raising=False)
     imap_alerts._last_check.update(at=0.0, ok=None, count=0)
-    from jobhunt import redact
+    from legwork import redact
     redact._cache.update(key=None, val=None)
     yield
 
@@ -299,7 +299,7 @@ def test_run_writes_seed_scores_and_logs(monkeypatch, home):
     saved = json.loads(open(res["seed"], encoding="utf-8").read())
     assert len(saved) == 4 and saved[0]["title"] == "Process Analyst"
 
-    from jobhunt import automation
+    from legwork import automation
     row = automation.conn().execute(
         "SELECT * FROM runs WHERE automation='imap_alerts' ORDER BY rowid DESC LIMIT 1").fetchone()
     assert row and row["new"] == 4
@@ -339,7 +339,7 @@ def test_run_login_failure_is_a_warn_note_never_the_password(monkeypatch, home, 
     out = capsys.readouterr()
     assert PASSWORD not in out.out + out.err
 
-    from jobhunt import automation
+    from legwork import automation
     row = automation.conn().execute(
         "SELECT * FROM runs WHERE automation='imap_alerts' ORDER BY rowid DESC LIMIT 1").fetchone()
     assert row and row["status"] in ("failed", "warn") and PASSWORD not in (row["note"] or "")
@@ -356,14 +356,14 @@ def test_dry_run_writes_nothing(monkeypatch, home):
     assert res["emails"] == 1 and res["jobs"] == 2 and res["seed"] is None
     assert called == [] and not list((home / "data").glob("seed_imap_*.json"))
 
-    from jobhunt import automation
+    from legwork import automation
     rows = automation.conn().execute("SELECT count(*) n FROM runs WHERE automation='imap_alerts'").fetchone()
     assert rows["n"] == 0
 
 
 # ------------------------------------------------------------------ password hygiene
 def test_password_is_redacted_from_logs_and_reports(monkeypatch, home):
-    from jobhunt import redact, sources
+    from legwork import redact, sources
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     assert PASSWORD in sources.configured_key_values({})
     out = redact.scrub("login failed with " + PASSWORD + " at imap.gmail.com")
@@ -401,7 +401,7 @@ def test_doctor_login_failed_only_after_a_check(monkeypatch):
 
 
 def test_doctor_row_never_prints_the_password(monkeypatch, home):
-    from jobhunt import ops, score
+    from legwork import ops, score
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
     prefs_now["alerts"] = {"enabled": True, "imap_user": "alex@example.com",
@@ -415,7 +415,7 @@ def test_doctor_row_never_prints_the_password(monkeypatch, home):
 
 # ------------------------------------------------------------------ the daily run hook
 def test_run_daily_calls_imap_after_harvest(monkeypatch, home):
-    from jobhunt import advert_read, db, rescore_db, run_daily, score
+    from legwork import advert_read, db, rescore_db, run_daily, score
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
     prefs_now["alerts"] = {"enabled": True, "imap_user": "alex@example.com", "folder": "Legwork/Alerts"}
@@ -427,20 +427,20 @@ def test_run_daily_calls_imap_after_harvest(monkeypatch, home):
     monkeypatch.setattr(imap_alerts, "fetch", lambda p, **kw: [msg_of(TOTALJOBS)])
 
     run_daily.run()
-    from jobhunt import paths
+    from legwork import paths
     seed = paths.data_dir() / ("seed_imap_" + datetime.date.today().isoformat() + ".json")
     assert seed.exists()
     assert [j["title"] for j in json.loads(seed.read_text(encoding="utf-8"))] == \
         ["Process Analyst", "Business Analyst"]
 
-    from jobhunt import automation
+    from legwork import automation
     row = automation.conn().execute(
         "SELECT * FROM runs WHERE automation='imap_alerts' ORDER BY rowid DESC LIMIT 1").fetchone()
     assert row and row["trigger"] == "schedule" and row["new"] == 2
 
 
 def test_run_daily_skips_imap_when_off(monkeypatch, home):
-    from jobhunt import advert_read, db, rescore_db, run_daily, score
+    from legwork import advert_read, db, rescore_db, run_daily, score
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     prefs_now = score.load_prefs()
     prefs_now["alerts"] = {"enabled": False, "imap_user": "alex@example.com", "folder": "Legwork/Alerts"}

@@ -4,20 +4,20 @@ import shutil
 
 import pytest
 
-from jobhunt import advert_read, digest, rescore_db
+from legwork import advert_read, digest, rescore_db
 
 
 @pytest.fixture(scope="module")
 def _demo_template(tmp_path_factory):
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("digest-demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
@@ -25,7 +25,7 @@ def _demo_template(tmp_path_factory):
 def demo(_demo_template, tmp_path, monkeypatch):
     h = tmp_path / "home"
     shutil.copytree(_demo_template, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     return h
 
 
@@ -79,7 +79,7 @@ def test_applied_and_unread_are_never_listed_and_bar_is_configurable(demo):
 
 def test_browser_read_review_without_timestamp_counts_by_day(demo):
     c, ids = _ids()
-    _read(c, ids[0], 78, method=None)                                  # a plain `jobhunt review` from the browser sweep
+    _read(c, ids[0], 78, method=None)                                  # a plain `legwork review` from the browser sweep
     assert [m["job_id"] for m in digest.new_matches()] == [ids[0]]
     assert digest.new_matches(since=dt.datetime.now() + dt.timedelta(days=1)) == []
 
@@ -96,7 +96,7 @@ def test_summary_counts(demo):
 
 
 def test_today_card_lists_matches_and_has_an_empty_state(demo):
-    from jobhunt import studio
+    from legwork import studio
     empty = studio._digest_card()
     assert empty == ""                                                  # nothing strong: no empty box at all
     c, ids = _ids()
@@ -107,7 +107,7 @@ def test_today_card_lists_matches_and_has_an_empty_state(demo):
 
 
 def test_card_is_on_the_today_page(demo):
-    from jobhunt import studio
+    from legwork import studio
     body, _js = studio.dashboard([], [], set(), lambda j: "", "Alex")
     assert "No new strong matches" not in body and 'class="dg"' not in body   # empty: no box
     assert body.index('<div class="coastal">') < body.index('class="today-grid"')   # hero comes first
@@ -126,7 +126,7 @@ def test_digest_excludes_roles_below_discover_score_bar(demo):
 
 
 def test_reason_panel_one_headline_number_and_adjusted_line(demo):
-    from jobhunt import studio
+    from legwork import studio
     job = {"likelihood": 64, "is_read": True, "breakdown": {"likelihood": 75},
            "reasons": ["Likelihood 75% — have: Power BI, SOPs; gaps: SAP (read full advert: auto-read (ai:x): Strong overlap with the core duties. "
                        "Second sentence. [red flags: commission only])", "pay fine"]}
@@ -145,7 +145,7 @@ def test_reason_panel_one_headline_number_and_adjusted_line(demo):
 
 
 def test_discover_default_segment_and_segments_render(demo):
-    from jobhunt import app, score, db, jobs_page
+    from legwork import app, score, db, jobs_page
     assert jobs_page.default_segment(9, 59) == "all" and jobs_page.default_segment(10, 59) == "read"
     c = db.init_db()
     prefs = score.load_prefs()

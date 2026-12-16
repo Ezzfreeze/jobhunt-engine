@@ -1,7 +1,7 @@
 """The only things the chat assistant can call - one registry, one enforcement point.
 
-Claude reaches these through ``jobhunt mcp --profile chat``; Ollama through native tool calls in
-process; Codex / Gemini / Antigravity through a context pack plus ``jobhunt-action`` blocks. All three
+Claude reaches these through ``legwork mcp --profile chat``; Ollama through native tool calls in
+process; Codex / Gemini / Antigravity through a context pack plus ``legwork-action`` blocks. All three
 paths end in :func:`call`, which validates arguments against the schema (``additionalProperties:
 false``), applies the taint rule and caps every result at 8,000 characters.
 
@@ -81,7 +81,7 @@ def neutralise(text) -> str:
     t = str(text if text is not None else "")
     t = re.sub(r"(?i)</?\s*untrusted", "&lt;untrusted", t)
     t = t.replace("```", "ʼʼʼ")
-    t = re.sub(r"(?i)jobhunt-action", "jobhunt_action_text", t)
+    t = re.sub(r"(?i)legwork-action", "legwork_action_text", t)
     return t
 
 
@@ -219,7 +219,7 @@ def chrome_doctor(probe=True) -> list[dict]:
         if t and t.found:
             out.append({"check": "mcp_registered", "level": "ok" if t.connected else "warn",
                         "msg": {True: "Legwork MCP server is registered", False: "Legwork MCP not registered - "
-                                "`jobhunt setup --connect claude`", None: "MCP registration not checked"}[t.connected]})
+                                "`legwork setup --connect claude`", None: "MCP registration not checked"}[t.connected]})
     except Exception:
         pass
     chrome = shutil.which("chrome") or shutil.which("google-chrome") or shutil.which("chrome.exe")

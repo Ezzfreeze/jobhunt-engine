@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from jobhunt import advert_read, ai_runner, cover_letter as cl
+from legwork import advert_read, ai_runner, cover_letter as cl
 
 ADVERT = ("Process Analyst - Tidewater Freight, Bristol (hybrid). We are a regional freight operator moving to a "
           "single WMS. You will map our inbound and dispatch processes end to end, run workshops with shift teams, "
@@ -37,14 +37,14 @@ GOOD = [
 @pytest.fixture(scope="module")
 def _demo_template(tmp_path_factory):
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("cover-demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
@@ -52,15 +52,15 @@ def _demo_template(tmp_path_factory):
 def demo(_demo_template, tmp_path, monkeypatch):
     h = tmp_path / "home"
     shutil.copytree(_demo_template, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     monkeypatch.setattr(advert_read._Http, "page", lambda self, url: advert_read.Fetched(origin="test", status="failed",
                                                                                        note="no network in tests"))
-    from jobhunt import cv_render, dispatch
+    from legwork import cv_render, dispatch
     monkeypatch.setattr(cv_render, "find_browser", lambda: None)   # built-in PDF, no Chrome in tests
     # never reach a real AI CLI: auto-detection would find one on a developer's machine
     monkeypatch.setattr(cl, "DEFAULTS", dict(cl.DEFAULTS, provider="fake"))
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: None)
-    monkeypatch.setenv("JOBHUNT_FAKE_AI", str(tmp_path / "no-fake.json"))
+    monkeypatch.setenv("LEGWORK_FAKE_AI", str(tmp_path / "no-fake.json"))
     (tmp_path / "no-fake.json").write_text("{}")
     advert_read.FETCHERS.clear()
     c = advert_read.conn()
@@ -79,7 +79,7 @@ def _fake(monkeypatch, tmp_path, draft, review=None, fn=None):
     p = tmp_path / "fake.json"
     p.write_text(json.dumps({"cover_draft": draft, "cover_review": review or {"issues": []},
                              "advert": {"likelihood": 70, "reason": "fake read", "haves": ["Power BI"], "gaps": []}}))
-    monkeypatch.setenv("JOBHUNT_FAKE_AI", str(p))
+    monkeypatch.setenv("LEGWORK_FAKE_AI", str(p))
     return None
 
 
@@ -132,13 +132,13 @@ def test_ai_letter_end_to_end_outputs_and_palette(demo, monkeypatch, tmp_path):
     assert "Short version for email." in open(fs["short"], encoding="utf-8").read()
     import zipfile
     xml = zipfile.ZipFile(fs["docx"]).read("word/document.xml").decode("utf-8")
-    from jobhunt import cv_render
+    from legwork import cv_render
     navy = cv_render.palettes()["navy"]["accent"].lstrip("#").upper()
     assert navy in xml.upper()                               # the chosen palette's accent is used
     html_ = cl.letter_html(cl._model(_job(demo["job_id"]), res), cv_render.get_template("modern"),
                            cv_render.palettes()["navy"])
     assert cv_render.palettes()["navy"]["accent"] in html_ and "tpl-modern" in html_
-    from jobhunt import automation
+    from legwork import automation
     row = automation.conn().execute("SELECT * FROM runs WHERE automation='cover_letter' ORDER BY started_at DESC").fetchone()
     assert row and "Process Analyst" in row["note"]
 
@@ -256,7 +256,7 @@ def test_style_samples(demo, tmp_path):
 def test_apply_handoff_prompt_mentions_letter(demo, monkeypatch, tmp_path):
     _fake(monkeypatch, tmp_path, _draft(GOOD))
     cl.generate(demo["job_id"], provider="fake", log=lambda *_: None)
-    from jobhunt import dispatch, db
+    from legwork import dispatch, db
     c = db.init_db()
     tid = db.enqueue_task(c, demo["job_id"], "apply")
     task = c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
@@ -268,7 +268,7 @@ def test_apply_handoff_prompt_mentions_letter(demo, monkeypatch, tmp_path):
 @pytest.fixture()
 def server(demo):
     from http.server import ThreadingHTTPServer
-    from jobhunt import app
+    from legwork import app
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     port = srv.server_address[1]
     old = app.PORT
@@ -293,7 +293,7 @@ def _post(base, body, origin=None):
 
 def test_dashboard_write_preview_edit_and_origin_check(demo, server, monkeypatch, tmp_path):
     _fake(monkeypatch, tmp_path, _draft(GOOD[:3] + [INVENTED_ME, GOOD[4]]))
-    from jobhunt import cover_page
+    from legwork import cover_page
     jid = demo["job_id"]
     code, _ = _post(server, {"action": "cover_letter", "job_id": jid}, origin="http://evil.example")
     assert code == 403
@@ -316,7 +316,7 @@ def test_dashboard_write_preview_edit_and_origin_check(demo, server, monkeypatch
 
 # ------------------------------------------------------------------ CLI + MCP
 def test_cli_cover_and_style(demo, capsys, tmp_path):
-    from jobhunt import cli
+    from legwork import cli
     assert cli.main(["cover", demo["job_id"], "--provider", "template"]) == 0
     out = capsys.readouterr().out
     assert "TEMPLATE - edit before sending" in out and "docx :" in out
@@ -328,6 +328,6 @@ def test_cli_cover_and_style(demo, capsys, tmp_path):
 
 def test_mcp_tool(demo, monkeypatch, tmp_path):
     _fake(monkeypatch, tmp_path, _draft(GOOD))
-    from jobhunt import tools
+    from legwork import tools
     r = tools.draft_cover_letter(demo["job_id"])
     assert r["ok"] and "Dear Hiring Manager," in r["text"] and r["flags"] == [] and r["files"]["pdf"].endswith(".pdf")

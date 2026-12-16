@@ -12,7 +12,7 @@ chooses a theme or a count. The only optional AI use is re-wording the suggestio
 the page's "Ask AI" button sends to the person's own AI - it is a template filled from the theme's
 own facts, so the engine itself still calls no AI.
 
-  jobhunt insights [--days N] [--json]     # the CLI
+  legwork insights [--days N] [--json]     # the CLI
   insights(days=30)                        # the dashboard data
   themes(reads(days=30))                   # the ranked themes on their own
 """

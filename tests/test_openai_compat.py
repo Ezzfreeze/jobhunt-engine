@@ -9,7 +9,7 @@ import urllib.request
 
 import pytest
 
-from jobhunt import advert_read, ai_runner
+from legwork import advert_read, ai_runner
 
 BASE = "https://api.example.com/v1"
 SECRET = "sk-test-DO-NOT-LEAK-9f3c"

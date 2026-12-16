@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JobHunt SQLite store (stdlib only). Tables: jobs, applications, email_events."""
+"""Legwork SQLite store (stdlib only). Tables: jobs, applications, email_events."""
 import sqlite3, os, json, datetime, threading, time
 
 from . import paths

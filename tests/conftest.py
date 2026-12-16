@@ -4,18 +4,32 @@ import pytest
 
 # Advert reading runs after every `run`; in tests it would call a real AI CLI. Tests that
 # exercise it opt back in with a fake provider.
-os.environ.setdefault("JOBHUNT_AUTO_READ", "0")
+os.environ.setdefault("LEGWORK_AUTO_READ", "0")
 # Same for interview prep packs, built when an application reaches screening/interview.
-os.environ.setdefault("JOBHUNT_AUTO_PREP", "0")
+os.environ.setdefault("LEGWORK_AUTO_PREP", "0")
 # Apply-queue preparation runs in a background thread after a queue click; tests call it explicitly.
-os.environ.setdefault("JOBHUNT_AUTO_APPLYQ", "0")
+os.environ.setdefault("LEGWORK_AUTO_APPLYQ", "0")
+
+
+@pytest.fixture(autouse=True)
+def isolate_app_home(tmp_path, monkeypatch):
+    """Every test starts with a temporary app home so old user settings cannot leak in."""
+    monkeypatch.setenv("LEGWORK_HOME", str(tmp_path / "legwork-home"))
+    import os
+    from legwork import compat
+    os.environ.pop(compat.LEGACY_HOME_ENV, None)
+    os.environ.pop(compat.LEGACY_IMAP_PASSWORD_ENV, None)
+    compat._LEGACY_ENV_USED.clear()
+    compat._LEGACY_ENV_VALUES.clear()
+    compat._SYNTHESIZED_ENV.clear()
+    compat._LEGACY_HOME = None
 
 
 @pytest.fixture()
 def home(tmp_path, monkeypatch):
-    """A throwaway JobHunt home so tests never touch a real one."""
-    h = tmp_path / "jobhunt-home"
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    """A throwaway Legwork home so tests never touch a real one."""
+    h = tmp_path / "legwork-home"
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     return h
 
 
@@ -23,20 +37,20 @@ def home(tmp_path, monkeypatch):
 def demo_home(tmp_path_factory):
     """Build the fictional demo once for the whole session."""
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
 @pytest.fixture()
 def in_demo(demo_home, monkeypatch):
-    monkeypatch.setenv("JOBHUNT_HOME", str(demo_home))
+    monkeypatch.setenv("LEGWORK_HOME", str(demo_home))
     return demo_home
 
 
@@ -50,8 +64,8 @@ def fake_user_dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(u))
     monkeypatch.setenv("APPDATA", str(u / "AppData" / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(u / "AppData" / "Local"))
-    monkeypatch.delenv("JOBHUNT_FAKE_CHAT", raising=False)
-    from jobhunt import errlog, redact, web_guard
+    monkeypatch.delenv("LEGWORK_FAKE_CHAT", raising=False)
+    from legwork import errlog, redact, web_guard
     errlog._last.clear(); errlog._skipped.clear()
     redact._cache.update(key=None, val=None)
     web_guard.reset()
@@ -66,7 +80,7 @@ def chat_server(home, monkeypatch):
     import urllib.error
     import urllib.request
     from http.server import ThreadingHTTPServer
-    from jobhunt import app, chat, chat_providers, demo
+    from legwork import app, chat, chat_providers, demo
 
     demo.build(home)
     servers = []
@@ -86,15 +100,16 @@ def chat_server(home, monkeypatch):
     class Client:
         def __init__(self, port, provider):
             self.port, self.provider = port, provider
-            from jobhunt import web_guard
+            from legwork import web_guard
             self.token = web_guard.TOKEN
             self.origin = f"http://127.0.0.1:{port}"
 
         def raw(self, path, body=None, headers=None, method=None):
             data = None if body is None else (body if isinstance(body, bytes) else _json.dumps(body).encode())
-            h = {"Origin": self.origin, "X-JobHunt-Token": self.token, "Content-Type": "application/json"}
+            h = {"Origin": self.origin, "X-Legwork-Token": self.token, "Content-Type": "application/json"}
             h.update(headers or {})
-            h = {k: v for k, v in h.items() if v is not None}
+            removed_headers = {key.lower() for key, value in (headers or {}).items() if value is None}
+            h = {k: v for k, v in h.items() if v is not None and k.lower() not in removed_headers}
             req = urllib.request.Request(self.origin + path, data=data, headers=h, method=method)
             try:
                 with urllib.request.urlopen(req, timeout=30) as r:
@@ -110,7 +125,7 @@ def chat_server(home, monkeypatch):
                 return code, {"_raw": b}
 
         def get(self, path, headers=None):
-            return self.raw(path, None, headers or {"Origin": None, "X-JobHunt-Token": None, "Content-Type": None})
+            return self.raw(path, None, headers or {"Origin": None, "X-Legwork-Token": None, "Content-Type": None})
 
         def events(self, turn_id, after=0):
             code, b = self.raw("/chat/stream", {"turn_id": turn_id, "after": after})
@@ -120,17 +135,17 @@ def chat_server(home, monkeypatch):
     for s in servers:
         s.shutdown()
         s.server_close()
-    from jobhunt import app as _app
+    from legwork import app as _app
     if _app.CHAT:
         _app.CHAT.shutdown()
 
 
 @pytest.fixture()
 def dashboard_server(home, monkeypatch):
-    """Local dashboard HTTP server with per-test port and temporary JobHunt home."""
+    """Local dashboard HTTP server with per-test port and temporary Legwork home."""
     import threading
     from http.server import ThreadingHTTPServer
-    from jobhunt import app, demo
+    from legwork import app, demo
 
     demo.build(home)
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
@@ -140,7 +155,7 @@ def dashboard_server(home, monkeypatch):
     monkeypatch.setattr(app, "HOST", "127.0.0.1")
     monkeypatch.setattr(app, "CHAT", None)
     monkeypatch.setattr(app, "READ_ONLY", False)
-    from jobhunt import web_guard
+    from legwork import web_guard
     web_guard.set_bind("127.0.0.1")
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()

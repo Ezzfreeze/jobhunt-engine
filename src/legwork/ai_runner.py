@@ -97,7 +97,7 @@ class _CLIProvider(Provider):
         run_env = self.env()
         # ignore_cleanup_errors: on Windows a child the CLI spawned can still hold the folder for a moment
         # after it exits (WinError 32) - that must not throw away an answer we already have.
-        with tempfile.TemporaryDirectory(prefix="jobhunt-ai-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
+        with tempfile.TemporaryDirectory(prefix="legwork-ai-", dir=paths.tmp_dir(), ignore_cleanup_errors=True) as cwd:
             try:
                 r = subprocess.run(self.argv(), input=prompt, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=timeout, cwd=cwd, env=run_env)
@@ -338,8 +338,10 @@ def default_key(tools) -> str | None:
 
 
 def _fake_from_env():
-    """`--provider fake` replies come from JOBHUNT_FAKE_AI (a JSON file of {"cv":..,"questions":..,"mapping":..})."""
-    path = os.environ.get("JOBHUNT_FAKE_AI")
+    """`--provider fake` replies come from LEGWORK_FAKE_AI (a JSON file of {"cv":..,"questions":..,"mapping":..})."""
+    from . import compat
+    compat.apply_env_fallbacks()
+    path = os.environ.get("LEGWORK_FAKE_AI")
     data = json.loads(open(path, encoding="utf-8").read()) if path else {}
 
     def fn(prompt):

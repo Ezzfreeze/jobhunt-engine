@@ -47,7 +47,7 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-JobHunt-Token': document.querySelector('meta[name="pipeline-token"]').content
+          'X-Legwork-Token': document.querySelector('meta[name="pipeline-token"]').content
         },
         body: JSON.stringify(data)
       });

@@ -1,6 +1,6 @@
 """Chat history, proposals, consent and bug-report drafts: ``data/chat.db`` (SQLite, WAL).
 
-JobHunt owns the transcript for every provider (no provider-side sessions), so retention and the
+Legwork owns the transcript for every provider (no provider-side sessions), so retention and the
 Clear button mean what they say. Messages older than ``chat.retention_days`` (default 30) are
 pruned at server start; bug-report drafts after 7 days.
 """

@@ -4,7 +4,7 @@
 Every decline / progression is logged as an event with its SOURCE (gmail message id,
 Indeed/LinkedIn message, phone call...) so the stats are traceable, not remembered.
 
-Tables (created on demand in ~/.jobhunt/data/jobs.db):
+Tables (created on demand in ~/.legwork/data/jobs.db):
   app_events(event_id, app_id, at, kind, source, ref, note)
      kind: applied | ack | progress | screening | assessment | interview | offer | rejected | closed
   applications gains: role_family, track, workstyle, pay_min, channel, predicted_like

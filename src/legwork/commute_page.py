@@ -615,7 +615,7 @@ JS = r"""
   const v=chipIn.value.trim();if(v&&!inComm(v)){comm.push(v);chipIn.value=''}
   const pcs=pcIn.value.split(/[\s,;]+/).map(x=>x.trim().toUpperCase()).filter(Boolean);
   try{
-   const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+   const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
     body:JSON.stringify({action:'commute_save',form:{
      search_town:homeIn.value.trim(),
      search_radius_miles:parseInt(radIn.value,10)||25,

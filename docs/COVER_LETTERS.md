@@ -16,7 +16,7 @@ it yourself.
   - confirm a highlighted sentence with **It's true** if it's a real fact your CV doesn't mention yet;
   - download the **PDF** or **Word** file, **copy the text** for an application-form box, or **copy the short
     version** (~150 words) for LinkedIn Easy Apply or an email body.
-- **Terminal:** `jobhunt cover <job_id> [--tone warm|direct|formal] [--length short|standard|long] [--angle "..."]
+- **Terminal:** `legwork cover <job_id> [--tone warm|direct|formal] [--length short|standard|long] [--angle "..."]
   [--provider claude|codex|gemini|antigravity|ollama|template] [--template <cv design> --palette <colour>]`.
   `--force` replaces a letter you edited by hand.
 - **Your AI assistant:** the `draft_cover_letter` MCP tool. It returns the text, the sentences to check and the
@@ -81,16 +81,16 @@ The drafter and reviewer receive:
 - the advert;
 - the advert read's haves and gaps.
 
-They go to the AI selected for `cover_letters` in `jobhunt ai` (the setup default unless overridden). Pick
+They go to the AI selected for `cover_letters` in `legwork ai` (the setup default unless overridden). Pick
 Ollama to keep everything on your computer. Smaller local models write plainer letters, and the built-in checks
 still apply. Older `cover.provider` and `review.provider` preferences remain read-only migration fallbacks.
 
 ## Sounding like you
 
 ```
-jobhunt style add old_cover_letter.docx     # .txt, .md, .docx or .pdf; up to 3 are kept
-jobhunt style list
-jobhunt style remove old_cover_letter
+legwork style add old_cover_letter.docx     # .txt, .md, .docx or .pdf; up to 3 are kept
+legwork style list
+legwork style remove old_cover_letter
 ```
 
 Samples are stored in `profile/writing_samples/`. The drafter copies their voice, never their facts.

@@ -3,23 +3,23 @@
 
 Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `runs`.
 Two kinds of runner:
-  local  - the app can run it itself (`jobhunt run`) -> Run button executes now
+  local  - the app can run it itself (`legwork run`) -> Run button executes now
   claude - needs an AI assistant (browser / email access) -> Run button queues an
            agent_task 'sweep:<key>' and hands it straight to the user's AI (legwork.dispatch)
   action - on-demand work logged here too: apply_prep (AI hand-off) and cv_draft (instant)
 
   python -m legwork.automation backfill            # rebuild history from run.log / jobs / app_events
-  jobhunt sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
+  legwork sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
 """
 import csv, datetime as dt, io, os, re, sqlite3, subprocess, sys, threading
 
 from . import paths
 
-TASK_NAME = "JobHunt Engine Daily"  # the Windows Task `jobhunt schedule --install` creates
+TASK_NAME = "Legwork Daily"  # the Windows Task `legwork schedule --install` creates; next release removes the prior name
 
 # key, name, kind, method, target, cadence_hours, runner
 AUTOMATIONS = [
-    ("daily_scan", "Daily scan & score", "pipeline", "scheduler", "jobhunt run (scheduled)", 24, "local"),
+    ("daily_scan", "Daily scan & score", "pipeline", "scheduler", "legwork run (scheduled)", 24, "local"),
     ("jobspy", "JobSpy harvest", "source", "scraper", "Indeed + LinkedIn (python-jobspy)", 24, "local"),
     ("gmail", "Gmail outcome sweep", "inbox", "gmail", "your inbox", 24, "claude"),
     ("apply_detect", "Application confirmation detection", "inbox", "imap", "INBOX · application confirmations", 24, "local"),
@@ -159,7 +159,7 @@ def backfill(c):
     if log_path.exists():
         with open(log_path, encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (?:Legwork|JobHunt) daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] (?:Legwork|JobHunt) daily run start|\Z)", text, re.S):
+        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (?:Legwork|Legwork) daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] (?:Legwork|Legwork) daily run start|\Z)", text, re.S):
             started = m.group(1).replace(" ", "T"); body = m.group(2)
             sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", body)
             stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", body)
@@ -199,7 +199,7 @@ _SCHED_TTL_S = 300
 
 def _query_scheduler() -> dict:
     if sys.platform != "win32":
-        return {"error": "scheduler status is only read on Windows - use `jobhunt schedule`"}
+        return {"error": "scheduler status is only read on Windows - use `legwork schedule`"}
     val = {}
     try:
         out = subprocess.run(["schtasks", "/query", "/tn", TASK_NAME, "/fo", "csv", "/v"], capture_output=True,
@@ -232,7 +232,7 @@ def _refresh_scheduler_bg():
 
 
 def scheduler():
-    """Windows Task TASK_NAME (cached 5m; stale-while-revalidate in background). Other platforms: see `jobhunt schedule`."""
+    """Windows Task TASK_NAME (cached 5m; stale-while-revalidate in background). Other platforms: see `legwork schedule`."""
     global _sched_refreshing
     t = dt.datetime.now()
     with _sched_lock:
@@ -329,15 +329,15 @@ def _run_local(key):
             return
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
-        cmd = [sys.executable, "-m", "jobhunt", "run"]
+        cmd = [sys.executable, "-m", "legwork", "run"]
         if key.startswith("portal:"):   # Run on one job board: harvest just that portal, then score
-            cmd = [sys.executable, "-m", "jobhunt", "sources", "run", key.split(":", 1)[1]]
+            cmd = [sys.executable, "-m", "legwork", "sources", "run", key.split(":", 1)[1]]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore",
                            timeout=1800, cwd=str(paths.home()), env=env,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out = p.stdout + p.stderr
         if key.startswith("portal:"):
-            if p.returncode:   # `jobhunt sources run` logs its own per-portal row; only log a crash here
+            if p.returncode:   # `legwork sources run` logs its own per-portal row; only log a crash here
                 log_run(conn(), key, None, None, (out.strip().splitlines() or ["failed"])[-1][:160], "failed",
                         "manual", started, now())
             return

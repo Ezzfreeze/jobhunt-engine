@@ -46,8 +46,8 @@ EDITABLE = {
     "location.hybrid_ok": ("set", bool, None, "Hybrid OK"),
 }
 REFUSE_COPY = {
-    "candidate": "Your CV facts are edited in profile/cv_content.json or with `jobhunt init`, not from chat.",
-    "ai": "Which AI Legwork uses is changed with `jobhunt setup`, not from chat.",
+    "candidate": "Your CV facts are edited in profile/cv_content.json or with `legwork init`, not from chat.",
+    "ai": "Which AI Legwork uses is changed with `legwork setup`, not from chat.",
     "harvest": "Saved searches are edited in profile/preferences.json (harvest.searches), not from chat.",
     "likelihood": "Your skills are facts from your CV - edit cv_content.json, not from chat.",
     "sources": "API keys are never changed from chat.",

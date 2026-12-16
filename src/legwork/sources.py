@@ -2,7 +2,7 @@
 """Live job-source adapters (stdlib only: urllib).
 
 Each fetch_<name>(prefs, cfg) returns a list of *normalized* job dicts
-(see score.py). Enable a source and add its key in ~/.jobhunt/profile/preferences.json.
+(see score.py). Enable a source and add its key in ~/.legwork/profile/preferences.json.
 
   Adzuna  -> key: https://developer.adzuna.com/   (aggregates UK boards; limited free/trial tier, heavier use may need a paid plan)
   Reed    -> free key: https://www.reed.co.uk/developers

@@ -2,7 +2,7 @@
 
 Every change is previewed as a diff and confirmed; every save snapshots the profile first
 (legwork.profile). The page talks to /profile/action (JSON) and /profile/upload (multipart),
-both same-origin only and requiring the X-JobHunt header (blocks cross-site form posts).
+both same-origin only and requiring the X-Legwork header (blocks cross-site form posts).
 """
 from __future__ import annotations
 
@@ -610,7 +610,7 @@ STUDIO_CSS = '''
 
 COMMON_JS = r"""
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
 function show(id,html){const b=document.getElementById(id);b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}
@@ -633,7 +633,7 @@ fileIn.addEventListener('change',async()=>{const f=fileIn.files[0];if(!f)return;
  if(f.size>5*1024*1024){toast('That file is over 5 MB');return}
  show('cvdiff','<div class="pf-prog"><span class="dot pulse" style="background:var(--blue-900)"></span>Uploading…</div>');
  const fd=new FormData();fd.append('cv',f,f.name);
- const r=await fetch('/profile/upload',{method:'POST',headers:{'X-JobHunt':'1'},body:fd}).then(r=>r.json()).catch(()=>({ok:false,error:'upload failed'}));
+ const r=await fetch('/profile/upload',{method:'POST',headers:{'X-Legwork':'1'},body:fd}).then(r=>r.json()).catch(()=>({ok:false,error:'upload failed'}));
  fileIn.value='';if(!r.ok){show('cvdiff',`<div class="pf-err">${esc(r.error)}</div>`);return}
  const j=await poll(r.job,'cvdiff','Reading your CV…');
  if(j.state!=='done'){show('cvdiff',`<div class="pf-err">Couldn't read that CV: ${esc(j.error)}</div>`);return}
@@ -696,7 +696,7 @@ AI_JS = r"""
 (()=>{
  const aiDefault=document.getElementById('ai-default');if(!aiDefault)return;
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
   body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
   if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
  function show(id,html){const b=document.getElementById(id);if(!b)return;b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}

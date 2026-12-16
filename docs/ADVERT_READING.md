@@ -8,9 +8,9 @@ So Legwork reads the **full advert** of every role that could reach your board, 
 
 ## When it runs
 
-Automatically, at the end of every `jobhunt run` (including the scheduled daily run and the dashboard's Run buttons). Also on demand:
+Automatically, at the end of every `legwork run` (including the scheduled daily run and the dashboard's Run buttons). Also on demand:
 
-- `jobhunt read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|openai-compat|rules]`
+- `legwork read [--limit N] [--job ID] [--provider claude|codex|gemini|antigravity|ollama|openai-compat|rules]`
 - **Read new adverts now** on Discover, or Run on the "Advert reading" row of the Automations page
 - the `read_adverts` MCP tool, for your AI assistant
 
@@ -19,7 +19,7 @@ Turn the automatic pass off with `"review": {"auto": false}` in preferences.json
 ## What happens
 
 1. **Title triage, then filters.** When a `reads` AI is configured, unread title/company/location rows are judged in batches of 60 against both saved tracks. Verdicts cache by job ID; the daily budget is `review.triage_max` (default 300). A keep/drop result requires strict JSON; on a provider or validation error, the batch is kept. Dropped roles are marked `skipped` with `off-target title (triage): <why>` and are undoable from Discover's hidden/Flagged filter. Without an AI, triage is skipped. Roles outside your commute, at excluded employers or sectors, already applied for, dead, or whose whole pay range is below your floor are never fetched and never sent to an AI.
-2. **Commute check.** A hybrid advert that names its office days ("2 days a week in Birmingham", "office-based in Leeds") is read from its title, location and description. If those days are somewhere you cannot reach, the role is skipped here - no fetch, no AI read - and counted in the run note (`N skipped: office days too far`). On the board it stays visible, capped at 25 with the flag `office days too far`. Switch it off with `"location": {"commute_check": false}`. See the **Commute** page (`/commute`) or `jobhunt commute`. [Commute check](CONFIG.md#commute-check)
+2. **Commute check.** A hybrid advert that names its office days ("2 days a week in Birmingham", "office-based in Leeds") is read from its title, location and description. If those days are somewhere you cannot reach, the role is skipped here - no fetch, no AI read - and counted in the run note (`N skipped: office days too far`). On the board it stays visible, capped at 25 with the flag `office days too far`. Switch it off with `"location": {"commute_check": false}`. See the **Commute** page (`/commute`) or `legwork commute`. [Commute check](CONFIG.md#commute-check)
 3. **Quick score.** The title and keyword score picks the candidates: anything within `pre_bar_offset` (default 10) of the board bar, not already read, and not tried in the last `reread_days`. Highest score first, then newest.
 4. **Read the advert using the fastest permitted route.**
    - A harvested description of `min_chars` or more is used as-is. Otherwise a plug-in fetcher may run, followed by the polite HTTP fetcher: an honest User-Agent, robots.txt respected, and `review.fetch_pause` (default `1.5` seconds) between hits to each host.
@@ -43,7 +43,7 @@ The aim is to get through every advert that needs reading, in one morning.
 - The Browser companion is controlled from **Automations → Browser companion**. Pair it by copying the token on click and pasting it into the extension popup; its status and last-seen time are shown there. Pause it from the dashboard or extension. Reads happen in a background tab and do not click, type, fill forms or submit.
 - With **Claude Code** as your AI, adverts still blocked after those routes can be handed to **Claude in Chrome** in batches of `review.browser_batch` (`25`). When a sweep finishes, the next one starts if adverts are still waiting, and so on - up to `review.browser_sweeps_per_day` (`3`) sweeps a day. A sweep starts only after the previous one has ended, so a backlog bigger than one batch drains over several sweeps instead of waiting a day for each one.
 - **Read all unread** on **Today** goes further: it reads what a plain fetch can get now, then keeps handing over browser sweeps until the blocked backlog is empty, lifting the daily sweep limit for the rest of the day. It still respects `review.daily_cap` for the plain reads, and it only works with Claude Code.
-- `jobhunt read --status` prints the current picture: unread, need the browser, read today, and failed.
+- `legwork read --status` prints the current picture: unread, need the browser, read today, and failed.
 - A failed fetch or read is tried again after `review.failed_retry_days` (`2`).
 
 ## On the board
@@ -58,7 +58,7 @@ Every role has a quiet **Not for me** button. Pick a reason (wrong level, people
 
 - **The AI reader** is shown your last 20 reasons and told to judge similar roles accordingly.
 - **The rules reader** gives a modest penalty (up to 12 points) to titles very like ones you skipped for a *role* reason.
-- **Undo:** `jobhunt feedback remove <id>` (or the Profile page) forgets a reason and puts the job back. `jobhunt skip <job_id> --chip "wrong level"` does the same from the terminal.
+- **Undo:** `legwork feedback remove <id>` (or the Profile page) forgets a reason and puts the job back. `legwork skip <job_id> --chip "wrong level"` does the same from the terminal.
 
 ## What is sent where, and what it costs
 

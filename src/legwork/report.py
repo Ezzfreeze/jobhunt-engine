@@ -278,7 +278,7 @@ _APP_JS = r"""
     .then(function(r){return r.json();})
     .then(function(d){btn.textContent='✓ queued';btn.classList.add('queued');setTimeout(refreshState,600);})
     .catch(function(){btn.textContent=old;btn.disabled=false;
-      alert('Could not queue — is the Legwork app running? (jobhunt serve)');});
+      alert('Could not queue — is the Legwork app running? (legwork serve)');});
   }
   document.addEventListener('click',function(e){
     var b=e.target.closest('.draftcv,.applybtn');if(!b)return;

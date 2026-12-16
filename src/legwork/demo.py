@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Build a fully fictional demo database so every page has something to show.
 
-    jobhunt demo            # builds a separate demo home (~/.jobhunt-demo) and opens the dashboard
-    jobhunt demo --no-serve # just build it
+    legwork demo            # builds a separate demo home (~/.legwork-demo) and opens the dashboard
+    legwork demo --no-serve # just build it
 
-The demo never touches your real JobHunt home.
+The demo never touches your real Legwork home.
 
 Everything here is invented (Alex Morgan, Bristol, made-up companies). Dates are relative to
 today so the demo never looks stale. Refuses to touch a DB that holds non-demo applications.
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import paths
 
-DEFAULT_DEMO_HOME = Path.home() / ".jobhunt-demo"
+DEFAULT_DEMO_HOME = Path.home() / ".legwork-demo"
 
 TODAY = dt.date.today()
 
@@ -53,9 +53,9 @@ RUNS = [("daily_scan", "schedule"), ("gmail", "claude session"),
 
 
 def build(home=None, quiet=True):
-    """Build the fictional demo into `home` (default ~/.jobhunt-demo) and point JOBHUNT_HOME at it."""
+    """Build the fictional demo into `home` (default ~/.legwork-demo) and point LEGWORK_HOME at it."""
     home = Path(home or DEFAULT_DEMO_HOME).expanduser()
-    os.environ["JOBHUNT_HOME"] = str(home)
+    os.environ["LEGWORK_HOME"] = str(home)
     for name in ("preferences", "cv_content"):
         dst = paths.profile_dir() / f"{name}.json"
         if not dst.exists():

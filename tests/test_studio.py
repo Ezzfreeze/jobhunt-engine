@@ -1,7 +1,7 @@
 import json
 import re
 
-from jobhunt import outcomes
+from legwork import outcomes
 
 
 def test_studio_progress(chat_server):
@@ -30,7 +30,7 @@ def test_studio_progress(chat_server):
 
 
 def test_prepared_pipeline_mark_applied_resumes_dispatch(chat_server, monkeypatch):
-    from jobhunt import dispatch
+    from legwork import dispatch
     client = chat_server(chat_on=False)
     client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()
     c = outcomes.conn()
@@ -74,7 +74,7 @@ def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
 
 
 def test_legwork_entrypoint_and_dashboard_brand(chat_server):
-    """Both `legwork` and `jobhunt` entry points exist in pyproject, and the dashboard renders Legwork + logo + favicon."""
+    """The Legwork entry point exists in pyproject, and the dashboard renders Legwork + logo + favicon."""
     from pathlib import Path
     from legwork.paths import resource
     root = Path(__file__).resolve().parents[1]
@@ -86,7 +86,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
         scripts_block = re.search(r"\[project\.scripts\](.*?)(?:\n\[|\Z)", toml_text, re.S).group(1)
         scripts = dict(re.findall(r'^(\w+)\s*=\s*"([^"]+)"', scripts_block, re.M))
     assert scripts.get("legwork") == "legwork.cli:main"
-    assert scripts.get("jobhunt") == "legwork.cli:main"
+    assert scripts.get("legwork") == "legwork.cli:main"
 
     brand_svgs = ("logo-mark.svg", "logo-mark-light.svg", "logo-mark-mono.svg", "logo-mark-mono-white.svg",
                   "logo-wordmark.svg", "logo-wordmark-light.svg", "favicon.svg")
@@ -118,7 +118,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     assert "prefers-color-scheme:dark" in css and "html:not([data-theme=light])" in css
     assert "html[data-theme=dark]" in css and ".lw-mark>rect{fill:var(--lw-bg)}" in css
     assert 'href="/favicon.svg"' in html
-    assert "· JobHunt</title>" not in html and ">JobHunt</a>" not in html
+    assert "· Legwork</title>" not in html and ">Legwork</a>" not in html
 
     f_status, fav = client.get("/favicon.svg")
     assert f_status == 200 and mark_path.encode("utf-8") in fav

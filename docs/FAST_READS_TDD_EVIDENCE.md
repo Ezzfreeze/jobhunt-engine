@@ -1,6 +1,6 @@
 # Fast advert reading — TDD evidence
 
-Source: `C:\Users\danie\Desktop\JobHunt\BRIEF_fast_reads.md`, implemented against section 4 of `POLISH_AUDIT_2026-12-15.md` with the brief's newer caps, existing dashboard host, and reports.
+Source: `C:\Users\danie\Desktop\Legwork\BRIEF_fast_reads.md`, implemented against section 4 of `POLISH_AUDIT_2026-12-15.md` with the brief's newer caps, existing dashboard host, and reports.
 
 ## Journeys and test guarantees
 

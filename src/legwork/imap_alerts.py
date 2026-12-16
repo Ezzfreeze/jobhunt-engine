@@ -11,7 +11,7 @@ Config lives in ``preferences.json`` under ``alerts``::
     "alerts": {"imap_host": "imap.gmail.com", "imap_user": "", "folder": "Legwork/Alerts",
                "since_days": 3, "enabled": false}
 
-The password is **only** ever read from the ``JOBHUNT_IMAP_PASSWORD`` environment variable. It is
+The password is **only** ever read from the ``LEGWORK_IMAP_PASSWORD`` environment variable. It is
 never written to ``preferences.json``, never printed and never logged (it is also scrubbed from
 logs and bug reports - see ``sources.configured_key_values`` / ``redact.py``).
 
@@ -33,8 +33,9 @@ from email.utils import parseaddr
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from . import paths
+from .compat import LEGACY_IMAP_PASSWORD_ENV as LEGACY_ENV_PASSWORD
 
-ENV_PASSWORD = "JOBHUNT_IMAP_PASSWORD"
+ENV_PASSWORD = "LEGWORK_IMAP_PASSWORD"
 
 DEFAULTS = {
     "imap_host": "imap.gmail.com",
@@ -96,6 +97,8 @@ def config(prefs=None):
 
 def password_from_env():
     """The app password, or "". Only ever from the environment - never from preferences."""
+    from . import compat
+    compat.apply_env_fallbacks()
     return (os.environ.get(ENV_PASSWORD) or "").strip()
 
 
@@ -480,7 +483,7 @@ def run(prefs=None, date=None, trigger="imap", dry_run=False, score=True):
 
     Returns {"emails", "jobs", "seed", "status", "note"} - never raises for a mailbox problem.
     A dry run fetches and parses (both read-only) but writes nothing and scores nothing.
-    ``score=False`` writes the seed and logs the run but leaves the scoring to the caller (`jobhunt
+    ``score=False`` writes the seed and logs the run but leaves the scoring to the caller (`legwork
     run` uses it so the alert roles are scored once, by the very run that imported them).
     """
     prefs = prefs or {}
@@ -620,7 +623,7 @@ def ui_state(prefs=None) -> dict:
 
 
 def save_password(value: str, persist: bool = True) -> dict:
-    """Save the Gmail/IMAP app password into ``JOBHUNT_IMAP_PASSWORD`` (env + Windows HKCU).
+    """Save the Gmail/IMAP app password into ``LEGWORK_IMAP_PASSWORD`` (env + Windows HKCU).
 
     Google shows 16-character App Passwords with spaces (``xxxx xxxx xxxx xxxx``); spaces are
     stripped automatically. Never written to preferences.json or returned in the result.
@@ -636,6 +639,9 @@ def save_password(value: str, persist: bool = True) -> dict:
     if persist and sys.platform == "win32":
         from . import ai_routing
         persisted = ai_routing._persist_windows_user_env(ENV_PASSWORD, secret)
+        if persisted:
+            ai_routing._delete_windows_user_env(LEGACY_ENV_PASSWORD)
+    os.environ.pop(LEGACY_ENV_PASSWORD, None)
     return {"ok": True, "env": ENV_PASSWORD, "persisted": persisted}
 
 

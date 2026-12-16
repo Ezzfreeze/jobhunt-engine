@@ -446,7 +446,10 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Legwork-Token")
+            from . import compat
+            self.send_header("Access-Control-Allow-Headers", ", ".join(
+                ("Authorization", "Content-Type", "X-Legwork-Token", compat.LEGACY_TOKEN_HEADER)
+            ))
             self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
         if code != 204:

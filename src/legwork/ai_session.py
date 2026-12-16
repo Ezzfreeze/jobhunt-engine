@@ -5,7 +5,7 @@ hand-offs (``legwork.dispatch``) run Claude in your Legwork home, so that folder
 once. Legwork never accepts that prompt for you and never passes a flag that skips it: it opens a
 normal, visible terminal running ``claude`` in the right folder, and you answer the prompt yourself.
 
-The same launcher lets you start a session with your AI any time (dashboard button, ``jobhunt
+The same launcher lets you start a session with your AI any time (dashboard button, ``legwork
 open-ai``), e.g. to watch or steer the work.
 """
 from __future__ import annotations
@@ -122,7 +122,7 @@ def manual_command(exe: str, home) -> str:
 
 
 def open_session(key: str | None = None, dry_run: bool = False, popen=None) -> dict:
-    """Open a visible terminal with the AI's CLI in the JobHunt home. The person drives it."""
+    """Open a visible terminal with the AI's CLI in the Legwork home. The person drives it."""
     from . import dispatch
     key = key or dispatch.worker_key() or "claude"
     gw = dispatch.gateway_spec() if key == "claude" else None

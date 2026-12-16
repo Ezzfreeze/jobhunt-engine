@@ -1,15 +1,15 @@
 """Assemble the README demo GIF (docs/demo.gif) and its poster (docs/demo_poster.png).
 
-Capturing frames (fictional data only - never your own JobHunt home):
+Capturing frames (fictional data only - never your own Legwork home):
 
     # 1. Build the demo home inside a throwaway folder
-    JOBHUNT_HOME=./.demo-home jobhunt demo --no-serve --home ./.demo-home
+    LEGWORK_HOME=./.demo-home legwork demo --no-serve --home ./.demo-home
 
     # 2. Serve it read-only, so nothing is handed to an AI
-    JOBHUNT_HOME=./.demo-home jobhunt serve --no-browser --no-dispatch --port 8790
+    LEGWORK_HOME=./.demo-home legwork serve --no-browser --no-dispatch --port 8790
 
     # 3. (optional) a cover letter that needs no AI:
-    JOBHUNT_HOME=./.demo-home jobhunt cover <job_id> --provider template
+    LEGWORK_HOME=./.demo-home legwork cover <job_id> --provider template
 
     # 4. Open http://127.0.0.1:8790 at a ~1280x800 viewport and screenshot, in order:
     #    / (Today, dismiss the one-time banners), /#discover with a role selected,
