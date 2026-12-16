@@ -150,6 +150,15 @@ def _days(iso):
         return None
 
 
+READ_SEGMENT_MIN = 10   # open on "Read" only once at least this many roles have been read in full
+
+
+def default_segment(read_n: int, total: int) -> str:
+    """Which Discover segment opens first: Read once >= 10 adverts are read, otherwise All (a thin read
+    list would hide most of the board)."""
+    return "read" if read_n >= READ_SEGMENT_MIN else "all"
+
+
 def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None, track_predictions=None, conn=None):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
     if track_predictions is not None:
@@ -263,13 +272,17 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
                ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh")]
     ronly = ""
     if reads is not None:
-        extra = f' <span class="dimmer">({unread} unread)</span>' if unread else ""
-        # Only filter to read adverts once some exist - otherwise a fresh board would show nothing at all.
-        any_read = any(is_read(j) for j in listed)
-        tip = ("Only roles whose full advert has been read" if any_read else
+        read_n = sum(1 for j in listed if is_read(j))
+        seg = default_segment(read_n, len(listed))
+        tip = ("Only roles whose full advert has been read" if read_n else
                "Nothing read yet - press 'Read new adverts now' and read roles will show first")
-        ronly = (f'<label class="ronly" title="{tip}">'
-                 f'<input type="checkbox" id="ronly"{" checked" if any_read else ""}> Read only' + extra + '</label>')
+        # The checkbox stays (hidden) as the hook the page script and tests use; the segments drive it.
+        ronly = (f'<input type="checkbox" class="ronly-cb" tabindex="-1" aria-hidden="true" id="ronly"{" checked" if seg == "read" else ""}>'
+                 f'<span class="rseg" role="group" aria-label="Which roles to show" title="{tip}" data-default="{seg}">'
+                 + "".join(f'<button type="button" data-rs="{k}" aria-pressed="{"true" if k == seg else "false"}">{lab} ({n})</button>'
+                           for k, lab, n in (("read", "Read", read_n), ("all", "All", len(listed)),
+                                             ("unread", "Unread", len(listed) - read_n)))
+                 + '</span>')
     fhtml = "".join(f'<button class="fbtn{" on" if k == "all" else ""}" data-f="{k}">{l}</button>' for k, l in filters)
     acts_w = 240 if ask_ai else 200   # CV + cover + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">
@@ -345,16 +358,22 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
 {strip}{open_panel}{apps_panel}"""
     script = r"""
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');
-const ro=document.getElementById('ronly');
+const ro=document.getElementById('ronly');const segs=[...document.querySelectorAll('.rseg [data-rs]')];
+let seg=(document.querySelector('.rseg')||{dataset:{}}).dataset.default||'all';
+try{const sv=localStorage.getItem('legwork-discover-seg');if(sv&&segs.some(b=>b.dataset.rs===sv)&&!(sv==='read'&&!rows.some(r=>r.dataset.read==='1')))seg=sv}catch(e){}
+function setSeg(k,keep){seg=k;segs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.rs===k?'true':'false'));if(ro)ro.checked=k==='read';
+ if(!keep){try{localStorage.setItem('legwork-discover-seg',k)}catch(e){}}}
 const floor=""" + str(prefs["salary"]["floor"]) + r""";
 function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=r.isConnected&&(!s||d.q.includes(s));
  if(f==='dream')ok=ok&&d.track==='dream';if(f==='stopgap')ok=ok&&d.track!=='dream';if(f==='remote')ok=ok&&d.work==='remote';
  if(f==='hybrid')ok=ok&&d.work==='hybrid';if(f==='pay')ok=ok&&+d.pay>=floor;if(f==='fresh')ok=ok&&d.fresh==='1';
- if(ro&&ro.checked&&d.read==='0')ok=false;
+ if(segs.length&&seg==='read'&&d.read==='0')ok=false;if(segs.length&&seg==='unread'&&d.read!=='0')ok=false;
  r.hidden=!ok;if(ok)n++});document.getElementById('none').hidden=n>0||!rows.length;
- document.getElementById('cnt').textContent=n+' of '+rows.length+' shown'}
+ document.getElementById('cnt').textContent=segs.length?n+' shown':n+' of '+rows.length+' shown'}
 document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply()}));
-q.addEventListener('input',apply);if(ro){ro.addEventListener('change',apply);apply()}
+q.addEventListener('input',apply);
+if(ro){segs.forEach(b=>b.addEventListener('click',ev=>{setSeg(b.dataset.rs,!ev.isTrusted);apply()}));
+ ro.addEventListener('change',()=>{setSeg(ro.checked?'read':'all');apply()});setSeg(seg,true);apply()}
 const CHIPS=""" + json.dumps(list(SKIP_CHIPS)) + r""";let pop=null;
 function closePop(){if(pop){pop.remove();pop=null}}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){if(pop&&!ev.target.closest('.nfmpop'))closePop();return}

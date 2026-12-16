@@ -87,6 +87,8 @@
     if (rows[i].hidden) {
       $('q').value = '';
       if ($('ronly')) $('ronly').checked = false;
+      const allSeg = document.querySelector('[data-rs=all]');
+      if (allSeg) allSeg.click();
       filters.querySelector('[data-f=all]').click()
     }
     location.hash = 'discover';
@@ -137,7 +139,8 @@
       Number(rows[roles.indexOf(b)].dataset.rank || 0) - Number(rows[roles.indexOf(a)].dataset.rank || 0));
     const badge = document.querySelector('.jh-total');
     if (badge) badge.textContent = matches.length;
-    $('jh-summary').textContent = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
+    const openLine = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
+    $('jh-open').textContent = ($('jh-summary').dataset.hasParts === '1' ? ' · ' : '') + openLine;
     const top = $('top-roles');
     top.replaceChildren(...matches.slice(0, 5).map(j => choice(j, roles.indexOf(j), true)));
     if (!matches.length) top.append(link('Check your job sources →', '/automations'));
@@ -190,8 +193,34 @@
     else headline.title = 'Likelihood based on the read advert' + (j.track_record_adjusted != null ? ' and your track record' : '');
     const factors = j.ranking_factors || {};
     const factorText = `Ranking factors: fit ${factors.fit || 0} · pay ${factors.money || 0} · location ${factors.location || 0} · speed ${factors.speed || 0} · track ${factors.track_bonus || 0} · freshness ${factors.fresh || 0}`;
-    fit.append(headline, el('span', '', [j.why, factorText].filter(Boolean).join(' · ')));
+    const rp = j.rp;
+    const why = el('div', 'jh-why');
+    if (rp) {
+      if (rp.adjusted) why.append(el('small', 'jh-adj', `AI read ${rp.raw}% · adjusted to ${rp.shown}% from your track record`));
+      else if (!j.is_read) why.append(el('small', 'jh-adj', 'Estimate from keywords until the advert is read'));
+      if (rp.verdict) why.append(el('span', 'jh-verdict', rp.verdict));
+    } else {
+      why.append(el('span', 'jh-verdict', [j.why, factorText].filter(Boolean).join(' · ')));
+    }
+    fit.append(headline, why);
     r.append(head, el('h2', '', j.title), info, fit);
+    if (rp) {
+      const group = (label, items, cls) => {
+        if (!items || !items.length) return;
+        const g = el('div', 'jh-chips ' + cls);
+        g.append(el('b', '', label));
+        for (const t of items) g.append(el('span', 'jh-chip', t));
+        r.append(g)
+      };
+      group('You have', rp.haves, 'have');
+      group('Gaps', rp.gaps, 'gap');
+      group('Red flags', rp.red_flags, 'flag');
+      const det = el('details', 'jh-details');
+      det.append(el('summary', '', 'Details'));
+      if (rp.details) det.append(el('p', 'jh-raw', rp.details));
+      det.append(el('p', 'jh-raw', factorText));
+      r.append(det)
+    }
     const actions = el('div', 'jh-tools');
     for (const [selector, label] of [
         ['.cvslot', 'CV'],
@@ -493,6 +522,10 @@
       ev.preventDefault();
       pick(i)
     }
+  });
+  document.addEventListener('click', ev => {   // 'N unread' in the Today summary opens Discover on Unread
+    const a = ev.target instanceof Element && ev.target.closest('[data-seg]');
+    if (a) document.querySelector('[data-rs="' + a.dataset.seg + '"]')?.click()
   });
   addEventListener('hashchange', route);
   if (selected >= 0 && !location.hash) {

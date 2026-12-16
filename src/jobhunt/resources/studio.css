@@ -84,8 +84,8 @@
   overflow: hidden;
   border-radius: 20px;
   background: var(--sky);
-  padding: 36px 4%;
-  min-height: 214px
+  padding: 22px 4% 24px;
+  min-height: 0
 }
 
 #jh-date {
@@ -97,8 +97,28 @@
   min-height: 24px
 }
 
+#studio .jh-summary {
+  margin: 6px 0 14px;font-size: 15px;line-height: 1.4;color: var(--gray-1000)
+}
+
+#studio .jh-summary a {
+  font-size: inherit;color: var(--blue-900);text-decoration: underline;text-underline-offset: 3px
+}
+
+.hero-actions {
+  display: flex;flex-wrap: wrap;align-items: center;gap: 10px 12px
+}
+
+#studio .coastal .dg-readall {
+  margin: 0;background: color-mix(in srgb, var(--sky) 70%, transparent)
+}
+
+#studio .coastal .dg-prog {
+  margin: 10px 0 0;max-width: 520px
+}
+
 #top-roles {
-  min-height: 360px
+  min-height: 0
 }
 
 #top-roles:has(> .jh-link:only-child) {
@@ -106,16 +126,13 @@
 }
 
 #next-actions {
-  min-height: 156px
+  min-height: 0
 }
 
 #totals {
   min-height: 54px
 }
 
-#aq-ready:not([hidden]) {
-  min-height: 120px
-}
 
 .coast {
   position: absolute;
@@ -135,8 +152,8 @@
 }
 
 #studio .coastal h1 {
-  font-size: clamp(38px, 4vw, 54px);
-  margin-top: 10px
+  font-size: clamp(30px, 3vw, 40px);
+  margin-top: 4px
 }
 
 .coastal small {
@@ -167,7 +184,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(305px, 1fr);
   gap: 26px;
-  margin-top: 30px
+  margin-top: 22px
 }
 
 .jh-line,
@@ -220,8 +237,15 @@
 }
 
 .choose {
-  padding: 19px 0;
+  padding: 12px 0;
   flex: 1
+}
+
+#top-roles .jh-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 13px
 }
 
 .jh-mark {
@@ -282,7 +306,7 @@
 #top-roles>.jh-link {
   width: 100%;
   display: block;
-  padding: 18px 20px;
+  padding: 12px 20px;
   font-size: 14px;
   font-weight: 500;
   color: inherit
@@ -535,16 +559,16 @@
   }
 
   .coastal {
-    padding: 22px 20px 120px
+    padding: 18px 20px 84px
   }
 
   .coast {
-    height: 150px;
+    height: 100px;
     width: 100%
   }
 
   .coastal:after {
-    background: linear-gradient(var(--sky) calc(100% - 150px), transparent calc(100% - 85px))
+    background: linear-gradient(var(--sky) calc(100% - 100px), transparent calc(100% - 50px))
   }
 
   #match-list {
@@ -573,7 +597,7 @@
   }
 
   #studio .coastal h1 {
-    font-size: 35px
+    font-size: 28px
   }
 
   #studio .btn {
@@ -616,7 +640,7 @@
   }
 
   #studio h1 {
-    font-size: 30px
+    font-size: 28px
   }
 }
 
@@ -631,3 +655,27 @@
   #studio .btn.xs.icon{min-width:36px;min-height:36px}
   #studio .match .jh-nfm{margin:0 4px 0 0}
 }
+
+/* Today: sections after the hero breathe evenly */
+#jh-today>section,#jh-today>#aq-ready{margin-top:22px}
+#jh-today .dg{margin-bottom:0}
+#jh-today .jh-line h2{font-size:clamp(20px,1.8vw,24px)}
+
+/* Discover: filter segments and the one-number reason panel */
+.rseg{display:inline-flex;border:1px solid var(--gray-300);border-radius:10px;overflow:hidden;margin-right:8px;flex:none}
+.rseg button{font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border:0;background:transparent;color:var(--gray-900);min-height:32px;white-space:nowrap}
+.rseg button+button{border-left:1px solid var(--gray-300)}
+.rseg button[aria-pressed=true]{background:var(--gray-200);color:var(--blue-900)}
+.ronly-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.jh-why{display:flex;flex-direction:column;gap:4px;min-width:0}
+.jh-why .jh-adj{font-size:12px;color:var(--gray-900)}
+.jh-why .jh-verdict{font-size:14px;line-height:1.5}
+.jh-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px}
+.jh-chips b{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--gray-900);margin-right:4px}
+.jh-chip{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--gray-200);color:var(--gray-1000)}
+.jh-chips.have .jh-chip{background:color-mix(in srgb,var(--green-700,#15803d) 14%,var(--bg-200));color:var(--green-700,#15803d)}
+.jh-chips.gap .jh-chip{background:color-mix(in srgb,var(--amber-700,#b45309) 12%,var(--bg-200));color:var(--amber-700,#b45309)}
+.jh-chips.flag .jh-chip{background:color-mix(in srgb,var(--red-700,#b91c1c) 12%,var(--bg-200));color:var(--red-700,#b91c1c)}
+.jh-details{margin:12px 0}
+.jh-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--blue-900)}
+#studio .jh-details .jh-raw{font-size:13px;line-height:1.5;margin:8px 0}
