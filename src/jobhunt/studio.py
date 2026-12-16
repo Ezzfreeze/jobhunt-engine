@@ -284,7 +284,8 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         <div class="today-grid"><div><div class="jh-line"><h2>Top matches</h2><a href="#discover">View all →</a></div>
         <div class="jh-box" id="top-roles"></div></div>
         <div><div class="jh-line"><h2>Today’s list</h2><a href="/stories">Story bank →</a></div>
-        <div class="jh-box" id="next-actions"></div><div class="jh-box mini"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div></div></div>
+        <div class="jh-box" id="next-actions"></div></div></div>
+        <div class="jh-box mini pipe-strip"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div>
         {_ready_to_apply_section(c=conn)}
         {_digest_card(prefs=prefs, c=conn, d=d)}
         {_holdback_teaser(prefs=prefs, c=conn)}
