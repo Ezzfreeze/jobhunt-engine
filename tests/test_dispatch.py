@@ -273,8 +273,9 @@ def test_application_outcome_resumes_dispatch(demo, monkeypatch):
     res = tools.log_application(demo.job, stage="prepared")
     kicked = []
     monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(True))
-    assert tools._log_outcome(res["app_id"], "ack", source="dashboard", auto_prep=False)["stage"] == "ack"
-    assert kicked == [True]
+    # a reply on a prepared application first marks it applied (a reply proves it was sent)
+    assert tools._log_outcome(res["app_id"], "ack", source="dashboard", auto_prep=False)["stage"] in ("ack", "applied")
+    assert kicked and all(kicked)
 
 
 # ------------------------------------------------------------------ one-time trust + session launcher

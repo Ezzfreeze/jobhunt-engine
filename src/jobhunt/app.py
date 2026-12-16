@@ -21,6 +21,10 @@ from . import paths
 DOCX_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 CHAT = None          # chat.Chat when the Ask AI panel is on (serve --no-chat turns it off)
 READ_ONLY = False    # serve --no-dispatch: a second, read-only dashboard
+# /profile/action actions that store, send or redirect a secret (API keys, the mail app password)
+SECRET_ACTIONS = frozenset({"ai_env_save", "ai_provider_save", "ai_provider_delete", "ai_provider_test",
+                            "ai_provider_models", "ai_save", "imap_test", "imap_save",
+                            "imap_scan_confirmations"})
 
 
 def _slug(s):
@@ -732,6 +736,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(413, {"ok": False, "error": "request too large"})
         try:
             data = json.loads(self.rfile.read(ln) or b"{}")
+            if (isinstance(data, dict) and str(data.get("action") or "") in SECRET_ACTIONS
+                    and self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1")):
+                # API keys and the mail password are only managed from this machine: a LAN client
+                # can forge Origin, so on a LAN-bound dashboard these would otherwise be open
+                return self._json(403, {"ok": False, "error": "keys and email can only be changed on the "
+                                                               "computer Legwork runs on"})
+            if isinstance(data, dict) and str(data.get("action") or "") in SECRET_ACTIONS and READ_ONLY:
+                return self._json(403, {"ok": False, "error": "this dashboard is read-only"})
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad JSON"})
         code, res = profile_page.handle_action(data)

@@ -34,7 +34,16 @@ ORDER = ("claude", "codex", "gemini", "antigravity", "ollama")
 DICT_PROVIDERS = ("openai-compat", "claude-gateway")
 _ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
+# A model id ends up on a command line (`--model <id>`, sometimes via cmd.exe or a .cmd shim), so it
+# is an identifier, never free text: no spaces, quotes, &, |, <, >, ^, %, ; or backticks.
+_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,99}$")
+# Names Legwork will store a key under / read a key from: FOO_API_KEY, FOO_TOKEN, FOO_SECRET.
+_CRED_ENV = re.compile(r"^[A-Za-z][A-Za-z0-9_]*_(?:KEY|TOKEN|SECRET)$")
+_LAN_SUFFIXES = (".local", ".lan", ".internal", ".home.arpa", ".ts.net")
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _BLOCKED_ENV = frozenset({
+    "SSLKEYLOGFILE", "GITHUB_TOKEN", "GH_TOKEN", "NPM_TOKEN", "PYPI_TOKEN",
+    "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "PYTHONPATH", "PYTHONHOME",
     "JOBHUNT_HOME", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
     "CLAUDE_CONFIG_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
@@ -102,12 +111,13 @@ def validate_spec(spec):
         default_env = "ANTHROPIC_API_KEY" if prov == "claude-gateway" else "OPENAI_API_KEY"
         api_key_env = str(spec.get("api_key_env") or default_env).strip()
         parsed = urlparse(base_url)
-        if not model or _CTRL.search(model):
-            raise ValueError(f"{prov} needs a valid model")
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError(f"{prov} needs an http(s) base_url")
-        if not _ENV.fullmatch(api_key_env):
-            raise ValueError("api_key_env must be an environment-variable name")
+        if not model or not _MODEL.fullmatch(model):
+            raise ValueError(f"{prov} needs a valid model id (letters, numbers and . _ : / @ + - only)")
+        url_error = base_url_error(base_url)
+        if url_error:
+            raise ValueError(f"{prov}: {url_error}")
+        if not cred_env_ok(api_key_env):
+            raise ValueError("api_key_env must be a key variable name such as OPENAI_API_KEY")
         out = {"provider": prov, "model": model, "base_url": base_url.rstrip("/"),
                "api_key_env": api_key_env}
         label = str(spec.get("label") or "").strip()
@@ -129,8 +139,70 @@ def validate_spec(spec):
     if value in ("rules", "template", "claude", "codex", "gemini", "antigravity", "ollama"):
         return value
     if value.startswith("ollama:") and value[len("ollama:"):].strip():
-        return "ollama:" + value[len("ollama:"):].strip()
+        ollama_model = value[len("ollama:"):].strip()
+        if not _MODEL.fullmatch(ollama_model):
+            raise ValueError("ollama model id may only use letters, numbers and . _ : / @ + -")
+        return "ollama:" + ollama_model
     raise ValueError("spec must be claude|codex|gemini|antigravity|ollama[:model]|rules|template or provider JSON")
+
+
+def cred_env_ok(name) -> bool:
+    """True for a variable name Legwork may store an API key under or read one from."""
+    n = str(name or "").strip()
+    upper = n.upper()
+    return bool(_CRED_ENV.fullmatch(n)) and upper not in _BLOCKED_ENV and not upper.startswith("JOBHUNT_")
+
+
+def base_url_error(base_url) -> str:
+    """'' when the address is acceptable, else why not. https anywhere; plain http only for this
+    machine or the local network (a key must never cross the internet in clear); no user:pass@ and
+    no query string (they would be stored and shown)."""
+    import ipaddress
+    try:
+        parsed = urlparse(str(base_url or "").strip())
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return "needs a valid http(s) base_url"
+    if parsed.scheme not in ("http", "https") or not host:
+        return "needs an http(s) base_url"
+    if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
+        return "base_url must not contain a username or password"
+    if parsed.query or parsed.fragment:
+        return "base_url must not contain a query string"
+    if parsed.scheme == "http":
+        local = host == "localhost" or "." not in host or host.endswith(_LAN_SUFFIXES)
+        if not local:
+            try:
+                ip = ipaddress.ip_address(host)
+                local = ip.is_loopback or ip.is_private or ip.is_link_local
+            except ValueError:
+                local = False
+        if not local:
+            return "use https for addresses outside this machine or your local network"
+    return ""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None     # a 3xx becomes an HTTPError: an API key is never re-sent to another host
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_STDLIB_URLOPEN = urllib.request.urlopen
+
+
+def open_authenticated(req, timeout):
+    """urlopen for requests that carry an API key: never follows redirects."""
+    if urllib.request.urlopen is not _STDLIB_URLOPEN:      # a test replaced urlopen: stay network-free
+        return urllib.request.urlopen(req, timeout=timeout)
+    return _OPENER.open(req, timeout=timeout)
+
+
+def read_capped(resp, limit: int = MAX_RESPONSE_BYTES) -> bytes:
+    data = resp.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("response too large")
+    return data
 
 
 def spec_identity(spec):
@@ -536,8 +608,8 @@ def save_env_key(env_name: str, value: str, persist: bool = True) -> dict:
     upper = name.upper()
     if upper in _BLOCKED_ENV or upper.startswith("JOBHUNT_"):
         raise ValueError(f"{name} is a reserved environment variable")
-    if not any(tok in upper for tok in ("KEY", "TOKEN", "SECRET")):
-        raise ValueError("API key variable name must include KEY, TOKEN or SECRET (e.g. OPENAI_API_KEY)")
+    if not cred_env_ok(name):
+        raise ValueError("API key variable name must end in _KEY, _TOKEN or _SECRET (e.g. OPENAI_API_KEY)")
     secret = str(value or "").strip()
     if not secret:
         raise ValueError("API key cannot be empty")
@@ -620,6 +692,8 @@ def hydrate_user_env(reader=None, force: bool = False) -> int:
 def _resolve_key(env_name: str, override: str | None = None) -> str:
     if override and str(override).strip():
         return str(override).strip()
+    if not cred_env_ok(env_name):   # never read PATH, JOBHUNT_IMAP_PASSWORD, GITHUB_TOKEN ... as "an API key"
+        raise ValueError("api_key_env must be a key variable name such as OPENAI_API_KEY")
     val = os.environ.get(env_name)
     if not val:
         raise ValueError(f"{env_name} is not set")
@@ -630,9 +704,9 @@ def list_models(base_url: str, api_key_env: str = "OPENAI_API_KEY", provider: st
                 api_key_override: str | None = None, timeout: int = 10) -> dict:
     """Query ``/models`` on a gateway or OpenAI-compatible API; returns ``{ok, models|error}``."""
     base = str(base_url or "").strip().rstrip("/")
-    parsed = urlparse(base)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        return {"ok": False, "error": "Enter a valid http(s) base URL first"}
+    url_error = base_url_error(base)
+    if url_error:
+        return {"ok": False, "error": "Enter a valid base URL first - " + url_error}
     try:
         key = _resolve_key(api_key_env or "OPENAI_API_KEY", api_key_override)
     except ValueError as exc:
@@ -643,8 +717,8 @@ def list_models(base_url: str, api_key_env: str = "OPENAI_API_KEY", provider: st
     for url in urls:
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                payload = json.loads(r.read().decode("utf-8", "replace"))
+            with open_authenticated(req, timeout) as r:
+                payload = json.loads(read_capped(r).decode("utf-8", "replace"))
             data = payload.get("data") if isinstance(payload, dict) else payload
             ids = []
             if isinstance(data, list):
@@ -688,8 +762,8 @@ def test_provider(spec, api_key_override: str | None = None, timeout: int = 20) 
         req = urllib.request.Request(url, data=body, method="POST",
                                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                payload = json.loads(r.read().decode("utf-8", "replace"))
+            with open_authenticated(req, timeout) as r:
+                payload = json.loads(read_capped(r).decode("utf-8", "replace"))
             text = str(((payload.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
             ms = int((time.monotonic() - t0) * 1000)
             return {"ok": True, "ms": ms, "reply": text[:80] or "OK", "provider": norm["provider"]}
@@ -715,8 +789,8 @@ def test_provider(spec, api_key_override: str | None = None, timeout: int = 20) 
         "x-api-key": key, "anthropic-version": "2023-06-01", "Content-Type": "application/json",
     })
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            payload = json.loads(r.read().decode("utf-8", "replace"))
+        with open_authenticated(req, timeout) as r:
+            payload = json.loads(read_capped(r).decode("utf-8", "replace"))
         blocks = payload.get("content") if isinstance(payload, dict) else []
         text = " ".join(str(b.get("text", "")) for b in (blocks or []) if isinstance(b, dict)).strip()
         ms = int((time.monotonic() - t0) * 1000)

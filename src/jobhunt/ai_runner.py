@@ -241,8 +241,9 @@ class OpenAICompatProvider(Provider):
             self.base_url + "/chat/completions", data=body, method="POST",
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                raw = r.read()
+            from . import ai_routing   # carries the key: no redirects, capped read
+            with ai_routing.open_authenticated(req, timeout) as r:
+                raw = ai_routing.read_capped(r, 8 * 1024 * 1024)
         except urllib.error.HTTPError as e:
             # Status code + a short slice of the body only: never the request headers or the key.
             try:

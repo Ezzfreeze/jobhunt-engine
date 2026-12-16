@@ -696,7 +696,8 @@ class OpenAICompatChat(ChatProvider):
         first, idle, hard = self.timeouts()
         text, by_idx, start = "", {}, time.time()
         try:
-            with urllib.request.urlopen(req, timeout=max(first, idle)) as r:
+            from . import ai_routing   # carries the key: never follow a redirect to another host
+            with ai_routing.open_authenticated(req, max(first, idle)) as r:
                 ctype = (r.headers.get("Content-Type") or "").lower()
                 if "application/json" in ctype and "text/event-stream" not in ctype:
                     payload = json.loads(r.read().decode("utf-8", "replace"))

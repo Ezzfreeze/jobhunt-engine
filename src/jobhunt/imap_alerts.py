@@ -131,7 +131,9 @@ IMAP_TIMEOUT = 20
 def _open_imap(host: str, client_factory=imaplib.IMAP4_SSL, timeout: int = IMAP_TIMEOUT):
     """Open an IMAP4_SSL connection with an explicit socket timeout when using stdlib IMAP4_SSL."""
     if client_factory is imaplib.IMAP4_SSL:
-        return client_factory(host, timeout=timeout)
+        import ssl
+        # imaplib's default context verifies nothing; the app password must only go to the real server
+        return client_factory(host, timeout=timeout, ssl_context=ssl.create_default_context())
     return client_factory(host)
 
 
@@ -664,13 +666,17 @@ def apply_config(prefs: dict, form: dict) -> tuple[dict, list[str]]:
     return new, errors
 
 
-def test_connection(prefs: dict, password_override: str | None = None, client_factory=imaplib.IMAP4_SSL) -> dict:
+def test_connection(prefs: dict, password_override: str | None = None, client_factory=imaplib.IMAP4_SSL,
+                    saved_host: str | None = None) -> dict:
     """Test read-only IMAP login, INBOX access and alerts folder availability. Never leaks password."""
     cfg = config(prefs)
     user = str(cfg.get("imap_user") or "").strip()
     host = str(cfg.get("imap_host") or DEFAULTS["imap_host"]).strip()
     folder = str(cfg.get("folder") or DEFAULTS["folder"]).strip()
     raw_pwd = re.sub(r"\s+", "", str(password_override or "")) if password_override else password_from_env()
+    if not password_override and saved_host is not None and host.lower() != str(saved_host).strip().lower():
+        return {"ok": False, "error": "Re-enter the app password to test a different mail server - "
+                                      "the saved one is only sent to the server it was saved for"}
     if not user:
         return {"ok": False, "error": "Enter your Gmail / IMAP email address first"}
     if not raw_pwd:

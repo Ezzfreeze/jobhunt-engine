@@ -1062,7 +1062,8 @@ def handle_action(data: dict) -> tuple[int, dict]:
             cand, errs = imap_alerts.apply_config(old, data.get("form") or {})
             if errs:
                 return 200, {"ok": False, "error": "; ".join(errs)}
-            res = imap_alerts.test_connection(cand, password_override=data.get("password"))
+            saved_host = imap_alerts.config(old).get("imap_host") or imap_alerts.DEFAULTS["imap_host"]
+            res = imap_alerts.test_connection(cand, password_override=data.get("password"), saved_host=saved_host)
             return 200, res
         if a == "imap_save":
             from . import imap_alerts
