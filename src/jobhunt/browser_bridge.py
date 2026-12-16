@@ -28,7 +28,7 @@ MAX_BODY_BYTES = 1_000_000
 MAX_WAIT_SECONDS = 25.0
 MAX_PAGE_CHARS = 30_000
 ALLOWED_ACTIONS = frozenset({
-    "ping", "list_tabs", "open_tab", "read_page", "inspect_form", "fill_fields", "highlight_submit",
+    "ping", "list_tabs", "open_tab", "wait_tab", "close_tab", "read_page", "inspect_form", "fill_fields", "highlight_submit",
 })
 FORBIDDEN_SUBMIT_RE = re.compile(
     r"(?:submit|send\s+application|apply\s+now|confirm\s+application|"
@@ -47,6 +47,8 @@ _last_heartbeat: dict[str, Any] = {}
 _latest_context: dict[str, Any] | None = None
 _token_cache: tuple[str, str] | None = None
 _active_model: str | None = None
+_opened_tabs: set[int] = set()
+_companion_paused = False
 
 
 def get_token() -> str:
@@ -89,14 +91,22 @@ def verify_token(token: str | None) -> bool:
     return isinstance(token, str) and bool(token) and hmac.compare_digest(get_token(), token)
 
 
+def set_paused(paused: bool) -> None:
+    """Pause/resume extension polling and the dashboard's companion reader."""
+    global _companion_paused
+    with _lock:
+        _companion_paused = bool(paused)
+
+
 def status(active_model: str | None = None) -> dict[str, Any]:
     """Return local connection and selected-model metadata for the popup."""
     with _lock:
         heartbeat = dict(_last_heartbeat) if _last_heartbeat else None
         current_model = active_model if active_model is not None else _active_model
+        paused = bool(_companion_paused or (heartbeat and heartbeat.get("paused")))
     connected = bool(heartbeat and time.time() - heartbeat.get("at", 0) < 45)
     result: dict[str, Any] = {
-        "ok": True, "connected": connected, "active_model": current_model,
+        "ok": True, "connected": connected, "paused": paused, "active_model": current_model,
         "browser": heartbeat.get("browser") if heartbeat else None,
         "version": heartbeat.get("version") if heartbeat else None,
         "last_heartbeat": heartbeat.get("at") if heartbeat else None,
@@ -197,6 +207,14 @@ def _sanitise_result(action: str, result: Any) -> Any:
 
 def enqueue_command(action: str, params: dict[str, Any] | None = None, timeout: float = 25.0) -> dict[str, Any]:
     """Queue an extension command and synchronously await its response."""
+    params = dict(params or {})
+    if action == "close_tab":
+        tab_id = params.get("tab_id")
+        if not isinstance(tab_id, int) or isinstance(tab_id, bool):
+            return {"ok": False, "error": "unknown_tab"}
+        with _lock:
+            if tab_id not in _opened_tabs:
+                return {"ok": False, "error": "unknown_tab"}
     validation = _validate_command(action, params)
     if not validation.get("ok"):
         return validation
@@ -212,7 +230,16 @@ def enqueue_command(action: str, params: dict[str, Any] | None = None, timeout: 
                 _pending.pop(cmd_id, None)
             return {"ok": False, "error": "timeout", "cmd_id": cmd_id}
         result = pending.get("result")
-        return _sanitise_result(action, result)
+        cleaned = _sanitise_result(action, result)
+        with _lock:
+            if action == "open_tab" and isinstance(cleaned, dict) and cleaned.get("ok"):
+                tab = cleaned.get("tab") or {}
+                tab_id = tab.get("id") if isinstance(tab, dict) else None
+                if isinstance(tab_id, int) and not isinstance(tab_id, bool):
+                    _opened_tabs.add(tab_id)
+            elif action == "close_tab" and isinstance(cleaned, dict) and cleaned.get("ok"):
+                _opened_tabs.discard(params["tab_id"])
+        return cleaned
     finally:
         with _lock:
             _pending.pop(cmd_id, None)
@@ -246,11 +273,12 @@ def submit_result(cmd_id: str, result: Any) -> bool:
         return True
 
 
-def record_heartbeat(browser_name: str, version: str) -> None:
-    """Record the last browser extension poll for status reporting."""
+def record_heartbeat(browser_name: str, version: str, paused: bool = False) -> None:
+    """Record the last browser extension poll and pause state for status reporting."""
     with _lock:
         _last_heartbeat.clear()
-        _last_heartbeat.update(browser=str(browser_name)[:80], version=str(version)[:40], at=time.time())
+        _last_heartbeat.update(browser=str(browser_name)[:80], version=str(version)[:40],
+                               paused=bool(paused), at=time.time())
 
 
 def read_url(url: str, timeout: float = 25.0) -> dict[str, Any]:
@@ -309,13 +337,15 @@ def _decode_body(body: bytes | str | dict[str, Any] | None) -> dict[str, Any]:
 
 
 def handle_http(method: str, path: str, headers: dict[str, Any] | None, body: bytes | str | dict[str, Any] | None,
-                active_model: str | None = None) -> tuple[int, dict[str, Any]]:
+                active_model: str | None = None, client_address: str = "127.0.0.1") -> tuple[int, dict[str, Any]]:
     """Handle a small authenticated HTTP API; returns an HTTP status and JSON body."""
     global _latest_context, _active_model
     if active_model is not None:
         with _lock:
             _active_model = str(active_model)[:160]
     method = str(method).upper()
+    if client_address not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        return 403, {"ok": False, "error": "loopback_client_required"}
     try:
         parsed = urllib.parse.urlsplit(str(path))
     except ValueError:
@@ -340,16 +370,28 @@ def handle_http(method: str, path: str, headers: dict[str, Any] | None, body: by
 
     if route == "/ext/status" and method == "GET":
         return 200, status(active_model)
+    if route == "/ext/control" and method == "POST":
+        global _companion_paused
+        paused = data.get("paused")
+        if not isinstance(paused, bool):
+            return 400, {"ok": False, "error": "paused_boolean_required"}
+        with _lock:
+            _companion_paused = paused
+        return 200, {"ok": True, "paused": paused}
     if route == "/ext/poll" and method == "GET":
         query = urllib.parse.parse_qs(parsed.query)
+        extension_paused = query.get("paused", ["0"])[0] == "1"
         try:
             wait = float(query.get("wait", ["0"])[0])
         except (TypeError, ValueError):
             wait = 0.0
-        command = poll_next(wait)
+        with _lock:
+            globally_paused = _companion_paused
+        paused = extension_paused or globally_paused
+        command = None if paused else poll_next(wait)
         browser_name = query.get("browser", ["unknown"])[0]
         version = query.get("version", [""])[0]
-        record_heartbeat(str(browser_name), str(version))
+        record_heartbeat(str(browser_name), str(version), paused=paused)
         return 200, {"ok": True, "command": command}
     if route == "/ext/result" and method == "POST":
         cmd_id = data.get("cmd_id") or data.get("id")
@@ -368,7 +410,7 @@ def handle_http(method: str, path: str, headers: dict[str, Any] | None, body: by
             _latest_context = context
         return 200, {"ok": True, "context": context}
     return (405, {"ok": False, "error": "method_not_allowed"}) if route in {
-        "/ext/status", "/ext/poll", "/ext/result", "/ext/context",
+        "/ext/status", "/ext/control", "/ext/poll", "/ext/result", "/ext/context",
     } else (404, {"ok": False, "error": "not_found"})
 
 
@@ -377,6 +419,12 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
     server_version = "LegworkBrowserBridge/1"
 
     def _dispatch(self) -> None:
+        client = self.client_address[0]
+        if client not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         length_text = self.headers.get("Content-Length", "0")
         try:
             length = int(length_text)
@@ -386,7 +434,8 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
             code, response = 413, {"ok": False, "error": "request_body_too_large"}
         else:
             raw_body = self.rfile.read(length) if length else b""
-            code, response = handle_http(self.command, self.path, self.headers, raw_body)
+            code, response = handle_http(self.command, self.path, self.headers, raw_body,
+                                         client_address=self.client_address[0])
         raw = json.dumps(response, ensure_ascii=False).encode("utf-8")
         origin = self.headers.get("Origin", "")
         self.send_response(code)

@@ -25,6 +25,8 @@ def reset_bridge_state(monkeypatch):
     monkeypatch.setattr(bridge, "_latest_context", None)
     monkeypatch.setattr(bridge, "_token_cache", None)
     monkeypatch.setattr(bridge, "_active_model", None)
+    monkeypatch.setattr(bridge, "_opened_tabs", set())
+    monkeypatch.setattr(bridge, "_companion_paused", False)
 
 
 def auth(token=None, **extra):
@@ -52,6 +54,20 @@ def test_missing_and_bad_tokens_return_401(home):
     assert payload["active_model"] == "Fake local model"
 
 
+def test_http_rejects_non_loopback_clients_and_pause_is_reported(home):
+    token = bridge.get_token()
+    code, payload = bridge.handle_http("GET", "/ext/status", auth(token), None, client_address="192.0.2.8")
+    assert code == 403 and payload["error"] == "loopback_client_required"
+    bridge.set_paused(True)
+    assert bridge.status()["paused"] is True
+    code, payload = bridge.handle_http("GET", "/ext/poll?wait=1&paused=1", auth(token), None)
+    assert code == 200 and payload["command"] is None and bridge.status()["paused"] is True
+    code, payload = bridge.handle_http("POST", "/ext/control", auth(token), {"paused": False})
+    assert code == 200 and payload["paused"] is False
+    bridge.handle_http("GET", "/ext/poll?wait=0&paused=0", auth(token), None)
+    assert bridge.status()["paused"] is False
+
+
 def test_x_legwork_token_is_also_accepted(home):
     token = bridge.get_token()
     code, payload = bridge.handle_http("GET", "/ext/status", {"X-Legwork-Token": token}, None)
@@ -73,6 +89,87 @@ def test_enqueue_poll_result_round_trip(home):
     assert not worker.is_alive()
     assert result_box["result"] == {"ok": True, "browser": "test"}
     assert not bridge.submit_result(command["id"], {"ok": True})
+
+
+def test_dashboard_handler_serves_ext_routes_with_token_loopback_and_origin_checks(home, dashboard_server):
+    import urllib.error
+    import urllib.request
+
+    from jobhunt import browser_bridge
+
+    base = dashboard_server
+    no_token = urllib.request.Request(base + "/ext/status")
+    with pytest.raises(urllib.error.HTTPError) as missing:
+        urllib.request.urlopen(no_token)
+    assert missing.value.code == 401
+
+    bad = urllib.request.Request(base + "/ext/status", headers={"Authorization": "Bearer wrong"})
+    with pytest.raises(urllib.error.HTTPError) as invalid:
+        urllib.request.urlopen(bad)
+    assert invalid.value.code == 401
+
+    token = browser_bridge.get_token()
+    req = urllib.request.Request(base + "/ext/status", headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req) as response:
+        assert response.status == 200
+
+    non_extension = urllib.request.Request(base + "/ext/status", headers={
+        "Authorization": f"Bearer {token}", "Origin": "https://attacker.example",
+    })
+    with pytest.raises(urllib.error.HTTPError) as denied_origin:
+        urllib.request.urlopen(non_extension)
+    assert denied_origin.value.code == 403
+
+    handler = __import__("jobhunt.app", fromlist=["Handler"]).Handler
+    original = handler._ext_dispatch
+    def non_loopback(self):
+        self.client_address = ("192.0.2.15", 12345)
+        return original(self)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(handler, "_ext_dispatch", non_loopback)
+    try:
+        loopback_denied = urllib.request.Request(base + "/ext/status", headers={"Authorization": f"Bearer {token}"})
+        with pytest.raises(urllib.error.HTTPError) as denied_client:
+            urllib.request.urlopen(loopback_denied)
+        assert denied_client.value.code == 403
+    finally:
+        monkeypatch.undo()
+
+
+def test_action_rejects_companion_operations_without_page_token(home, dashboard_server):
+    import urllib.error
+    import urllib.request
+    import json
+
+    req = urllib.request.Request(dashboard_server + "/action", data=json.dumps({"action": "companion_token"}).encode(),
+                                 headers={"Content-Type": "application/json",
+                                          "Origin": dashboard_server,
+                                          "X-JobHunt-Token": "wrong"}, method="POST")
+    with pytest.raises(urllib.error.HTTPError) as denied:
+        urllib.request.urlopen(req)
+    assert denied.value.code == 403
+
+
+def test_dashboard_only_exposes_companion_token_after_click_action(home):
+    from jobhunt import automation, automations_page, db, ui
+    from jobhunt import web_guard
+
+    c = db.init_db()
+    automation.ensure_tables(c)
+    snap = automation.snapshot(c)
+    body, script = automations_page.build(snap)
+    page = ui.shell("automations", "Automations", body, chat=None, script=script)
+    token = bridge.get_token()
+    assert token not in page and "data-copy-companion" in page
+    assert "companion_token" in script
+    assert web_guard.TOKEN
+
+
+def test_close_tab_refuses_tabs_not_opened_by_bridge(home):
+    assert bridge.enqueue_command("close_tab", {"tab_id": 7}, timeout=0) == {"ok": False, "error": "unknown_tab"}
+    bridge._opened_tabs.add(8)
+    result = bridge.enqueue_command("close_tab", {"tab_id": 8}, timeout=0)
+    assert result["error"] == "timeout" and 8 in bridge._opened_tabs
 
 
 def test_command_timeout_returns_explicit_error(home):
@@ -137,7 +234,7 @@ def test_http_routes_poll_result_context_and_heartbeat(home):
                                        {"tab_id": 7, "url": "https://jobs.example/apply", "title": "Example role"})
     assert code == 200 and context["context"]["tab_id"] == 7
     assert bridge.latest_context()["url"] == "https://jobs.example/apply"
-    bridge.record_heartbeat("Firefox", "128")
+    bridge.record_heartbeat("Firefox", "128", paused=True)
     assert bridge.status("Ollama")["connected"] is True
     assert bridge.status("Ollama")["active_model"] == "Ollama"
     code, payload = bridge.handle_http("OPTIONS", "/ext/status", {"Origin": "https://evil.example"}, None)
@@ -180,3 +277,7 @@ def test_content_script_contains_never_submit_and_password_gates():
     assert "PASSWORD_AUTOCOMPLETE_RE" in source
     assert "MAX_PAGE_CHARS = 30000" in source
     assert "case \"highlight_submit\"" in source
+    background = (EXTENSION / "src" / "background.js").read_text(encoding="utf-8")
+    assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
+    assert "active: false" in background and "state.openedTabs" in background
+    assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background

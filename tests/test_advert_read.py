@@ -120,6 +120,186 @@ def test_challenge_page_is_needs_browser():
     assert got.status == "needs_browser"
 
 
+def test_adzuna_redirect_and_meta_refresh_use_final_advert_without_executing_javascript():
+    rc = dict(advert_read.DEFAULTS, fetch_pause=0)
+    final = advert_read.Fetched(text="Full employer advert " + "details " * 60, origin="http:employer.example",
+                                status="ok", final_url="https://employer.example/jobs/1")
+
+    class Http:
+        def __init__(self, landing):
+            self.landing = landing
+            self.calls = []
+
+        def page(self, url):
+            self.calls.append(url)
+            return self.landing if len(self.calls) == 1 else final
+
+    redirect_http = Http(advert_read.Fetched(origin="http:adzuna.co.uk", status="thin",
+                                             final_url="https://www.adzuna.co.uk/redirect/1",
+                                             raw_html='<meta http-equiv="refresh" content="0; url=https://employer.example/jobs/1">'))
+    got = advert_read.fetch_advert({"job_id": "adz-redirect", "url": "https://www.adzuna.co.uk/land/1"},
+                                   rc, redirect_http)
+    assert got.text == final.text and got.origin == "http:employer.example"
+    assert len(redirect_http.calls) == 2
+
+    meta_http = Http(advert_read.Fetched(origin="http:adzuna.co.uk", status="thin",
+                                         raw_html='<meta http-equiv="refresh" content="0; url=https://employer.example/jobs/2">',
+                                         final_url="https://www.adzuna.co.uk/redirect/2"))
+    got = advert_read.fetch_advert({"job_id": "adz-meta", "url": "https://www.adzuna.co.uk/redirect/2"},
+                                   rc, meta_http)
+    assert got.text == final.text and meta_http.calls[-1] == "https://employer.example/jobs/2"
+
+
+def test_adzuna_embedded_description_is_used_before_a_redirect():
+    description = "Full Adzuna advert details. " * 30
+    markup = f'<main><div class="adp-body"><p>{description}</p></div></main>'
+
+    class Http:
+        def page(self, url):
+            return advert_read.Fetched(text="wrapper", origin="http:adzuna.co.uk", status="thin", raw_html=markup)
+
+    got = advert_read.fetch_advert({"job_id": "adz-inline", "url": "https://www.adzuna.co.uk/details/3"},
+                                   advert_read.DEFAULTS, Http())
+    assert got.status == "ok" and got.origin == "http:www.adzuna.co.uk"
+    assert "Full Adzuna advert details" in got.text
+
+
+def test_linkedin_job_id_shapes_and_guest_html_parser():
+    from jobhunt.advert_read import linkedin_job_id, parse_linkedin_guest
+
+    assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/view/123456789/"}) == "123456789"
+    assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/search/?currentJobId=987654321"}) == "987654321"
+    assert linkedin_job_id({"job_id": "li-456789123"}) == "456789123"
+
+    description = "Coordinate reporting, dashboards and process improvement. " * 12
+    html = (f'<div class="show-more-less-html__markup">{description}</div>'
+            '<a class="apply-button-link" href="https://careers.example/apply/42">Apply</a>')
+    text, apply_url = parse_linkedin_guest(html)
+    assert "Coordinate reporting" in text and apply_url == "https://careers.example/apply/42"
+
+
+def test_linkedin_guest_login_wall_stops_for_run_and_logs_once():
+    messages = []
+    body = '<html><title>Sign in | LinkedIn</title><body>Join now to see more on LinkedIn</body></html>'
+    http = advert_read._Http(pause=0, opener=lambda req, timeout: _Resp(body))
+    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 5}, http, sleep=lambda _: None,
+                                      uniform=lambda *_: 3.0, log=messages.append)
+    first = guest.fetch({"url": "https://www.linkedin.com/jobs/view/111"})
+    second = guest.fetch({"url": "https://www.linkedin.com/jobs/view/222"})
+    assert first.status == second.status == "needs_browser"
+    assert guest.stopped and len(messages) == 1
+
+
+def test_linkedin_guest_stops_on_429_and_honours_per_run_cap():
+    import urllib.error
+
+    calls = []
+
+    def blocked(req, timeout):
+        calls.append(req.full_url)
+        raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
+
+    http = advert_read._Http(pause=0, opener=blocked)
+    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 61}, http, sleep=lambda _: None,
+                                      uniform=lambda *_: 3.0, log=lambda *_: None)
+    first = guest.fetch({"url": "https://www.linkedin.com/jobs/view/123"})
+    second = guest.fetch({"url": "https://www.linkedin.com/jobs/view/456"})
+    assert first.status == second.status == "needs_browser"
+    assert guest.stopped and len(calls) == 1
+
+    html = '<div class="show-more-less-html__markup">' + "A detailed job advert. " * 30 + "</div>"
+    ok_http = advert_read._Http(pause=0, opener=lambda req, timeout: _Resp(html))
+    capped = advert_read.LinkedInGuest({"linkedin_guest_max": 1}, ok_http, sleep=lambda _: None,
+                                       uniform=lambda *_: 3.0, log=lambda *_: None)
+    one = capped.fetch({"url": "https://www.linkedin.com/jobs/view/123"})
+    two = capped.fetch({"url": "https://www.linkedin.com/jobs/view/456"})
+    assert one.status == "ok" and two.status == "needs_browser"
+    assert capped.count == 1
+    assert advert_read.LinkedInGuest({"linkedin_guest_max": 0}, ok_http).stopped
+    assert advert_read.LinkedInGuest({"linkedin_guest_max": 500}, ok_http).limit == 60
+
+
+def test_browser_companion_read_uses_open_wait_read_close_and_checks_challenge():
+    from jobhunt.advert_read import BrowserCompanion
+
+    calls = []
+    page_text = "A detailed role description with responsibilities and requirements. " * 12
+
+    class FakeBridge:
+        def status(self):
+            return {"connected": True, "paused": False}
+
+        def enqueue_command(self, action, params=None, timeout=25):
+            calls.append((action, params))
+            if action == "open_tab":
+                return {"ok": True, "tab": {"id": 17}}
+            if action == "read_page":
+                return {"ok": True, "text": page_text}
+            return {"ok": True}
+
+    reader = BrowserCompanion({"browser_companion_max": 2}, FakeBridge(), sleep=lambda _: None,
+                              uniform=lambda *_: 5.0)
+    got = reader.fetch({"url": "https://jobs.example/role"})
+    assert got.status == "ok" and got.origin == "browser-companion" and got.note == "via browser companion"
+    assert [action for action, _ in calls] == ["open_tab", "wait_tab", "read_page", "close_tab"]
+    assert calls[0][1]["active"] is False
+    assert calls[-1][1]["tab_id"] == 17
+
+    assert advert_read.browser_page_blocked("Just a moment... verify you are human")
+    assert advert_read.browser_page_blocked("Sign in to continue")
+
+
+def test_companion_reader_stops_after_three_consecutive_failures():
+    class Disconnected:
+        def status(self):
+            return {"connected": False}
+
+    logs = []
+    reader = advert_read.BrowserCompanion({"browser_companion_max": 25}, Disconnected(),
+                                           sleep=lambda _: None, uniform=lambda *_: 5.0,
+                                           log=logs.append)
+    for index in range(4):
+        got = reader.fetch({"url": f"https://jobs.example/{index}"})
+        assert got.status == "needs_browser"
+    assert reader.failures == 3 and reader.stopped and len(logs) == 1
+
+
+def test_companion_reader_feeds_browser_text_through_configured_ai(demo, monkeypatch):
+    from jobhunt import browser_bridge
+
+    c = _c()
+    p = _prefs(min_chars=50, browser_companion_max=1)
+    job = advert_read.candidates(c, p)[0]
+    monkeypatch.setattr(advert_read, "fetch_advert", lambda *_a, **_k:
+                        advert_read.Fetched(origin="http:jobs.example", status="needs_browser", note="blocked"))
+    monkeypatch.setattr(browser_bridge, "status", lambda *_a, **_k: {"connected": True, "paused": False})
+    text = "This role requires careful reporting, stakeholder engagement and process mapping. " * 12
+    calls = []
+
+    def command(action, params=None, timeout=25):
+        calls.append(action)
+        if action == "open_tab":
+            return {"ok": True, "tab": {"id": 31}}
+        if action == "read_page":
+            return {"ok": True, "text": text}
+        return {"ok": True}
+
+    monkeypatch.setattr(browser_bridge, "enqueue_command", command)
+    seen = []
+    fake = ai_runner.FakeProvider(fn=lambda prompt: (seen.append(prompt) or {"likelihood": 55, "reason": "grounded"}))
+    monkeypatch.setattr(advert_read, "pick_provider", lambda name=None, rc=None: ("fake", fake))
+
+    result = advert_read.run(job_id=job["job_id"], prefs=p, log=lambda *_: None)
+    read = c.execute("SELECT * FROM advert_reads WHERE job_id=?", (job["job_id"],)).fetchone()
+    saved = c.execute("SELECT origin, note FROM adverts WHERE job_id=?", (job["job_id"],)).fetchone()
+    assert result["read"] == 1 and result["jobs"][0]["method"] == "auto-read:fake"
+    assert read["method"] == "auto-read:fake" and "process mapping" in seen[0]
+    reason = c.execute("SELECT reason FROM reviews WHERE job_id=?", (job["job_id"],)).fetchone()[0]
+    assert "via browser companion" in reason
+    assert saved["origin"] == "browser-companion" and saved["note"] == "via browser companion"
+    assert calls == ["open_tab", "wait_tab", "read_page", "close_tab"]
+
+
 def test_fetch_classifies_closed_phrases_and_ignores_similar_jobs():
     rc = dict(advert_read.DEFAULTS, fetch_pause=0)
     phrases = (

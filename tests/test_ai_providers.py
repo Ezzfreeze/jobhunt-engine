@@ -425,6 +425,8 @@ def test_automations_four_tabs_and_email_provider_cards(home, monkeypatch):
     assert 'data-improv="gmail"' in html
     assert 'data-improv="custom"' in html
     assert "Outlook / Microsoft 365" in html and "Coming soon" in html
+    assert "Browser companion" in html and "data-copy-companion" in html and "data-companion-pause" in html
+    assert "companion_token" in script and "via browser companion" not in html
     # Interactive terminal session bar inside AI tab
     assert "Interactive terminal session" in html
     assert "data-autotab" in html and "ArrowRight" in script

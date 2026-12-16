@@ -123,3 +123,27 @@ def chat_server(home, monkeypatch):
     from jobhunt import app as _app
     if _app.CHAT:
         _app.CHAT.shutdown()
+
+
+@pytest.fixture()
+def dashboard_server(home, monkeypatch):
+    """Local dashboard HTTP server with per-test port and temporary JobHunt home."""
+    import threading
+    from http.server import ThreadingHTTPServer
+    from jobhunt import app, demo
+
+    demo.build(home)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    server.daemon_threads = True
+    port = server.server_address[1]
+    monkeypatch.setattr(app, "PORT", port)
+    monkeypatch.setattr(app, "HOST", "127.0.0.1")
+    monkeypatch.setattr(app, "CHAT", None)
+    monkeypatch.setattr(app, "READ_ONLY", False)
+    from jobhunt import web_guard
+    web_guard.set_bind("127.0.0.1")
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    yield f"http://127.0.0.1:{port}"
+    server.shutdown()
+    server.server_close()
