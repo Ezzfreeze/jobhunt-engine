@@ -16,6 +16,16 @@ _DIGEST_CSS = """
 #studio .dg .dg-meta,#studio .dg .dg-why{display:block;font-size:13px;color:var(--gray-900)}
 #studio .dg .dg-pct{flex:none;font:600 13px var(--sans);padding:3px 10px;border-radius:99px;background:var(--gray-200);color:var(--blue-900)}
 #studio .dg .dg-empty{padding:16px 18px;color:var(--gray-900);font-size:14px}
+#studio .dg .dg-prog{margin:0 0 12px;padding:12px 16px;border-radius:12px;border:1px solid var(--gray-300);background:var(--surface,var(--gray-100))}
+#studio .dg .dg-prog-top{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--gray-1000);flex-wrap:wrap}
+#studio .dg .dg-prog-top b{font-weight:600}
+#studio .dg .dg-prog-pct{font:600 12px var(--sans);padding:2px 8px;border-radius:99px;background:var(--gray-200);color:var(--blue-900)}
+#studio .dg .dg-bar{height:5px;border-radius:99px;background:var(--gray-200);overflow:hidden;margin:8px 0 6px}
+#studio .dg .dg-bar-fill{height:100%;width:0;border-radius:99px;background:var(--blue-900);transition:width .35s ease}
+#studio .dg .dg-prog-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--gray-900);flex-wrap:wrap}
+#studio .dg .dg-prog-err{color:#b45309}
+#studio .dg .dg-prog-act{display:inline-flex;gap:10px;align-items:center;flex:none}
+#studio .dg .dg-prog-act a,#studio .dg .dg-prog-act button{font:600 12px var(--sans);color:var(--blue-900);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 """
 
 
@@ -47,6 +57,7 @@ def _digest_card(prefs=None, c=None):
                 + (f' - {left} advert{"s" if left != 1 else ""} still being read' if left else '') + '.</div>')
     return (f'<style>{_DIGEST_CSS}</style><section class="dg" aria-label="New strong matches today">'
             f'<div class="jh-line"><h2>{head}</h2>{_read_all_btn(d)}<a href="#discover">Discover →</a></div>'
+            f'<div id="dg-progress" class="dg-prog" role="status" aria-live="polite" hidden></div>'
             f'<div class="jh-box">{body}</div></section>')
 
 

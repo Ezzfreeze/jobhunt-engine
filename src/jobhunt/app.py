@@ -526,6 +526,12 @@ class Handler(BaseHTTPRequestHandler):
                 st = None
             self._send(200, json.dumps({"trusted": st}), "application/json")
             return
+        if self.path.startswith("/read-progress"):
+            from . import advert_read, automation
+            st = advert_read.progress()
+            st["running"] = bool(st.get("running") or ("advert_read" in automation._running))
+            self._send(200, json.dumps(st, ensure_ascii=False), "application/json")
+            return
         if self.path.startswith("/tasks"):
             rows = dbmod.list_tasks(conn, "all")
             self._send(200, json.dumps([dict(r) for r in rows], ensure_ascii=False), "application/json")
