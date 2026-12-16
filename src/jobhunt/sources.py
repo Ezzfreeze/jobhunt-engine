@@ -98,11 +98,9 @@ def _stopgap_terms(prefs):
 
 # ---------------------------------------------------------------- Adzuna
 def adzuna_queries(prefs):
-    """Priority-ordered [(what_or, local?)]. Near-duplicate title searches merge into one OR query per
-    (track, national/local) group; dream (main) track first, stop-gap last, so a call cap drops the least
-    important searches."""
+    """Priority-ordered exact title phrases, one request per configured title and area."""
     searches = (prefs.get("harvest") or {}).get("searches") or []
-    groups, order = {}, []
+    queries, seen = [], set()
     for item in searches:
         try:
             track, kw, mode = item[0], str(item[1]).strip(), item[2]
@@ -110,16 +108,24 @@ def adzuna_queries(prefs):
             continue
         if not kw:
             continue
-        key = (track, mode == "remote")
-        if key not in groups:
-            groups[key] = []
-            order.append(key)
-        if kw.lower() not in [x.lower() for x in groups[key]]:
-            groups[key].append(kw)
-    if not groups:
-        return [(" ".join(_dream_terms(prefs)), False), (" ".join(_stopgap_terms(prefs)), True)]
-    rank = lambda k: (0 if k[0] == "dream" else 1 if k[0] != "stopgap" else 2, order.index(k))
-    return [(" ".join(groups[k]), not k[1]) for k in sorted(order, key=rank)]
+        # Adzuna's what_phrase searches an exact title phrase; remote searches are nationwide.
+        key = kw.casefold()
+        if key in seen:
+            if mode == "remote":
+                for index, (old_track, old_kw, old_remote) in enumerate(queries):
+                    if old_kw.casefold() == key:
+                        queries[index] = (old_track, old_kw, True)
+                        break
+            continue
+        seen.add(key)
+        queries.append((track, kw, mode == "remote"))
+    if not queries:
+        queries = [("dream", kw, False) for kw in _dream_terms(prefs)]
+        queries += [("stopgap", kw, False) for kw in _stopgap_terms(prefs)]
+    rank = lambda row: (0 if row[0] == "dream" else 1 if row[0] != "stopgap" else 2, 0 if row[2] else 1)
+    ordered = sorted(queries, key=rank)
+    # Preserve separate exact-phrase queries and place remote searches before local variants.
+    return [(kw, not remote) for _track, kw, remote in ordered]
 
 
 def _adzuna_max_days(today=None):
@@ -138,7 +144,9 @@ def fetch_adzuna(prefs, cfg):
     if not (app_id and app_key):
         return []
     country = cfg.get("country", "gb")
-    floor = prefs["salary"]["floor"]
+    floor = (prefs.get("salary") or {}).get("floor", 0)
+    excluded_titles = [str(term).strip() for term in (prefs.get("scoring") or {}).get("title_exclude") or []
+                       if str(term).strip()]
     out, seen = [], set()
     from . import apibudget
     budget = apibudget.Budget("adzuna", cfg)
@@ -159,12 +167,14 @@ def fetch_adzuna(prefs, cfg):
     def _adzuna_page(what, where, remote_hint, page):
         params = {
             "app_id": app_id, "app_key": app_key, "results_per_page": "50",
-            "what_or": what, "max_days_old": str(max_days), "salary_min": str(floor),
+            "what_phrase": what, "max_days_old": str(max_days), "salary_min": str(floor),
             "content-type": "application/json", "sort_by": "date",
         }
         if where:
             params["where"] = where
             params["distance"] = str(prefs["location"].get("search_radius_miles", 25))
+        if excluded_titles:
+            params["what_exclude"] = " ".join(excluded_titles)
         url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urllib.parse.urlencode(params)
         try:
             data = _get_json(url)
@@ -192,6 +202,7 @@ def fetch_adzuna(prefs, cfg):
         return len(data.get("results", []))
 
     for n, (what, local) in enumerate(adzuna_queries(prefs)):
+        # Exact-phrase queries can be numerous; keep the original top-two paging budget.
         if local:
             query(what, where=prefs["location"].get("search_town"), top=n < 2)
         else:

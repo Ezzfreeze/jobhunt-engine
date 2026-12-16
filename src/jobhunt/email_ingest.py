@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
-"""Ingest roles from the job-ALERT emails already arriving in the inbox (FREE).
+"""Normalize and merge job-alert roles into seed JSON.
 
-Indeed / LinkedIn / Reed / CV-Library all email job alerts the user set up. Those
-are a free, curated, daily feed — no API, no scraping. Claude reads them via the
-Gmail connector (in-session), extracts the roles, and this module normalises +
-merges them into the day's seed for scoring.
-
-Flow:
-  1. Claude searches Gmail for recent alert emails and extracts their roles into a
-     raw file, one role per line:   title :: company :: location :: salary :: url
-  2. `python -m jobhunt.email_ingest ingest data/raw_email.txt --source indeed-alert \
-         --seed data/seed_<date>.json`
-  3. `jobhunt run --seed-only data/seed_<date>.json`
-
-Track is left blank so the scorer auto-classifies (dream vs stop-gap).
+The text-import format remains ``title :: company :: location :: salary :: url``. Indeed
+click-tracking links are reduced to the per-job ``jk`` key; no Indeed API is used.
 """
-import json, os, sys, argparse, re
+import json, os, re, argparse
+from urllib.parse import parse_qs, urlsplit
 
 
-# sender domain -> source label (the label drives the Jobs page "source" column)
 ALERT_SENDERS = (
     ("civilservicejobs.service.gov.uk", "civilservice-alert"), ("civilservice.gov.uk", "civilservice-alert"),
     ("totaljobs.com", "totaljobs-alert"),
@@ -32,13 +21,26 @@ ALERT_LABELS = {lab for _, lab in ALERT_SENDERS} | {"email-alert"}
 
 
 def source_for_sender(sender):
-    """'Jobs Alert <alerts@mail.totaljobs.com>' -> 'totaljobs-alert'; unknown senders -> 'email-alert'."""
     m = re.search(r"@([A-Za-z0-9.\-]+)", sender or "")
     host = (m.group(1) if m else (sender or "")).lower().strip(" <>")
     for dom, label in ALERT_SENDERS:
         if host == dom or host.endswith("." + dom):
             return label
     return "email-alert"
+
+
+def indeed_job_url(url):
+    """Normalize Indeed alert click URLs to a per-job UK viewjob link when jk exists."""
+    try:
+        parsed = urlsplit(str(url or "").strip())
+        host = (parsed.hostname or "").lower()
+        if host == "indeed.com" or host.endswith(".indeed.com") or host == "indeed.co.uk" or host.endswith(".indeed.co.uk"):
+            key = (parse_qs(parsed.query).get("jk") or [""])[0].strip()
+            if key:
+                return "https://uk.indeed.com/viewjob?jk=" + key
+    except ValueError:
+        pass
+    return str(url or "").strip()
 
 
 def parse_lines(text):
@@ -50,15 +52,15 @@ def parse_lines(text):
         parts = [p.strip() for p in re.split(r"\s*::\s*", line)]
         parts += [""] * (5 - len(parts))
         title, company, location, salary, url = parts[:5]
-        rows.append({"title": title, "company": company, "location": location,
-                     "salary": salary, "url": url})
+        rows.append({"title": title, "company": company, "location": location, "salary": salary,
+                     "url": indeed_job_url(url)})
     return rows
 
 
 def normalize(rows, source="email-alert"):
     out = []
     for it in rows:
-        url = (it.get("url") or "").strip()
+        url = indeed_job_url(it.get("url") or "")
         title = (it.get("title") or "").strip()
         if not title or not url:
             continue
@@ -66,11 +68,8 @@ def normalize(rows, source="email-alert"):
         low = (title + " " + loc).lower()
         ws = "remote" if "remote" in low else ("hybrid" if "hybrid" in low else None)
         sal = " ".join((it.get("salary") or "").replace("::", " ").split()).strip(" :") or None
-        out.append({
-            "source": source, "title": title, "company": it.get("company") or "",
-            "location": loc, "remote": ws, "salary_text": sal, "url": url,
-            "description": "", "posted": "",
-        })
+        out.append({"source": source, "title": title, "company": it.get("company") or "", "location": loc,
+                    "remote": ws, "salary_text": sal, "url": url, "description": "", "posted": ""})
     return out
 
 
@@ -79,7 +78,7 @@ def merge_seed(path, new_items):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             existing = json.load(f)
-    def ident(j):  # same title+company+location = same role
+    def ident(j):
         return tuple((j.get(f) or "").strip().lower() for f in ("title", "company", "location"))
     seen = {(j.get("url") or "").strip().lower() for j in existing}
     seen_id = {ident(j) for j in existing}

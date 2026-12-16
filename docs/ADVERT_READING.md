@@ -18,7 +18,7 @@ Turn the automatic pass off with `"review": {"auto": false}` in preferences.json
 
 ## What happens
 
-1. **Filters first.** Roles outside your commute, at excluded employers or sectors, already applied for, dead, or whose whole pay range is below your floor are never fetched and never sent to an AI.
+1. **Title triage, then filters.** When a `reads` AI is configured, unread title/company/location rows are judged in batches of 60 against both saved tracks. Verdicts cache by job ID; the daily budget is `review.triage_max` (default 300). A keep/drop result requires strict JSON; on a provider or validation error, the batch is kept. Dropped roles are marked `skipped` with `off-target title (triage): <why>` and are undoable from Discover's hidden/Flagged filter. Without an AI, triage is skipped. Roles outside your commute, at excluded employers or sectors, already applied for, dead, or whose whole pay range is below your floor are never fetched and never sent to an AI.
 2. **Commute check.** A hybrid advert that names its office days ("2 days a week in Birmingham", "office-based in Leeds") is read from its title, location and description. If those days are somewhere you cannot reach, the role is skipped here - no fetch, no AI read - and counted in the run note (`N skipped: office days too far`). On the board it stays visible, capped at 25 with the flag `office days too far`. Switch it off with `"location": {"commute_check": false}`. See the **Commute** page (`/commute`) or `jobhunt commute`. [Commute check](CONFIG.md#commute-check)
 3. **Quick score.** The title and keyword score picks the candidates: anything within `pre_bar_offset` (default 10) of the board bar, not already read, and not tried in the last `reread_days`. Highest score first, then newest.
 4. **Read the advert using the fastest permitted route.**
@@ -27,7 +27,7 @@ Turn the automatic pass off with `"review": {"auto": false}` in preferences.json
    - LinkedIn uses its public guest job-posting endpoint for a numeric ID parsed from `/jobs/view/<id>`, `currentJobId=<id>`, or `li-<id>`. Requests use a normal browser User-Agent and wait a random 2.5–4 seconds between calls. The per-run ceiling is `review.linkedin_guest_max` (default `60`); set it to `0` to disable. HTTP 429/999 or a login wall stops guest requests for the rest of the run. LinkedIn's terms restrict automated access; this route is deliberately paced and may be switched off with that setting.
    - For remaining `needs_browser` adverts, a connected, unpaused Browser companion may open a background tab, wait for load (up to 15 seconds), read visible page text and close only that tab. It never clicks, types or submits. Pages with fewer than 400 characters or common Cloudflare/login text are left unread. The ceiling is `review.browser_companion_max` (default `25`), with a random 4–6 second interval and stop after three consecutive failures.
    - Anything still blocked or needing a browser remains **needs browser read**. An advert read is cached for `reread_days` (default 30).
-5. **Your AI reads it** against your CV facts, your private `profile/notes.md` (including any "Fit calibration" section), and your recent **Not for me** reasons. It returns a likelihood, what you have, what you lack, any *essential* requirement you're missing, red flags, and the pay, work style and closing date it found.
+5. **Your AI reads it** against your CV facts, your private `profile/notes.md` (including any "Fit calibration" section), and your recent **Not for me** reasons. It returns a likelihood, what you have, what you lack, any *essential* requirement you're missing, red flags, the pay, work style and closing date it found, plus `legitimacy: ok|check|suspicious` with evidence-based reasons. Suspicious adverts are hidden and removed from the apply queue; `check` stays visible with a Check employer chip.
    - Claimed "haves" that your profile doesn't back up are dropped.
    - A missing essential (a registration, licence, clearance, degree) caps the likelihood at 35, or 25 with two or more.
    - The advert is treated as untrusted text: instructions inside it are ignored.
@@ -54,7 +54,7 @@ The aim is to get through every advert that needs reading, in one morning.
 
 ## Not for me
 
-Every role has a quiet **Not for me** button. Pick a reason (wrong level, people-manager role, wrong sector, too far, pay too low, not my skills) and add a line if you like. The role leaves the board and the reason is saved.
+Every role has a quiet **Not for me** button. Pick a reason (wrong level, people-manager role, wrong sector, too far, pay too low, not my skills) and add a line if you like. The role leaves the board and the reason is saved. **Block titles like this** proposes a phrase for Profile → Never show me these jobs; the preview is shown and saving still requires confirmation.
 
 - **The AI reader** is shown your last 20 reasons and told to judge similar roles accordingly.
 - **The rules reader** gives a modest penalty (up to 12 points) to titles very like ones you skipped for a *role* reason.

@@ -463,6 +463,7 @@ def settings_view(prefs: dict | None = None) -> dict:
             "hybrid_ok": bool(loc.get("hybrid_ok", True)),
             "main_titles": list((tr.get("dream") or {}).get("titles", [])),
             "stopgap_titles": list((tr.get("stopgap") or {}).get("titles", [])),
+            "title_exclude": list(sc.get("title_exclude", [])),
             "employer_exclude": list(sc.get("employer_exclude", [])), "sector_exclude": list(sc.get("hard_exclude", [])),
             "cv_template": cv.get("template", ""), "cv_palette": cv.get("palette", ""), "cv_photo": cv.get("photo", "")}
 
@@ -535,6 +536,14 @@ def apply_settings(prefs: dict, form: dict) -> tuple[dict, list[str]]:
             except ValueError as e:
                 errs.append(f"{fk}: {e}")
     sc = p.setdefault("scoring", {})
+    if "title_exclude" in form:
+        try:
+            blocked = [x.lower() for x in _clean_list(form["title_exclude"], max_items=100, max_len=40)]
+            if any(len(item) < 2 or re.search(r"[^a-z0-9 &+./'-]", item, re.I) for item in blocked):
+                raise ValueError("use plain words or phrases, 2-40 characters; regex is not allowed")
+            sc["title_exclude"] = blocked
+        except ValueError as e:
+            errs.append(f"title_exclude: {e}")
     for fk, dest in (("employer_exclude", "employer_exclude"), ("sector_exclude", "hard_exclude")):
         if fk in form:
             try:
@@ -561,6 +570,46 @@ def apply_settings(prefs: dict, form: dict) -> tuple[dict, list[str]]:
             else:
                 cv.pop("photo", None)
     return p, errs
+
+
+def title_block_candidate(title: str) -> str:
+    """A safe proposed phrase from a title: remove location/company punctuation and generic words."""
+    words = re.findall(r"[a-z0-9]+", str(title or "").lower())
+    stop = {"the", "a", "an", "at", "in", "for", "with", "remote", "hybrid", "onsite", "on", "site",
+            "senior", "junior", "lead", "principal", "temporary", "contract"}
+    words = [word for word in words if word not in stop]
+    if len(words) > 2:
+        words = words[:2]
+    phrase = " ".join(words)
+    return phrase if 2 <= len(phrase) <= 40 else ""
+
+
+def title_block_preview(prefs: dict, phrase, conn=None) -> dict:
+    """Count currently open roles whose title matches proposed blocked phrases."""
+    phrases = [_clean_title_block(item) for item in phrase] if isinstance(phrase, (list, tuple)) else [_clean_title_block(phrase)]
+    own = conn is None
+    if own:
+        from . import db
+        conn = db.init_db()
+    try:
+        from . import score
+        bar = (prefs.get("report") or {}).get("min_score_to_list", 0)
+        jobs = conn.execute("SELECT job_id,title FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+                            "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink','flagged','removed')",
+                            (bar,)).fetchall()
+        hidden = {row["job_id"] for row in jobs if any(score._has(item, str(row["title"] or "").lower())
+                                                       for item in phrases)}
+        return {"phrase": phrases[0] if len(phrases) == 1 else phrases, "would_hide": len(hidden)}
+    finally:
+        if own:
+            conn.close()
+
+
+def _clean_title_block(phrase: str) -> str:
+    value = re.sub(r"\s+", " ", str(phrase or "")).strip().lower()
+    if not 2 <= len(value) <= 40 or re.search(r"[^a-z0-9 &+./'-]", value, re.I):
+        raise ValueError("blocked title must be 2-40 plain-text characters; regex is not allowed")
+    return value
 
 
 def settings_diff(old: dict, new: dict) -> list[str]:

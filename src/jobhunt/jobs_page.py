@@ -8,7 +8,7 @@ import html
 import json
 import re
 
-from . import ui
+from . import ui, profile
 from .ui import e
 from . import report as rp
 
@@ -186,6 +186,27 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     if track_predictions is not None:
         from . import track_record
         _tr_format = track_record.format_html
+    from . import suspicious as suspicious_mod
+    flagged_rows = []
+    hidden_feedback = []
+    suspicious_rows = {}
+    if conn is not None:
+        try:
+            suspicious_mod.ensure_table(conn)
+            suspicious_rows = {r["job_id"]: dict(r) for r in conn.execute(
+                "SELECT job_id,legitimacy,reason,evidence_json FROM suspicious_flags WHERE legitimacy IN ('check','suspicious')")}
+            flagged_rows = [dict(r) for r in conn.execute(
+                "SELECT j.job_id,j.title,j.company,j.url,f.reason,f.evidence_json FROM jobs j "
+                "JOIN suspicious_flags f ON f.job_id=j.job_id WHERE j.status='flagged' ORDER BY f.flagged_at DESC")]
+            try:
+                hidden_feedback = [dict(r) for r in conn.execute(
+                    "SELECT DISTINCT j.job_id,j.title,j.company FROM jobs j JOIN fit_feedback f ON f.job_id=j.job_id "
+                    "WHERE j.status='skipped' AND coalesce(f.reason,'') LIKE 'off-target title (triage): %' "
+                    "ORDER BY f.created_at DESC")]
+            except Exception:
+                hidden_feedback = []
+        except Exception:
+            flagged_rows, suspicious_rows = [], {}
     rows = []
     pay_by_id = {}
     top_pay = 0
@@ -233,6 +254,12 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
         fade = max(.7, 1 - idx * .08)   # floor .7 keeps primary text >= 4.5:1 (design/AUDIT-2026-12.md)
         ejid = e(jid)
+        legitimacy = suspicious_rows.get(jid)
+        block_phrase = profile.title_block_candidate(j.get("title") or "")
+        block_button = (f'<button class="btn xs ghost" data-block-title="{e(block_phrase)}" title="Block titles like this">Block title</button>'
+                        if block_phrase else "")
+        legitimacy_chip = (f'<span class="tg c-amber" title="{e(legitimacy["reason"])}">Check employer</span>'
+                           if legitimacy and legitimacy.get("legitimacy") == "check" else "")
         ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{ejid}" '
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
@@ -258,7 +285,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
  data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
  <td class="r mono" title="{e(bdt)}"><span class="role-likelihood" title="{e(likelihood_tip)}">{e(label)}</span></td>
  <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}{legitimacy_chip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
  <td class="mono r factors-col" title="{e(bdt)}">{e(factors_display)}</td>
  <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
  <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{ejid}">{render_cvslot(jid, st)}</span>
@@ -266,10 +293,11 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
   <span class="qslot" data-job="{ejid}">{_render_queueslot(jid, qstates.get(jid))}</span>
   <span class="applyslot" data-job="{ejid}">{render_apply(jid, st)}</span>
   <a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
-  <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
+  <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button>
+  {block_button}</span></td></tr>""")
 
     filters = [("all", "All"), ("dream", "Dream"), ("stopgap", "Stop-gap"), ("remote", "Remote"), ("hybrid", "Hybrid"),
-               ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh")]
+               ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh"), ("flagged", f"Flagged ({len(flagged_rows) + len(hidden_feedback)})")]
     ronly = ""
     if reads is not None:
         read_n = sum(1 for j in listed if is_read(j))
@@ -348,6 +376,28 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
              + stat("Remote", remote, f"of {len(listed)} open") + stat("Best pay", f"£{top_pay // 1000}k" if top_pay else "—", "low end of range")
              + stat("In progress", len(live), f"{len(waiting)} waiting · {len(closed)} closed") + '</div>')
 
+    flagged_html = ""
+    if flagged_rows or hidden_feedback:
+        flagged_items = []
+        for item in flagged_rows:
+            try:
+                evidence = json.loads(item.get("evidence_json") or "[]")
+            except ValueError:
+                evidence = []
+            evidence_text = "; ".join(str(row.get("evidence") or "") for row in evidence if isinstance(row, dict))
+            flagged_items.append(
+                f'<li><b>{e(item.get("title") or "Role")}</b> · {e(item.get("company") or "Company n/a")} '
+                f'<span class="dimmer">{e(item.get("reason") or "suspicious listing")} {e(evidence_text)}</span> '
+                f'<button class="btn xs" data-restore-flag="{e(item["job_id"])}">It\'s fine, restore</button>'
+                f'<button class="btn xs ghost" data-remove-flag="{e(item["job_id"])}">Remove</button></li>')
+        for item in hidden_feedback:
+            flagged_items.append(
+                f'<li><b>{e(item.get("title") or "Role")}</b> · {e(item.get("company") or "Company n/a")} '
+                f'<span class="dimmer">off-target title (triage)</span> '
+                f'<button class="btn xs" data-undo-triage="{e(item["job_id"])}">Restore to board</button></li>')
+        flagged_html = ('<section class="panel" id="hidden-roles" hidden><div class="ph"><h2>Flagged</h2>'
+                        f'<span class="sub">{len(flagged_rows)} suspicious · {len(hidden_feedback)} off-target title(s)</span></div>'
+                        f'<ul class="flagged-list">{"".join(flagged_items)}</ul></section>')
     body = f"""{ICON_SPRITE}<div class="head"><div><h1>Jobs</h1>
  <p class="lede">Roles worth applying to today, scored against your CV - and where every application stands.</p></div>
  <div><button class="btn sm" data-run="advert_read" title="Your AI reads the full advert of new roles and rescores them (also runs after every harvest)">Read new adverts now</button></div></div>
@@ -355,7 +405,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
 .nfmpop{{position:absolute;z-index:30;width:300px;padding:12px;border:1px solid var(--gray-400,#444);border-radius:8px;background:var(--bg-100,#111);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px}}
 .nfmpop .chips{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}}.nfmpop .chips button{{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}}
 .nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:var(--bg-200,#fff)}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
-{strip}{open_panel}{apps_panel}"""
+{strip}{open_panel}{flagged_html}{apps_panel}"""
     script = r"""
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');
 const ro=document.getElementById('ronly');const segs=[...document.querySelectorAll('.rseg [data-rs]')];
@@ -364,17 +414,27 @@ try{const sv=localStorage.getItem('legwork-discover-seg');if(sv&&segs.some(b=>b.
 function setSeg(k,keep){seg=k;segs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.rs===k?'true':'false'));if(ro)ro.checked=k==='read';
  if(!keep){try{localStorage.setItem('legwork-discover-seg',k)}catch(e){}}}
 const floor=""" + str(prefs["salary"]["floor"]) + r""";
-function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=r.isConnected&&(!s||d.q.includes(s));
+function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{const d=r.dataset;let ok=f!=='flagged'&&r.isConnected&&(!s||d.q.includes(s));
  if(f==='dream')ok=ok&&d.track==='dream';if(f==='stopgap')ok=ok&&d.track!=='dream';if(f==='remote')ok=ok&&d.work==='remote';
  if(f==='hybrid')ok=ok&&d.work==='hybrid';if(f==='pay')ok=ok&&+d.pay>=floor;if(f==='fresh')ok=ok&&d.fresh==='1';
  if(segs.length&&seg==='read'&&d.read==='0')ok=false;if(segs.length&&seg==='unread'&&d.read!=='0')ok=false;
  r.hidden=!ok;if(ok)n++});document.getElementById('none').hidden=n>0||!rows.length;
  document.getElementById('cnt').textContent=segs.length?n+' shown':n+' of '+rows.length+' shown'}
-document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply()}));
+document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply();const hidden=document.getElementById('hidden-roles');if(hidden)hidden.hidden=f!=='flagged'}));
 q.addEventListener('input',apply);
 if(ro){segs.forEach(b=>b.addEventListener('click',ev=>{setSeg(b.dataset.rs,!ev.isTrusted);apply()}));
  ro.addEventListener('change',()=>{setSeg(ro.checked?'read':'all');apply()});setSeg(seg,true);apply()}
 const CHIPS=""" + json.dumps(list(SKIP_CHIPS)) + r""";let pop=null;
+document.addEventListener('click',async ev=>{const undo=ev.target.closest('[data-undo-triage]');if(undo){undo.disabled=true;const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'restore_triage',job_id:undo.dataset.undoTriage})}).then(x=>x.json()).catch(()=>({ok:false}));if(!r.ok){undo.disabled=false;toast(r.error||'Could not restore');return}toast('Role restored');location.reload();return}
+ const restore=ev.target.closest('[data-restore-flag]'),remove=ev.target.closest('[data-remove-flag]');const b=restore||remove;if(!b)return;
+ b.disabled=true;const action=restore?'restore_flag':'remove_flag';const jid=b.dataset.restoreFlag||b.dataset.removeFlag;
+ const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,job_id:jid})}).then(x=>x.json()).catch(()=>({ok:false}));
+ if(!r.ok){b.disabled=false;toast(r.error||'Could not update flag');return}toast(restore?'Restored to Discover':'Removed');location.reload()});
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-block-title]');if(!b)return;const phrase=b.dataset.blockTitle;
+ const p=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},body:JSON.stringify({action:'title_block_preview',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
+ if(!p.ok){toast(p.error||'Could not preview title block');return}if(!confirm(`Block \"${phrase}\"? This would hide ${p.would_hide} role(s) on your board.`))return;
+ const s=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},body:JSON.stringify({action:'title_block_save',phrase})}).then(x=>x.json()).catch(()=>({ok:false}));
+ if(!s.ok){toast(s.error||'Could not save title block');return}toast('Title block saved; board rescored');location.reload()});
 function closePop(){if(pop){pop.remove();pop=null}}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){if(pop&&!ev.target.closest('.nfmpop'))closePop();return}
  ev.stopPropagation();closePop();const sel=new Set();pop=document.createElement('div');pop.className='nfmpop';pop.setAttribute('role','dialog');

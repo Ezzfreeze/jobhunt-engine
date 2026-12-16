@@ -75,6 +75,19 @@ def list_fit_feedback(limit: int = 50) -> list[dict]:
     return out
 
 
+def restore_triage(job_id: str) -> dict:
+    """Restore a title-triaged role without learning its off-target feedback again."""
+    c = conn()
+    rows = c.execute("SELECT id FROM fit_feedback WHERE job_id=? AND reason LIKE 'off-target title (triage): %'", (job_id,)).fetchall()
+    if not rows:
+        return {"ok": False, "error": f"no title-triage record for {job_id!r}"}
+    c.execute("DELETE FROM fit_feedback WHERE job_id=? AND reason LIKE 'off-target title (triage): %'", (job_id,))
+    c.execute("UPDATE jobs SET status='new' WHERE job_id=? AND status='skipped'", (job_id,))
+    c.execute("DELETE FROM title_triage WHERE job_id=?", (job_id,))
+    c.commit()
+    return {"ok": True, "job_id": job_id, "restored": True}
+
+
 def delete_fit_feedback(fid: int) -> dict:
     """Undo: forget the feedback and put the job back on the board (if it is still just 'skipped')."""
     c = conn()

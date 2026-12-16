@@ -161,6 +161,8 @@
  },
  "scoring": {
   "track_record": true,
+  "title_exclude": [],
+  "suspicious_posters": ["cv-bridge"],
   "weights": {
    "fit": 40,
    "money": 25,

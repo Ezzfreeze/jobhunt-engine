@@ -31,7 +31,7 @@ from . import paths
 DEFAULT_DAYS = 30
 MIN_READS = 10                       # below this the page shows an empty state, not thin themes
 RULES_METHOD = "auto-read:rules"     # a keyword guess, never counted as a real read
-HIDDEN_STATUS = ("applied", "rejected", "skipped", "closed", "dead", "nolink")
+HIDDEN_STATUS = ("applied", "rejected", "skipped", "closed", "dead", "nolink", "flagged", "removed")
 MAX_THEMES = 5
 
 # One rule per recurring reason. `match` finds the theme in a normalised gap, `cv` looks for the

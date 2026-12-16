@@ -358,6 +358,8 @@ def _settings_card(sv: dict) -> str:
             f'<div class="pf-sec-lbl sep">Titles &amp; filters</div>'
             f'<label class="half">Main job titles{_chips_input("main_titles", sv["main_titles"], "add a title, press Enter")}</label>'
             f'<label class="half">Stop-gap job titles{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label>'
+            f'<label class="full">Never show me these jobs{_chips_input("title_exclude", sv["title_exclude"], "add a blocked title or phrase, press Enter")}'
+            '<span class="hint">Plain title words or phrases only (2-40 characters; no regex). The preview counts roles hidden on your current board.</span></label>'
             f'<label class="half">Employers to avoid{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label>'
             f'<label class="half">Sectors / words to avoid{_chips_input("sector_exclude", sv["sector_exclude"], "e.g. betting, press Enter")}</label>'
             f'</form><div class="pf-acts"><span class="note" id="seterr"></span>'
@@ -983,17 +985,60 @@ def handle_action(data: dict) -> tuple[int, dict]:
             if diff or old.get("location") != new.get("location"):
                 profile.save_prefs(new, f"commute zone: {town or 'updated'} ({loc.get('search_radius_miles', 25)} mi)")
             return 200, {"ok": True, "saved": True}
+        if a in ("title_block_preview", "title_block_save"):
+            old = profile.load_prefs()
+            phrase = profile._clean_title_block(str(data.get("phrase") or ""))
+            current = list((old.get("scoring") or {}).get("title_exclude") or [])
+            if phrase not in [str(item).lower() for item in current]:
+                current.append(phrase)
+            new, errs = profile.apply_settings(old, {"title_exclude": current})
+            if errs:
+                return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
+            from . import db as dbmod
+            c = dbmod.init_db()
+            try:
+                count = profile.title_block_preview(new, current, conn=c)["would_hide"]
+            finally:
+                c.close()
+            diff = profile.settings_diff(old, new)
+            if a == "title_block_save":
+                if diff:
+                    profile.save_prefs(new, "title block: " + phrase)
+                    from . import rescore_db
+                    rc = rescore_db.conn()
+                    try:
+                        rescore_db.rescore(rc)
+                    finally:
+                        rc.close()
+                return 200, {"ok": True, "saved": bool(diff), "phrase": phrase, "would_hide": count}
+            return 200, {"ok": True, "diff": diff, "phrase": phrase, "would_hide": count}
         if a in ("settings_preview", "settings_save"):
             old = profile.load_prefs()
             new, errs = profile.apply_settings(old, data.get("form") or {})
             if errs:
                 return 200 if a == "settings_preview" else 400, {"ok": False, "errors": errs}
             diff = profile.settings_diff(old, new)
+            preview_count = 0
+            if "title_exclude" in (data.get("form") or {}):
+                from . import db as dbmod
+                c = dbmod.init_db()
+                try:
+                    blocked = (new.get("scoring") or {}).get("title_exclude") or []
+                    preview_count = profile.title_block_preview(new, blocked, conn=c)["would_hide"] if blocked else 0
+                finally:
+                    c.close()
             if a == "settings_save":
                 if diff:
                     profile.save_prefs(new, "quick settings: " + "; ".join(diff)[:150])
-                return 200, {"ok": True, "saved": bool(diff)}
-            return 200, {"ok": True, "diff": diff, "errors": []}
+                    if "title_exclude" in (data.get("form") or {}):
+                        from . import rescore_db
+                        rc = rescore_db.conn()
+                        try:
+                            rescore_db.rescore(rc)
+                        finally:
+                            rc.close()
+                return 200, {"ok": True, "saved": bool(diff), "would_hide": preview_count}
+            return 200, {"ok": True, "diff": diff, "errors": [], "would_hide": preview_count}
         if a in ("ai_preview", "ai_save"):
             routing = data.get("routing") if isinstance(data.get("routing"), dict) else {}
             old = profile.load_prefs()
