@@ -136,11 +136,25 @@ function Uninstall-Legwork {
             $shortcutOwned = ($existing.TargetPath -eq $Shim -and $existing.Arguments -eq 'serve')
         } catch { }
     }
+    if (Test-Path -LiteralPath $InstallDir -PathType Container) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $InstallDir -Force)) {
+            if ($item.FullName -ne $BinDir -and $item.FullName -ne $VenvDir -and $item.FullName -ne $Manifest) {
+                Stop-Step "Uninstall stopped: unexpected file in install directory ($($item.Name)); no files were removed."
+            }
+        }
+    }
+    if (Test-Path -LiteralPath $BinDir -PathType Container) {
+        foreach ($item in @(Get-ChildItem -LiteralPath $BinDir -Force)) {
+            if ($item.FullName -ne $Shim) {
+                Stop-Step "Uninstall stopped: unexpected launcher file ($($item.Name)); no files were removed."
+            }
+        }
+    }
     if ($shortcutOwned) { Remove-Item -LiteralPath $Shortcut -Force }
-    if (Test-Path -LiteralPath $Shim -PathType Leaf) { Remove-Item -LiteralPath $Shim -Force }
     if ($data.pathAdded) { Remove-UserPathEntry }
     if (Test-Path -LiteralPath $Manifest -PathType Leaf) { Remove-Item -LiteralPath $Manifest -Force }
     if (Test-Path -LiteralPath $VenvDir) { Remove-Item -LiteralPath $VenvDir -Recurse -Force }
+    if (Test-Path -LiteralPath $Shim -PathType Leaf) { Remove-Item -LiteralPath $Shim -Force }
     $binEmpty = $false
     if (Test-Path -LiteralPath $BinDir -PathType Container) {
         $remainingBin = @(Get-ChildItem -LiteralPath $BinDir -Force)
