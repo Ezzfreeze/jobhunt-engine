@@ -133,7 +133,7 @@ def test_paging_only_with_a_big_daily_limit(monkeypatch):
     monkeypatch.setattr(apibudget, "today", lambda: datetime.date.today() + datetime.timedelta(days=3))
     sources.fetch_adzuna(PREFS, dict(CFG, daily_call_limit=145, monthly_call_limit=4500))
     pages = [c.split("/search/")[1][0] for c in calls]
-    assert pages.count("3") == 2 and len(calls) == 2 * 3 + 1    # two top queries x 3 pages + one more
+    assert pages.count("3") == 2 and len(calls) == 2 * 3 + 2    # two priority phrases page; two remaining phrases stay page 1
 
 
 def test_reed_budget_is_optional_but_honoured(monkeypatch):

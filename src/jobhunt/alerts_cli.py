@@ -10,6 +10,14 @@ import json
 
 def cmd_alerts(a) -> int:
     op = getattr(a, "aact", None) or "imap"
+    if op == "relink":
+        from . import indeed_relink, score
+        res = indeed_relink.relink(score.load_prefs(), dry_run=bool(getattr(a, "dry_run", True)))
+        label = "Would relink" if res["written"] is False else "Relinked"
+        print(f"{label} {res['relinked']} Indeed alert job(s).")
+        for item in res["items"][:20]:
+            print(f"  {item['title']}: {item['old_url']} -> {item['new_url']}")
+        return 0
     if op != "imap":
         print("usage: jobhunt alerts imap [--dry-run]")
         return 2

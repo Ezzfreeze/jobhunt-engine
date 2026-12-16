@@ -165,7 +165,7 @@ def check_exclude(job, prefs):
     # title-only: a word that would be too broad in the advert text ("accountant") is safe in the title
     title = str(job.get("title") or "").lower()
     for x in prefs["scoring"].get("title_exclude") or []:
-        if x and x.lower() in title:
+        if x and _has(str(x), title):
             return True, f"excluded title: {x}"
     return False, None
 

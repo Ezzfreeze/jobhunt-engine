@@ -169,6 +169,16 @@
   function read() {
     const list = $('match-list'),
       r = $('job-reader');
+    const on = filters.querySelector('.fbtn.on'), flaggedPanel = $('hidden-roles');
+    if (on && on.dataset.f === 'flagged') {
+      list.replaceChildren(el('p', 'jh-meta', 'Hidden from your board. Restore anything that is fine.'));
+      if (flaggedPanel) {
+        flaggedPanel.hidden = false;
+        r.replaceChildren(flaggedPanel)
+      } else r.replaceChildren(el('p', '', 'Nothing flagged.'));
+      return
+    }
+    if (flaggedPanel) flaggedPanel.hidden = true;
     const visible = rows.map((x, i) => i).filter(i => rows[i].isConnected && !rows[i].hidden);
     if (!visible.includes(selected)) selected = visible[0];
     list.replaceChildren(...visible.map(i => choice(roles[i], i, false)));

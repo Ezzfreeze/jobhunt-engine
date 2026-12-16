@@ -99,6 +99,8 @@ A `jobhunt review` (or an assistant's `record_review`) of the full advert **over
 | `hard_exclude` | Phrases that remove a job outright (e.g. `"commission only"`) |
 | `flag_not_exclude` | Phrases that add a warning flag but keep the job |
 | `employer_exclude` | Employers never to show (matched case-insensitively within the company name) |
+| `title_exclude` | Job-title words or phrases to hide using whole-word/phrase matches; editable on Profile → Titles & filters |
+| `suspicious_posters` | Poster names/domains to flag as suspicious (default includes `cv-bridge`) |
 | `overqualified_titles_penalty` | Title words for roles above your level |
 | `weights` | Kept for reference. The live weighting is likelihood 60, pay 15, location 15, speed 5 |
 
@@ -131,7 +133,7 @@ Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by defa
 
 **Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `jobhunt doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
 
-**Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) Adzuna's top-priority searches may page to pages 2-3. `jobhunt doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
+**Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. Adzuna issues one exact `what_phrase` request per configured unique title and passes `scoring.title_exclude` as `what_exclude`; the daily call budget and top-priority paging remain in force. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) the two top-priority title searches may page to pages 2-3. `jobhunt doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
 
 ---
 
@@ -226,6 +228,7 @@ After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the f
 | `browser_batch` | `25` | How many blocked adverts one Claude-in-Chrome sweep reads |
 | `browser_sweeps_per_day` | `3` | Most browser sweeps handed over per day by the normal schedule. A new one starts only after the last finishes. **Read all unread** ignores this limit |
 | `failed_retry_days` | `2` | A failed fetch or read is tried again after this many days (separate from `reread_days`) |
+| `triage_max` | `300` | Maximum unread titles an AI may triage each day before full advert reads; title-only failures keep roles visible |
 
 The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
 

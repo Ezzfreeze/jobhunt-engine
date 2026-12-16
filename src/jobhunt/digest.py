@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as dt
 
 DEFAULTS = {"min_likelihood": 65}
-HIDDEN = ("applied", "rejected", "skipped", "closed", "dead", "nolink")
+HIDDEN = ("applied", "rejected", "skipped", "closed", "dead", "nolink", "flagged", "removed")
 
 
 def min_likelihood(prefs=None) -> int:

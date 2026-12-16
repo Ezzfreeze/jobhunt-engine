@@ -14,7 +14,7 @@ from . import db as dbmod
 from . import paths
 from . import score as scoremod
 
-HIDDEN_STATUSES = ("applied", "rejected", "skipped", "closed", "dead", "nolink")
+HIDDEN_STATUSES = ("applied", "rejected", "skipped", "closed", "dead", "nolink", "flagged", "removed")
 STAGES = ("ack", "progress", "screening", "assessment", "interview", "offer", "rejected", "closed", "withdrawn")
 
 
@@ -250,6 +250,28 @@ def read_adverts(limit: int = 10, job_id: str | None = None, provider: str | Non
     from . import advert_read
     res, _ = _quiet(advert_read.run, limit=limit, job_id=job_id, provider=provider, trigger="mcp", log=lambda *_: None)
     return res
+
+
+def flag_job(job_id: str, evidence: str) -> dict:
+    """Hide a suspicious advert from Discover and remove it from the apply queue with checkable evidence."""
+    if not str(evidence or "").strip():
+        return {"ok": False, "error": "evidence is required"}
+    c = _conn()
+    from . import suspicious
+    try:
+        return suspicious.flag_job(c, job_id, evidence)
+    finally:
+        c.close()
+
+
+def restore_flag(job_id: str) -> dict:
+    """Restore a flagged advert to its previous board status."""
+    c = _conn()
+    from . import suspicious
+    try:
+        return suspicious.restore_flag(c, job_id)
+    finally:
+        c.close()
 
 
 def skip_job(job_id: str, reason: str = "", chips: list[str] | None = None) -> dict:

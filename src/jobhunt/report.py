@@ -303,7 +303,7 @@ _APP_JS = r"""
 """
 
 
-HIDDEN_STATUS = {"applied", "rejected", "skipped", "closed", "dead", "nolink"}
+HIDDEN_STATUS = {"applied", "rejected", "skipped", "closed", "dead", "nolink", "flagged", "removed"}
 STAGE_LABEL = {"applied": ("Applied", "s-wait"), "prepared": ("Ready, you submit", "s-wait"),
                "screening": ("Screening call", "s-good"), "assessment": ("Assessment", "s-good"),
                "interview": ("Interview", "s-good"), "offer": ("Offer", "s-good"),

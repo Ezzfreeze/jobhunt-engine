@@ -670,7 +670,7 @@ def job_rows(conn, limit=None, job_id=None) -> list:
     else:
         rows = conn.execute(
             "SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL "
-            "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink') "
+            "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink','flagged','removed') "
             "ORDER BY score DESC, coalesce(first_seen,'') DESC").fetchall()
     out = [dict(r) for r in rows]
     if out:

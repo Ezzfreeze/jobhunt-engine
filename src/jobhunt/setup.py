@@ -137,11 +137,14 @@ class Wizard:
             self.out(f"  From your CV your main track looks like: {wizard.FAMILIES.get(main_family, {}).get('label', main_family)}")
             main_family = self.pick_family("Main track", main_family)
             stop_family = self.pick_family("Stop-gap track", stop_family)
+        title_excludes = self.ask_title_excludes()
         prefs = wizard.build_prefs(
             name=g.get("name") or self.a.name or "Your Name", email=g.get("email") or "", phone=g.get("phone") or "",
             town=town, nearby=nearby, radius=radius, remote_ok=remote_ok, floor=floor, main_family=main_family,
             stopgap_family=stop_family, main_titles=", ".join(g.get("likely_titles") or []) if main_family == "custom" else "",
             skills=g.get("skills") or (), excludes=self.a.exclude or "")
+        if title_excludes:
+            prefs.setdefault("scoring", {})["title_exclude"] = title_excludes
         if g.get("likely_titles") and main_family != "custom":
             prefs = interview.apply_patch(prefs, {"dream_titles": g["likely_titles"][:3]})
         ai_cfg = prefs.setdefault("ai", {})
@@ -314,6 +317,16 @@ class Wizard:
             self.out("    - Reed (free key): https://www.reed.co.uk/developers")
             self.out("    - or `jobhunt sources jobspy on`")
             self.out("    Add keys under sources in your preferences file, or re-run `jobhunt setup --force`.")
+
+    def ask_title_excludes(self) -> list[str]:
+        """Ask once for optional whole-title words/phrases to block; unattended setup defaults to none."""
+        from . import profile
+        raw = self.ask("Any kinds of job you never want to see? (optional, comma list)", "")
+        try:
+            return [profile._clean_title_block(item) for item in profile._clean_list(raw, max_items=100, max_len=40)]
+        except ValueError as exc:
+            self.out(f"  Ignored blocked titles: {exc}")
+            return []
 
     def ask_jobspy(self) -> bool:
         """The JobSpy opt-in, asked once. Default No: scraping Indeed/LinkedIn is the person's call."""

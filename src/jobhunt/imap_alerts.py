@@ -55,8 +55,8 @@ TRACKING_RE = re.compile(r"^(utm_|pk_|mtm_|hsa_|_hs|vero_|oly_|sc_)|(_campaign|_
 # An anchor is a job advert when its href looks like one on the sender's own site.
 JOB_URL_RE = re.compile(
     r"/(?:jobs?|vacanc(?:y|ies)|candidate/jobadvert|jobadvert|job-advert|jobdetail|job-detail|"
-    r"jobsearch|positions?|openings?|careers?)(?:[/?#]|$)"
-    r"|[?&](?:jobid|job_id|jobID|jid|vacancyid|vacancy_id|advertid|advert_id)=",
+    r"jobsearch|positions?|openings?|careers?|rc/clk|pagead/clk)(?:[/?#]|$)"
+    r"|[?&](?:jobid|job_id|jobID|jid|vacancyid|vacancy_id|advertid|advert_id|jk)=",
     re.I)
 HREF_RE = re.compile(r"""<a\b[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a>""",
                      re.I | re.S)
@@ -239,6 +239,13 @@ def clean_url(url):
     if not url:
         return ""
     u = htmlmod.unescape(str(url).strip())
+    try:
+        from .email_ingest import indeed_job_url
+        normalized = indeed_job_url(u)
+        if normalized != u:
+            return normalized
+    except Exception:
+        pass
     parts = urlsplit(u)
     kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
             if not (TRACKING_RE.search(k) or k.lower() in TRACKING_PARAMS)]

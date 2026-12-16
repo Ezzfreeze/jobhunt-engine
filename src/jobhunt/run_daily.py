@@ -189,7 +189,7 @@ def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"
         if auto_read or advert_read.auto_enabled(prefs):
             read = advert_read.auto_after_run(prefs) if auto_read is None else advert_read.run(prefs=prefs, trigger="after run")
     rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
-                        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+                        "('applied','rejected','skipped','closed','dead','nolink','flagged','removed') ORDER BY score DESC",
                         (prefs["report"]["min_score_to_list"],)).fetchall()
     scored = []
     for r in rows:

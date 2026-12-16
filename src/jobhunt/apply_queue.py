@@ -81,8 +81,8 @@ def queue(job_id: str) -> dict:
     job = c.execute("SELECT job_id, status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
     if not job:
         return {"ok": False, "error": "no such job"}
-    if (job["status"] or "") == "closed":
-        return {"ok": False, "error": "this advert is closed"}
+    if (job["status"] or "") in ("closed", "flagged", "removed", "skipped", "rejected", "dead", "nolink"):
+        return {"ok": False, "error": f"this advert is {job['status']} and cannot be queued"}
     if c.execute("SELECT 1 FROM applications WHERE job_id=? AND stage IN ('prepared','applied','withdrawn','rejected') LIMIT 1",
                  (job_id,)).fetchone():
         return {"ok": False, "error": "this application is already prepared or closed"}
@@ -145,6 +145,10 @@ def list_queue(states_=ACTIVE, c=None) -> list:
     c = ensure_tables(c) if c is not None else _conn()
     try:
         _hygiene(c)
+        c.execute("UPDATE apply_queue SET state='removed', note='job flagged or removed', updated_at=? WHERE state IN "
+                  "('queued','preparing','ready','failed') AND job_id IN (SELECT job_id FROM jobs WHERE status IN ('flagged','removed'))",
+                  (dbmod.now(),))
+        c.commit()
         marks = ",".join("?" for _ in states_)
         from . import advert_read, score
         prefs = score.load_prefs()
@@ -153,6 +157,9 @@ def list_queue(states_=ACTIVE, c=None) -> list:
                            f"LEFT JOIN jobs j ON j.job_id=q.job_id WHERE q.state IN ({marks}) ORDER BY q.queued_at, q.rowid",
                            tuple(states_)):
             d = dict(r)
+            if d.get("job_id") and c.execute("SELECT 1 FROM jobs WHERE job_id=? AND status IN ('flagged','removed')",
+                                             (d["job_id"],)).fetchone():
+                continue
             try:
                 state = advert_read.read_states(c, [d["job_id"]]).get(d["job_id"])
                 d["is_read"] = state == "read" and score.advert_is_read(d)
@@ -163,15 +170,7 @@ def list_queue(states_=ACTIVE, c=None) -> list:
                 d["breakdown"] = json.loads(d.get("breakdown_json") or "{}")
             except (TypeError, ValueError):
                 d["breakdown"] = {}
-            try:
-                from . import track_record
-                if d["is_read"] and track_record.enabled(prefs):
-                    model = track_record.load_model(c, prefs=prefs)
-                    pred = track_record.predict(d, model, prefs=prefs)
-                    d["display_likelihood"] = pred.get("adjusted")
-            except Exception:
-                pass
-            d = score.decorate_likelihood(d)
+            d = score.decorate_jobs([d], prefs=prefs, conn=c, sort=False)[0]
             try:
                 d["answers"] = json.loads(d.get("answers_json") or "[]")
             except ValueError:

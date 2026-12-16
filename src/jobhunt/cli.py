@@ -409,6 +409,15 @@ def cmd_skip(a):
     return 0
 
 
+def cmd_flag(a):
+    from . import tools
+    res = tools.flag_job(a.job_id, a.evidence)
+    if not res.get("ok"):
+        return _err(res.get("error") or "could not flag job")
+    print(f"Flagged '{a.job_id}' from the board: {a.evidence}")
+    return 0
+
+
 def cmd_closed(a):
     from . import tools
     res = tools.mark_closed(a.job_id, a.evidence, url=a.url, source=a.source)
@@ -998,6 +1007,9 @@ def build_parser():
     p.add_argument("--chip", action="append", help="wrong level | people-manager role | wrong sector | too far | "
                                                   "pay too low | not my skills (repeatable)")
 
+    p = add("flag", cmd_flag, "Hide a suspicious advert from Discover and the apply queue")
+    p.add_argument("job_id"); p.add_argument("--evidence", required=True, help="short quote or URL that justifies the flag")
+
     p = add("closed", cmd_closed, "Record a filled, expired or closed advert with evidence")
     p.add_argument("job_id"); p.add_argument("--evidence", required=True, help="short exact quote from the page")
     p.add_argument("--url", help="page that showed the closure")
@@ -1070,6 +1082,9 @@ def build_parser():
     q.add_argument("--label", help="Gmail label to file alerts under (default Legwork/Alerts)")
     q = asub.add_parser("imap", help="read the alert folder over IMAP now and import the roles it links to")
     q.add_argument("--dry-run", action="store_true", help="show what would be imported; write nothing")
+    q = asub.add_parser("relink", help="repair Indeed alert search URLs from the configured alert folder")
+    q.add_argument("--dry-run", action="store_true", default=True, help="preview repaired links (default)")
+    q.add_argument("--write", dest="dry_run", action="store_false", help="write the repaired URLs to the local database")
     p.set_defaults(aact="setup", out=None, label=None, dry_run=False)
 
     p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")

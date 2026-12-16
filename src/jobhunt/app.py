@@ -74,7 +74,7 @@ def hydrate(row):
 def load_scored(conn, prefs):
     rows = conn.execute(
         "SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
-        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+        "('applied','rejected','skipped','closed','dead','nolink','flagged','removed') ORDER BY score DESC",
         (prefs["report"]["min_score_to_list"],)).fetchall()
     from . import score
     jobs = [hydrate(r) for r in rows]
@@ -108,7 +108,7 @@ def load_scored_light(conn, prefs):
     """Minimal ordered roles for /state without parsing description or JSON blobs."""
     rows = conn.execute(
         "SELECT job_id, company, title, score, breakdown_json, reasons_json FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
-        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink')",
+        "AND coalesce(status,'new') NOT IN ('applied','rejected','skipped','closed','dead','nolink','flagged','removed')",
         (prefs["report"]["min_score_to_list"],)).fetchall()
     jobs = [{"job_id": r["job_id"], "company": r["company"], "title": r["title"], "_ranking_score": r["score"],
              "breakdown_json": r["breakdown_json"], "reasons_json": r["reasons_json"]} for r in rows]
@@ -271,7 +271,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, pref
         from . import score as _sc
         prefs = _sc.load_prefs()
     open_n = conn.execute("SELECT count(*) FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
-                          "('applied','rejected','skipped','closed','dead','nolink')",
+                          "('applied','rejected','skipped','closed','dead','nolink','flagged','removed')",
                           (prefs["report"]["min_score_to_list"],)).fetchone()[0]
     apps_n = conn.execute("SELECT count(*) FROM applications WHERE coalesce(stage,'') != 'skipped'").fetchone()[0]
     prepared_n = conn.execute("SELECT count(*) FROM applications WHERE stage='prepared'").fetchone()[0]
@@ -1078,6 +1078,18 @@ class Handler(BaseHTTPRequestHandler):
             from . import automation
             self._send(200, json.dumps(automation.trigger(data.get("automation"))), "application/json")
             return
+        if action == "restore_triage":
+            from . import fit_feedback
+            return self._json(200, fit_feedback.restore_triage(str(data.get("job_id") or "")))
+        if action in ("restore_flag", "remove_flag"):
+            from . import suspicious
+            c = dbmod.init_db()
+            try:
+                result = (suspicious.restore_flag(c, str(data.get("job_id") or "")) if action == "restore_flag"
+                          else suspicious.remove_flag(c, str(data.get("job_id") or "")))
+            finally:
+                c.close()
+            return self._json(200 if result.get("ok") else 400, result)
         if action == "skip_job":
             from . import fit_feedback
             chips = data.get("chips") if isinstance(data.get("chips"), list) else []
