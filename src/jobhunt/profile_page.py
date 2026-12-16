@@ -431,8 +431,9 @@ def _ai_card(prefs: dict) -> str:
             active = ident == default_ident
             cls = "ai-qbtn on" if active else "ai-qbtn"
             dot_html = '<span class="dot"></span>' if active else ""
+            current = ' disabled aria-current="true"' if active else ""
             quick_btns.append(f'<button type="button" class="{cls}" data-aiquick="{e(_spec_json(spec))}"'
-                              f'{" disabled aria-current=\"true\"" if active else ""}>{dot_html}{e(label)}</button>')
+                              f'{current}>{dot_html}{e(label)}</button>')
     quick_html = (f'<div class="ai-quick" id="ai-quick"><span class="ql">Quick switch default</span>'
                   f'{"".join(quick_btns)}</div>') if quick_btns else ""
 
