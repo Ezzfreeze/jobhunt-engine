@@ -30,7 +30,15 @@ CSS = """
 #aq-ready .aq-q{font-size:12px;color:var(--gray-900);grid-column:1/-1}
 #aq-ready .aq-a{font-size:14px;white-space:pre-wrap}
 #aq-ready .aq-a.check{color:var(--amber-700,#b45309)}
-#ready-submit{margin:0 0 22px;border:1px solid var(--gray-300);border-radius:14px;overflow:hidden}
+#ready-submit{margin:0 0 22px}
+#ready-submit .jh-line{align-items:baseline;justify-content:space-between;margin-bottom:10px}
+#ready-submit .jh-box{border:1px solid var(--gray-300);border-radius:14px;overflow:hidden;background:var(--bg-200)}
+#ready-submit .rs-pref{margin:0}
+/* nothing waiting: no empty box, just the quiet notify toggle */
+#ready-submit[data-prepared-count="0"]{margin-bottom:6px}
+#ready-submit[data-prepared-count="0"] h2,#ready-submit[data-prepared-count="0"] .jh-box{display:none}
+#ready-submit[data-prepared-count="0"] .jh-line{justify-content:flex-end;margin:0}
+#ready-submit[data-prepared-count="0"] .rs-pref{color:var(--gray-900);font-size:12px}
 #ready-submit .rs-item{padding:16px 18px;border-top:1px solid var(--gray-300)}
 #ready-submit .rs-item:first-of-type{border-top:0}
 #ready-submit .rs-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
@@ -226,7 +234,7 @@ def prepared_section(c=None) -> str:
     msg = f'<p class="rs-warn" role="status">{e(waiting)}</p>' if waiting else ""
     items = "".join(cards) or '<div class="aq-empty">No filled forms waiting for you.</div>'
     return (f'<section id="ready-submit" aria-labelledby="ready-submit-title" data-prepared-count="{count}">'
-            '<div class="jh-line"><h2 id="ready-submit-title">READY FOR YOU TO SUBMIT</h2>'
+            '<div class="jh-line"><h2 id="ready-submit-title">Ready for you to submit</h2>'
             '<label class="rs-pref"><input type="checkbox" data-notify> Notify me when a form is ready</label></div>'
             f'{msg}<div class="jh-box">{items}</div></section>')
 

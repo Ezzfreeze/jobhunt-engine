@@ -320,7 +320,7 @@ def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeyp
     c.commit()
     html = page.prepared_section(c)
     c.close()
-    for needle in ("READY FOR YOU TO SUBMIT", "Waiting", "Some sites log you out", "SuccessFactors",
+    for needle in ("Ready for you to submit", "Waiting", "Some sites log you out", "SuccessFactors",
                    "stopped on questions page", "I submitted it", "Not applying", "Notify me when a form is ready"):
         assert needle in html
     from jobhunt import dispatch
