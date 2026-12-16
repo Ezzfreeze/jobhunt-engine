@@ -59,12 +59,12 @@ def cli_hint() -> str:
     used to spend minutes searching the disk for it, so the prompt names it outright."""
     import sys
     exe = Path(sys.executable)
-    for name in ("jobhunt.exe", "jobhunt"):
+    for name in ("legwork.exe", "jobhunt"):
         cand = exe.parent / name
         if cand.exists():
             return (f"The jobhunt CLI is {cand.as_posix()} - it may not be on PATH, so call it by that full "
                     "path (or use the Legwork MCP tools); do not search the disk for it.")
-    return (f"The jobhunt CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m jobhunt <command> "
+    return (f"The jobhunt CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m legwork <command> "
             "(or use the Legwork MCP tools); do not search the disk for it.")
 
 

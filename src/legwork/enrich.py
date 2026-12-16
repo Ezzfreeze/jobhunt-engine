@@ -10,7 +10,7 @@ file (JSON list), one entry per job:
    "haves": ["SSSTS", "site audits"], "gaps": ["social housing"],
    "requirements": "short summary of what the advert asks for"}
 
-  python -m jobhunt.enrich data/review_<date>.json --seed data/seed_<date>.json
+  python -m legwork.enrich data/review_<date>.json --seed data/seed_<date>.json
 then rescore:  jobhunt run --seed-only data/seed_<date>.json
 
 The requirements summary is stored as the job's description so future keyword

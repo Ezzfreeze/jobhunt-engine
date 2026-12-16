@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Batch-build tailored CVs (docx + pdf) for board jobs, filtered by source.
 
-  python -m jobhunt.cv_batch                         # Indeed jobs (indeed-browser + email-alert)
-  python -m jobhunt.cv_batch --sources reed          # just Reed
-  python -m jobhunt.cv_batch --all                   # every non-excluded board job
+  python -m legwork.cv_batch                         # Indeed jobs (indeed-browser + email-alert)
+  python -m legwork.cv_batch --sources reed          # just Reed
+  python -m legwork.cv_batch --all                   # every non-excluded board job
 Each CV is tailored by track (headline / skills / experience) and lands in ~/.jobhunt/cv/.
 Once the files exist, the dashboard shows the 'Tailored CV' thumbnail on those cards.
 """

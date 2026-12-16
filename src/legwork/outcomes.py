@@ -10,10 +10,10 @@ Tables (created on demand in ~/.jobhunt/data/jobs.db):
   applications gains: role_family, track, workstyle, pay_min, channel, predicted_like
 
 CLI
-  python -m jobhunt.outcomes enrich                       # fill family/pay/workstyle/channel
-  python -m jobhunt.outcomes log <app_id> <kind> <YYYY-MM-DD> <source> [ref] [note]
-  python -m jobhunt.outcomes events [app_id]
-  python -m jobhunt.outcomes stats                        # text summary
+  python -m legwork.outcomes enrich                       # fill family/pay/workstyle/channel
+  python -m legwork.outcomes log <app_id> <kind> <YYYY-MM-DD> <source> [ref] [note]
+  python -m legwork.outcomes events [app_id]
+  python -m legwork.outcomes stats                        # text summary
 Logging an event also moves applications.stage forward (never backwards from a
 decision, except an 'offer' / later stage which always wins).
 """

@@ -97,7 +97,7 @@ def test_title_exclude_matches_title_only():
 
 def test_compact_pay_day_and_hourly_rates_are_not_thousands():
     """Live board 14 Dec showed '£0–1k' for day rates and hourly rates."""
-    from jobhunt.jobs_page import compact_pay as c
+    from legwork.jobs_page import compact_pay as c
     assert c({"salary_text": "£500 - £600 per day"}) == "£500–600/day"
     assert c({"salary_min": 450, "salary_max": 520}) == "£450–520/day"
     assert c({"salary_min": 36, "salary_max": 47}) == "£36–47/h"

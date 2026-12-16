@@ -289,7 +289,7 @@ def test_run_writes_seed_scores_and_logs(monkeypatch, home):
     def fake_daily(**kw):
         ran.update(kw)
         return {"scored": 4}, "Scored 4 (4 new) · 2 above bar"
-    import jobhunt.run_daily as run_daily
+    import legwork.run_daily as run_daily
     monkeypatch.setattr(run_daily, "run", fake_daily)
 
     res = imap_alerts.run(prefs())
@@ -349,7 +349,7 @@ def test_dry_run_writes_nothing(monkeypatch, home):
     monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
     monkeypatch.setattr(imap_alerts, "fetch", lambda p, **kw: [msg_of(TOTALJOBS)])
     called = []
-    import jobhunt.run_daily as run_daily
+    import legwork.run_daily as run_daily
     monkeypatch.setattr(run_daily, "run", lambda **kw: called.append(kw))
 
     res = imap_alerts.run(prefs(), dry_run=True)

@@ -5,10 +5,10 @@ Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `ru
 Two kinds of runner:
   local  - the app can run it itself (`jobhunt run`) -> Run button executes now
   claude - needs an AI assistant (browser / email access) -> Run button queues an
-           agent_task 'sweep:<key>' and hands it straight to the user's AI (jobhunt.dispatch)
+           agent_task 'sweep:<key>' and hands it straight to the user's AI (legwork.dispatch)
   action - on-demand work logged here too: apply_prep (AI hand-off) and cv_draft (instant)
 
-  python -m jobhunt.automation backfill            # rebuild history from run.log / jobs / app_events
+  python -m legwork.automation backfill            # rebuild history from run.log / jobs / app_events
   jobhunt sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
 """
 import csv, datetime as dt, io, os, re, sqlite3, subprocess, sys, threading

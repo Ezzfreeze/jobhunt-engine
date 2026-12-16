@@ -146,12 +146,12 @@ def _remove_from_queue(conn, job_id: str) -> None:
     try:
         conn.execute("UPDATE apply_queue SET state='removed', note='flagged as suspicious', updated_at=? "
                      "WHERE job_id=? AND state IN ('queued','preparing','ready','failed')",
-                     (__import__("jobhunt.db", fromlist=["now"]).now(), job_id))
+                     (__import__("legwork.db", fromlist=["now"]).now(), job_id))
     except Exception:
         pass
     conn.execute("UPDATE agent_tasks SET status='cancelled', result='flagged as suspicious', updated_at=? "
                  "WHERE job_id=? AND action='apply' AND status IN ('queued','doing')",
-                 (__import__("jobhunt.db", fromlist=["now"]).now(), job_id))
+                 (__import__("legwork.db", fromlist=["now"]).now(), job_id))
 
 
 def restore_flag(conn, job_id: str) -> dict:

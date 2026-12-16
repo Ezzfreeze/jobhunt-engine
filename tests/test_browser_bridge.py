@@ -120,7 +120,7 @@ def test_dashboard_handler_serves_ext_routes_with_token_loopback_and_origin_chec
         urllib.request.urlopen(non_extension)
     assert denied_origin.value.code == 403
 
-    handler = __import__("jobhunt.app", fromlist=["Handler"]).Handler
+    handler = __import__("legwork.app", fromlist=["Handler"]).Handler
     original = handler._ext_dispatch
     def non_loopback(self):
         self.client_address = ("192.0.2.15", 12345)

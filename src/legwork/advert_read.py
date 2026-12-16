@@ -1172,7 +1172,7 @@ def rules_read(job, advert_text, prefs, profile=None) -> dict:
         like = max(0, like - pen)
         gaps = [why] + list(gaps)
         rationale += f"; -{pen} {why}"
-    legitimacy = __import__("jobhunt.suspicious", fromlist=["evaluate"]).evaluate(
+    legitimacy = __import__("legwork.suspicious", fromlist=["evaluate"]).evaluate(
         job, advert_text, prefs=prefs)
     return {"likelihood": like, "haves": have, "dropped_haves": [], "gaps": gaps,
             "essential_missing": [f"needs {h}" for h in hard],

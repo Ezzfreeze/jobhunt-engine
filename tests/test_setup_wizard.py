@@ -99,11 +99,11 @@ def test_invalid_json_is_never_overwritten(tmp_path):
 def test_toml_merge_for_codex(tmp_path):
     cfg = tmp_path / "config.toml"
     cfg.write_text('model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "x"\nargs = []\n')
-    assert mcp_connect.apply_toml(cfg, "C:\\bin\\jobhunt.exe", ["mcp"]).startswith("written")
+    assert mcp_connect.apply_toml(cfg, "C:\\bin\\legwork.exe", ["mcp"]).startswith("written")
     text = cfg.read_text()
     assert '[mcp_servers.other]' in text and 'model = "gpt-5"' in text
-    assert '[mcp_servers.jobhunt]\ncommand = "C:\\\\bin\\\\jobhunt.exe"\nargs = ["mcp"]' in text
-    assert mcp_connect.apply_toml(cfg, "C:\\bin\\jobhunt.exe", ["mcp"]) == "already connected - nothing changed"
+    assert '[mcp_servers.jobhunt]\ncommand = "C:\\\\bin\\\\legwork.exe"\nargs = ["mcp"]' in text
+    assert mcp_connect.apply_toml(cfg, "C:\\bin\\legwork.exe", ["mcp"]) == "already connected - nothing changed"
     # a changed path replaces the block in place, keeping everything else
     mcp_connect.apply_toml(cfg, "/new/jobhunt", ["mcp"])
     text = cfg.read_text()

@@ -829,7 +829,7 @@ def parse_cv_job(path, progress, provider_factory=worker_provider) -> dict:
 
 # ------------------------------------------------------------------ CV template picker (adapter)
 def templates() -> list[dict] | None:
-    """Template list from jobhunt.cv_render when it exists (another branch), else None ("coming soon").
+    """Template list from legwork.cv_render when it exists (another branch), else None ("coming soon").
     Normalised to [{"name","label","ats_safe","palettes":[...],"photo":bool,"description"}]."""
     try:
         from . import cv_render  # noqa: F401  (feat/cv-templates)

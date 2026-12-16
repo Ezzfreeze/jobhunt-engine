@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Legwork local app — interactive dashboard with Draft CV / Apply buttons.
 
-Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (jobhunt.dispatch). Once a
+Draft CV builds instantly; Apply / AI sweeps are handed to the user's AI (legwork.dispatch). Once a
 Draft CV is generated (file exists in ~/.jobhunt/cv/), the Draft button is replaced by
 a thumbnail link that opens the CV (served from /cv/<job_id>). The page polls
 /state every few seconds so this updates live.

@@ -7,7 +7,7 @@ already on the board. This rebuilds each job from its DB row and re-applies read
   2. otherwise an earlier "read full advert" likelihood found in the row's reasons.
 Status (applied/dead/...) is never touched here.
 
-  python -m jobhunt.rescore_db                 # rescore all
+  python -m legwork.rescore_db                 # rescore all
   jobhunt review <job_id> <likelihood> "<reason>" [--gaps a;b] [--haves a;b]
 """
 import json, os, re, sqlite3, sys, datetime

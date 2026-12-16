@@ -312,7 +312,7 @@ def run_benchmark(home: Path, profile_page=None, profile_out=None):
         "/", "/jobs", "/pipeline", "/automations", "/insights", "/track-record",
         "/profile", "/alerts-setup",
     ]
-    if importlib.util.find_spec("jobhunt.commute") is not None:
+    if importlib.util.find_spec("legwork.commute") is not None:
         routes.append("/commute")
     endpoints = routes + ["/state", "/apply-queue/section", "/tasks", "/trust"]
 

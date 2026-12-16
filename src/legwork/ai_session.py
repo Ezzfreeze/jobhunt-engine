@@ -1,7 +1,7 @@
 """Open an interactive AI session in the Legwork home, and the one-time workspace-trust step.
 
 Claude Code asks you to *trust* a folder before it will work there unattended. Legwork's
-hand-offs (``jobhunt.dispatch``) run Claude in your Legwork home, so that folder must be trusted
+hand-offs (``legwork.dispatch``) run Claude in your Legwork home, so that folder must be trusted
 once. Legwork never accepts that prompt for you and never passes a flag that skips it: it opens a
 normal, visible terminal running ``claude`` in the right folder, and you answer the prompt yourself.
 

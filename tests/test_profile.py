@@ -306,13 +306,13 @@ def test_studio_and_profile_save_independently(prof):
 def test_template_adapter_guard(prof, monkeypatch):
     import sys
     import jobhunt
-    monkeypatch.setitem(sys.modules, "jobhunt.cv_render", None)   # simulate "not installed"
+    monkeypatch.setitem(sys.modules, "legwork.cv_render", None)   # simulate "not installed"
     monkeypatch.delattr(jobhunt, "cv_render", raising=False)       # (the real module may already be imported)
     assert profile.templates() is None and profile.template_preview("x") is None
     fake = types.SimpleNamespace(list_templates=lambda: [{"name": "modern", "label": "Modern", "ats_safe": False,
                                                           "palettes": [{"name": "navy"}], "photo": True}],
                                  preview=lambda c, t, p, ph: f"<html>{t}-{p}</html>")
-    monkeypatch.setitem(sys.modules, "jobhunt.cv_render", fake)
+    monkeypatch.setitem(sys.modules, "legwork.cv_render", fake)
     import jobhunt
     monkeypatch.setattr(jobhunt, "cv_render", fake, raising=False)
     t = profile.templates()

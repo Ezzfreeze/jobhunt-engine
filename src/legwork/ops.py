@@ -203,13 +203,13 @@ def schedule(time="07:30", install=False, remove=False) -> int:
                 print("Tip: on the Automations page you can tick 'wake to run' so a sleeping PC still runs it.")
             return p.returncode
     elif sys.platform == "darwin":
-        plist = Path.home() / "Library" / "LaunchAgents" / "com.jobhunt.daily.plist"
+        plist = Path.home() / "Library" / "LaunchAgents" / "com.legwork.daily.plist"
         env = (f"<key>EnvironmentVariables</key><dict><key>JOBHUNT_HOME</key><string>{env_home}</string></dict>"
                if env_home else "")
         body = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.jobhunt.daily</string>
+  <key>Label</key><string>com.legwork.daily</string>
   <key>ProgramArguments</key><array>{''.join(f'<string>{c}</string>' for c in cmd)}</array>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>{int(hh)}</integer><key>Minute</key><integer>{int(mm)}</integer></dict>
   {env}

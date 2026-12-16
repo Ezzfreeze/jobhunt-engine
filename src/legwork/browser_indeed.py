@@ -7,14 +7,14 @@ scraper. It works where WebFetch/headless gets a 403/CAPTCHA, because it's your
 own browser session.
 
 Flow (Claude runs this on request):
-  1. `python -m jobhunt.browser_indeed urls`   -> the Indeed search URLs to open
+  1. `python -m legwork.browser_indeed urls`   -> the Indeed search URLs to open
   2. Claude opens each URL in your Chrome and runs INDEED_EXTRACTOR_JS in the page.
      The extractor returns ONE LINE PER ROLE, pipe-delimited:
         jk :: title :: company :: location :: salary :: date
      (No URLs/query-strings are returned over the browser channel — the harness
       blocks those — so we return the job key `jk` and rebuild the URL here.)
      Claude saves that text to data/raw_indeed_<track>.txt
-  3. `python -m jobhunt.browser_indeed ingest data/raw_indeed_dream.txt --track dream \
+  3. `python -m legwork.browser_indeed ingest data/raw_indeed_dream.txt --track dream \
          --seed data/seed_<date>.json`
   4. `jobhunt run --seed-only data/seed_<date>.json`  -> rescored report
 

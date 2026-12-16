@@ -371,7 +371,7 @@ def test_needs_browser_list_and_coverage_ignore_too_far():
     c.commit()
     p = prefs()
     # needs_browser_list() opens the shared home database by default, so the in-memory one has to
-    # be handed to it explicitly (like coverage() below) - otherwise it reads a real ~/.jobhunt.
+    # be handed to it explicitly (like coverage() below) - otherwise it reads a real ~/.legwork.
     assert "bham" not in {j["job_id"] for j in advert_read.needs_browser_list(limit=0, prefs=p, c=c)}
     assert advert_read.needs_browser_list(limit=0, prefs=p, c=c) == []   # the only blocked one is too far
     assert advert_read.coverage(prefs=p, c=c)["unread"] == 3             # the other three, not the too-far one

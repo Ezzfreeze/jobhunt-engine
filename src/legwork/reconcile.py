@@ -8,7 +8,7 @@ then repoint the application at the board row.
 
 jobs.status values used by the board:
   new | applied (any live application stage) | rejected | skipped | closed | dead | nolink
-Usage: python -m jobhunt.reconcile [--dry]
+Usage: python -m legwork.reconcile [--dry]
 """
 import re, sqlite3, sys, os
 

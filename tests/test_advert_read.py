@@ -165,7 +165,7 @@ def test_adzuna_embedded_description_is_used_before_a_redirect():
 
 
 def test_linkedin_job_id_shapes_and_guest_html_parser():
-    from jobhunt.advert_read import linkedin_job_id, parse_linkedin_guest
+    from legwork.advert_read import linkedin_job_id, parse_linkedin_guest
 
     assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/view/123456789/"}) == "123456789"
     assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/search/?currentJobId=987654321"}) == "987654321"
@@ -220,7 +220,7 @@ def test_linkedin_guest_stops_on_429_and_honours_per_run_cap():
 
 
 def test_browser_companion_read_uses_open_wait_read_close_and_checks_challenge():
-    from jobhunt.advert_read import BrowserCompanion
+    from legwork.advert_read import BrowserCompanion
 
     calls = []
     page_text = "A detailed role description with responsibilities and requirements. " * 12
@@ -410,7 +410,7 @@ def test_ai_read_records_review_and_rescore_drops_a_title_only_high(demo):
                 "reason": "needs SAS and a degree", "red_flags": []}
 
     fake = ai_runner.FakeProvider(fn=fn)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
     orig = ar.pick_provider
     ar.pick_provider = lambda name=None, rc=None: ("fake", fake)
     try:
@@ -431,7 +431,7 @@ def test_ai_read_records_review_and_rescore_drops_a_title_only_high(demo):
 def test_budget_cap_is_honest(demo):
     c = _c()
     p = _prefs(min_chars=50, daily_cap=2)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
     fake = ai_runner.FakeProvider(fn=lambda pr: {"likelihood": 50, "reason": "ok"})
     orig = ar.pick_provider
     ar.pick_provider = lambda name=None, rc=None: ("fake", fake)
@@ -449,7 +449,7 @@ def test_budget_cap_is_honest(demo):
 def test_ai_error_leaves_roles_unread_and_says_so(demo):
     c = _c()
     p = _prefs(min_chars=50)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
 
     def boom(pr):
         raise ai_runner.AIError("timed out")

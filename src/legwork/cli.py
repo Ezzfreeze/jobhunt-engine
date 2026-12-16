@@ -80,7 +80,7 @@ def cmd_ai(a):
     if getattr(a, "aiact", None) == "set":
         from . import profile_cli
         return profile_cli.set_ai(a)
-    prefs = __import__("jobhunt.score", fromlist=["load_prefs"]).load_prefs()
+    prefs = __import__("legwork.score", fromlist=["load_prefs"]).load_prefs()
     rows = ai_routing.routing_table(prefs)
     if getattr(a, "json", False):
         _print_json(rows)

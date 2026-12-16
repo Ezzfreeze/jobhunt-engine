@@ -2,7 +2,7 @@
 
 A pack is built for one application (or one job) from:
   the job + its full advert (read first if it hasn't been), the auto-read review (haves / gaps),
-  the application's stage and logged events, the story bank (jobhunt.stories), the person's
+  the application's stage and logged events, the story bank (legwork.stories), the person's
   private notes (rules like "never say X"), their pay/notice preferences, the cover letter if one
   exists, and anything they paste in (interview time, format, interviewer, their own notes).
 

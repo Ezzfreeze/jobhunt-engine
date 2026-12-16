@@ -1,7 +1,7 @@
 """Profile page (/profile): keep CV facts, interview answers and settings current.
 
 Every change is previewed as a diff and confirmed; every save snapshots the profile first
-(jobhunt.profile). The page talks to /profile/action (JSON) and /profile/upload (multipart),
+(legwork.profile). The page talks to /profile/action (JSON) and /profile/upload (multipart),
 both same-origin only and requiring the X-JobHunt header (blocks cross-site form posts).
 """
 from __future__ import annotations
