@@ -688,6 +688,9 @@ def _collect_records(c: sqlite3.Connection, today: dt.date | None = None, prefs=
             continue
         evs = events_by_app.get(a["app_id"], [])
         kinds = {str(e.get("kind") or "").strip().lower() for e in evs}
+        if any(str(e.get("kind") or "").strip().lower() == "closed"
+               and str(e.get("source") or "").strip().lower() in ("browser", "fetch", "person") for e in evs):
+            continue  # listing closed before submission is not a negative application outcome
 
         is_pos = (stage in PROGRESS_STAGES) or bool(kinds & PROGRESS_STAGES)
         is_decl = (not is_pos) and ((stage in DECLINED_STAGES) or bool(kinds & DECLINED_STAGES))

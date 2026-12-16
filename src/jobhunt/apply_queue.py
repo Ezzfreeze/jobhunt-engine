@@ -82,6 +82,8 @@ def queue(job_id: str) -> dict:
     job = c.execute("SELECT job_id, status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
     if not job:
         return {"ok": False, "error": "no such job"}
+    if (job["status"] or "") == "closed":
+        return {"ok": False, "error": "this advert is closed"}
     if (job["status"] or "") == "applied":
         return {"ok": False, "error": "you have already applied for this one"}
     cur = _row(c, job_id)
@@ -324,6 +326,12 @@ def prepare(job_id: str, log=lambda *_: None) -> dict:
     cur = _row(c, job_id)
     if not cur or cur["state"] not in ("queued", "failed", "ready", "preparing"):
         return {"ok": False, "error": "not in the queue"}
+    job_state = c.execute("SELECT status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    if job_state and job_state["status"] == "closed":
+        c.execute("UPDATE apply_queue SET state='removed', note='closed advert', updated_at=? WHERE job_id=?",
+                  (dbmod.now(), job_id))
+        c.commit()
+        return {"ok": False, "error": "advert is closed"}
     c.execute("UPDATE apply_queue SET state='preparing', note='', updated_at=? WHERE job_id=?", (dbmod.now(), job_id))
     c.commit()
     try:

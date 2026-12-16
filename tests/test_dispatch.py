@@ -47,6 +47,7 @@ def test_apply_is_handed_to_claude_in_background(demo, monkeypatch):
     prompt = cmd[-1]
     assert "never click a final Submit" in prompt and demo.job in prompt
     assert f"jobhunt dispatch finish {tid}" in prompt
+    assert dispatch.cli_hint() in prompt
     assert kw["cwd"] == str(paths.home())
     t = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
     assert t["status"] == "doing" and "claude attach 1a2b3c4d" in t["result"]
@@ -110,6 +111,66 @@ def test_private_notes_are_in_the_prompt(demo):
     assert str(paths.profile_dir() / "notes.md") in dispatch.prompt_for(demo.c, task, "claude")
     from jobhunt import tools
     assert tools.get_profile()["notes"] == "Never apply to Acme."
+
+
+def test_closed_vacancy_updates_records_and_is_idempotent(demo):
+    from jobhunt import apply_queue, outcomes, tools
+
+    app_id = tools.log_application(demo.job, stage="prepared")["app_id"]
+    apply_queue.queue(demo.job)
+    applied_id = db.log_application(demo.c, dict(demo.c.execute("SELECT * FROM jobs WHERE job_id=?", (demo.job,)).fetchone()),
+                                    method="company site")
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    evidence = "This vacancy has now been closed"
+    url = "https://example.test/jobs/current"
+    first = tools.mark_closed(demo.job, evidence, url=url, source="browser")
+    assert first["ok"] and first["changed"]
+    assert demo.c.execute("SELECT status FROM jobs WHERE job_id=?", (demo.job,)).fetchone()[0] == "closed"
+    advert = demo.c.execute("SELECT status, note, fetched_at FROM adverts WHERE job_id=?", (demo.job,)).fetchone()
+    assert advert["status"] == "closed" and advert["note"] == evidence and advert["fetched_at"]
+    assert apply_queue.states(demo.c).get(demo.job) is None
+    task = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    assert task["status"] == "cancelled" and task["result"] == f"closed: {evidence}"
+    app = demo.c.execute("SELECT stage FROM applications WHERE app_id=?", (app_id,)).fetchone()
+    assert app["stage"] == "closed"
+    event = demo.c.execute("SELECT kind, source, ref, note FROM app_events WHERE app_id=?", (app_id,)).fetchone()
+    assert tuple(event) == ("closed", "browser", url, evidence)
+    assert outcomes.outcome({"stage": "closed", "applied_at": "2025-01-01"}, [dict(event)], dt.date(2025, 1, 2)) == "closed"
+    note_event = demo.c.execute("SELECT kind, source, ref, note FROM app_events WHERE app_id=? AND kind='note'",
+                                (applied_id,)).fetchone()
+    assert tuple(note_event) == ("note", "browser", url, "advert closed")
+    assert demo.c.execute("SELECT stage FROM applications WHERE app_id=?", (applied_id,)).fetchone()[0] == "applied"
+    assert demo.c.execute("SELECT count(*) FROM runs WHERE automation='advert_closed'").fetchone()[0] == 1
+
+    second = tools.mark_closed(demo.job, evidence, url=url, source="browser")
+    assert second["ok"] and not second["changed"]
+    assert demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=? AND kind='closed'", (app_id,)).fetchone()[0] == 1
+    assert demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=? AND kind='note'", (applied_id,)).fetchone()[0] == 1
+    assert demo.c.execute("SELECT count(*) FROM runs WHERE automation='advert_closed'").fetchone()[0] == 1
+
+
+def test_apply_prompt_teaches_closed_not_skip(demo):
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    task = demo.c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    prompt = dispatch.prompt_for(demo.c, task, "claude")
+    assert f"jobhunt closed {demo.job} --evidence" in prompt
+    assert "Never use `jobhunt skip`" in prompt and "jobhunt dispatch finish" in prompt
+
+
+def test_sweep_prompts_teach_closed_not_skip():
+    for sweep in ("browser_read", "reed", "indeed", "linkedin", "alerts"):
+        prompt = dispatch.SWEEP_PROMPTS[sweep]
+        assert "jobhunt closed <job_id> --evidence" in prompt
+        assert "Never use `jobhunt skip`" in prompt
+
+
+def test_late_apply_finish_does_not_overwrite_cancelled_closed_task(demo):
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    demo.c.execute("UPDATE agent_tasks SET status='cancelled', result='closed: vacancy filled' WHERE task_id=?", (task_id,))
+    demo.c.commit()
+    res = dispatch.finish(task_id, "ok", "closed: vacancy filled", chain=False)
+    task = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    assert res["ok"] and tuple(task) == ("cancelled", "closed: vacancy filled")
 
 
 def test_background_worker_closes_task_on_exit(demo, monkeypatch):

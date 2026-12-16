@@ -542,6 +542,9 @@ class Handler(BaseHTTPRequestHandler):
             "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_source, "
             "(SELECT e.ref FROM app_events e WHERE e.app_id=a.app_id AND e.kind='ack' "
             "AND lower(coalesce(e.source,'')) IN ('gmail','imap') ORDER BY e.at DESC LIMIT 1) confirmation_ref, "
+            "(SELECT e.note FROM app_events e WHERE e.app_id=a.app_id AND "
+            "(e.kind='closed' OR (e.kind='note' AND e.note LIKE 'advert closed%')) "
+            "ORDER BY e.at DESC LIMIT 1) closed_note, "
             "j.source, j.location, j.workstyle, j.salary_min, j.salary_max, j.salary_text, j.description, "
             "j.track, j.score as _ranking_score, j.breakdown_json, j.reasons_json "
             "FROM applications a LEFT JOIN jobs j ON j.job_id=a.job_id")]

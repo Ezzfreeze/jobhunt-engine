@@ -149,11 +149,16 @@ def log(c, app_id, kind, at, source, ref="", note=""):
 
 # ------------------------------------------------------------------ analytics
 def outcome(a, events, today):
-    """progressed | declined | ghosted | awaiting | skipped"""
+    """progressed | declined | ghosted | awaiting | skipped | closed (pre-apply closure)."""
     st = (a["stage"] or "").lower()
-    kinds = {e["kind"] for e in events}
+    kinds = {str(e.get("kind") or "").lower() for e in events}
+    advert_closed = any(str(e.get("kind") or "").lower() == "closed"
+                        and str(e.get("source") or "").lower() in ("browser", "fetch", "person")
+                        for e in events)
     if st == "skipped":
         return "skipped"
+    if st == "closed" and advert_closed:
+        return "closed"
     if st in ("screening", "assessment", "interview", "offer") or kinds & set(PROGRESS_KINDS):
         return "progressed"
     if st in ("rejected", "closed"):
@@ -198,9 +203,9 @@ def compute(c, today=None):
     rows = []
     for a in apps:
         o = outcome(a, ev[a["app_id"]], today)
-        if o == "skipped":
+        if o in ("skipped", "closed"):
             continue
-        decided = [e for e in ev[a["app_id"]] if e["kind"] not in ("applied", "ack")]
+        decided = [e for e in ev[a["app_id"]] if e["kind"] not in ("applied", "ack", "note", "closed")]
         d0, d1 = _date(a["applied_at"]), (_date(decided[0]["at"]) if decided else None)
         rows.append({**a, "outcome": o, "events": ev[a["app_id"]],
                      "days_to_reply": (d1 - d0).days if (d0 and d1) else None,

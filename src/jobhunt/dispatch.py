@@ -86,6 +86,14 @@ def rules() -> str:
     return RULES.format(notes=(f"FIRST read {n} - the person's own rules and context; they override defaults."
                                if n.exists() else ""))
 
+def closed_instruction(job_id="<job_id>") -> str:
+    return ("If the listing or the employer's apply page says the position is filled, closed, expired, no longer "
+            "accepting applications or no longer available (or the page is a 404 / job-not-found), do NOT treat it "
+            f"as a failure: run `jobhunt closed {job_id} --evidence '<exact short quote>' --url <page>` and finish "
+            "the task with status ok and result 'closed: <quote>'. Never use `jobhunt skip` for a closed vacancy - "
+            "skip means the person is not interested.")
+
+
 SWEEP_PROMPTS = {
     "gmail": "Do ONLY the email sweep: search the person's inbox for application confirmation emails and replies "
              "since the last gmail run. For a clear confirmation that an application was sent/received, match the "
@@ -116,6 +124,8 @@ SWEEP_PROMPTS = {
                     "licence, sector experience the advert insists on, a people-manager role the notes rule out) means "
                     "likelihood 35 or lower. Pace page reads; stop on any login or verification check.",
 }
+for _sweep in ("browser_read", "reed", "indeed", "linkedin", "alerts"):
+    SWEEP_PROMPTS[_sweep] += " " + closed_instruction()
 
 
 def now() -> str:
@@ -269,6 +279,7 @@ def prompt_for(c, task, key: str) -> str:
             steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
                      f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
                      f"application questions in data/answers_{task['job_id']}.md for the person to paste.")
+        steps += " " + closed_instruction(task["job_id"])
         cover = ""
         try:
             from . import cover_letter
@@ -431,9 +442,10 @@ def finish(task_id, status: str, result: str = "", found=None, new=None, chain: 
     if not t:
         return {"ok": False, "error": f"no task {task_id}"}
     status = status if status in ("ok", "warn", "failed") else "ok"
-    c.execute("UPDATE agent_tasks SET status=?, result=?, updated_at=? WHERE task_id=?",
-              ("done" if status != "failed" else "failed", result or status, now(), int(task_id)))
-    c.commit()
+    if t["status"] != "cancelled":
+        c.execute("UPDATE agent_tasks SET status=?, result=?, updated_at=? WHERE task_id=? AND status!='cancelled'",
+                  ("done" if status != "failed" else "failed", result or status, now(), int(task_id)))
+        c.commit()
     automation.log_run(c, run_key(t), found, new, f"Finished task #{task_id}: {result}"[:160], status, "ai")
     if t["action"] == "sweep:browser_read" and status != "failed":
         # a backlog bigger than one sweep keeps draining (up to review.browser_sweeps_per_day), not once a day

@@ -34,6 +34,21 @@ def test_application_and_outcome(in_demo):
     assert jid not in {r["job_id"] for r in tools.list_board(100)}  # applied -> off the board
 
 
+def test_closed_job_disappears_from_board_and_prepared_pipeline_has_note(in_demo):
+    from jobhunt import app, db, jobs_page, score
+    jid = tools.list_board(1)[0]["job_id"]
+    prepared = tools.log_application(job_id=jid, stage="prepared")
+    res = tools.mark_closed(jid, "This vacancy has now been closed", url="https://example.test/closed", source="person")
+    assert res["ok"] and jid not in {r["job_id"] for r in tools.list_board(100)}
+    assert jid not in {row["job_id"] for row in app.load_scored(db.init_db(), score.load_prefs())}
+    c = db.init_db()
+    row = c.execute("SELECT e.note FROM app_events e WHERE e.app_id=? AND e.kind='closed'", (prepared["app_id"],)).fetchone()
+    page, _ = jobs_page.build([], score.load_prefs(), {}, [{"app_id": prepared["app_id"], "job_id": jid,
+        "title": prepared["title"], "company": prepared["company"], "stage": "closed", "applied_at": "2025-01-01",
+        "closed_note": row[0]}])
+    assert "Closed" in page and "This vacancy has now been closed" in page
+
+
 def test_no_submit_tool_exists():
     names = [n for n, f in inspect.getmembers(tools, inspect.isfunction) if f.__module__ == tools.__name__]
     assert not [n for n in names if "submit" in n or "send" in n]

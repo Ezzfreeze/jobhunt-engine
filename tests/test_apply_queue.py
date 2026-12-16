@@ -90,6 +90,18 @@ def test_queue_and_remove(demo):
     assert aq.queue(jid)["changed"] is True            # can be queued again
 
 
+def test_closed_job_cannot_be_queued_or_prepared(demo):
+    jid = demo["job_id"]
+    assert aq.queue(jid)["ok"]
+    c = dbmod.init_db()
+    c.execute("UPDATE jobs SET status='closed' WHERE job_id=?", (jid,))
+    c.commit()
+    assert not aq.queue(jid)["ok"]
+    res = aq.prepare(jid)
+    assert not res["ok"] and "closed" in res["error"]
+    assert _state(jid)["state"] == "removed"
+
+
 def test_actions_validate_and_respect_read_only(demo):
     jid = demo["job_id"]
     assert aq.handle_action({"action": "apply_queue", "job_id": jid, "on": True}, read_only=True)[0] == 403
