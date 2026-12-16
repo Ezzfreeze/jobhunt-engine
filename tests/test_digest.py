@@ -98,7 +98,7 @@ def test_summary_counts(demo):
 def test_today_card_lists_matches_and_has_an_empty_state(demo):
     from jobhunt import studio
     empty = studio._digest_card()
-    assert "No new strong matches yet" in empty and "still being read" in empty
+    assert empty == ""                                                  # nothing strong: no empty box at all
     c, ids = _ids()
     _read(c, ids[0], 88, "great <b>fit</b>")
     card = studio._digest_card()
@@ -109,8 +109,8 @@ def test_today_card_lists_matches_and_has_an_empty_state(demo):
 def test_card_is_on_the_today_page(demo):
     from jobhunt import studio
     body, _js = studio.dashboard([], [], set(), lambda j: "", "Alex")
-    assert body.index("dg-row") < body.index("coastal") or "No new strong matches" in body
-    assert body.index('class="dg"') < body.index('<div class="coastal">')
+    assert "No new strong matches" not in body and 'class="dg"' not in body   # empty: no box
+    assert body.index('<div class="coastal">') < body.index('class="today-grid"')   # hero comes first
 
 
 def test_digest_excludes_roles_below_discover_score_bar(demo):
@@ -123,3 +123,33 @@ def test_digest_excludes_roles_below_discover_score_bar(demo):
     c.commit()
     got = digest.new_matches()
     assert [m["job_id"] for m in got] == [ids[1]]
+
+
+def test_reason_panel_one_headline_number_and_adjusted_line(demo):
+    from jobhunt import studio
+    job = {"likelihood": 64, "is_read": True, "breakdown": {"likelihood": 75},
+           "reasons": ["Likelihood 75% — have: Power BI, SOPs; gaps: SAP (read full advert: auto-read (ai:x): Strong overlap with the core duties. "
+                       "Second sentence. [red flags: commission only])", "pay fine"]}
+    rp = studio.reason_panel(job)
+    assert rp["shown"] == 64 and rp["raw"] == 75 and rp["adjusted"] is True
+    assert rp["verdict"] == "Strong overlap with the core duties."
+    assert rp["haves"] == ["Power BI", "SOPs"] and rp["gaps"] == ["SAP"] and rp["red_flags"] == ["commission only"]
+    assert "Likelihood 75%" in rp["details"]                              # raw text only lives in Details
+    same = studio.reason_panel(dict(job, likelihood=75))
+    assert same["adjusted"] is False
+    unread = studio.reason_panel({"likelihood": 65, "is_read": False, "reasons": [
+        "Likelihood 65% — have: core transferable skills; gaps: none obvious (matches 3/3 skills)"]})
+    assert unread["raw"] is None and unread["haves"] == [] and unread["gaps"] == []
+    js = studio.read_resource_text("studio.js")
+    assert "adjusted to" in js and "'Details'" in js and "You have" in js
+
+
+def test_discover_default_segment_and_segments_render(demo):
+    from jobhunt import app, score, db, jobs_page
+    assert jobs_page.default_segment(9, 59) == "all" and jobs_page.default_segment(10, 59) == "read"
+    c = db.init_db()
+    prefs = score.load_prefs()
+    scored = app.load_scored(c, prefs)
+    body, script = jobs_page.build(scored, prefs, {}, [], reads={j["job_id"]: "pending" for j in scored})
+    assert 'data-default="all"' in body and "Read (0)" in body and f"All ({len(scored)})" in body and "Unread (" in body
+    assert "legwork-discover-seg" in script
