@@ -330,6 +330,42 @@ def stop_drain():
         pass
 
 
+_PROGRESS_LOCK = threading.Lock()
+_PROGRESS: dict = {
+    "running": False, "phase": "idle", "total": 0, "done": 0, "read": 0,
+    "needs_browser": 0, "failed": 0, "ai_errors": 0, "over_cap": 0,
+    "provider": "", "current": "", "last_error": "", "note": "",
+    "browser_backlog": 0, "browser_queued": False,
+    "started_at": None, "finished_at": None,
+}
+
+
+def _progress_update(**kw) -> None:
+    with _PROGRESS_LOCK:
+        _PROGRESS.update(kw)
+
+
+def progress() -> dict:
+    """Thread-safe snapshot of the current/last advert-reading run for the dashboard progress bar."""
+    with _PROGRESS_LOCK:
+        st = dict(_PROGRESS)
+    total = int(st.get("total") or 0)
+    done = int(st.get("done") or 0)
+    pct = int(round(100 * done / total)) if total > 0 else (100 if st.get("phase") == "done" else 0)
+    st["pct"] = max(0, min(100, pct))
+    started = st.get("started_at")
+    now_m = time.monotonic()
+    elapsed = (now_m - started) if (started and st.get("running")) else ((st["finished_at"] - started) if (started and st.get("finished_at")) else 0.0)
+    st["elapsed_s"] = max(0, int(round(elapsed)))
+    if st.get("running") and done > 0 and total > done and elapsed > 0:
+        st["eta_s"] = max(1, int(round(elapsed * (total - done) / done)))
+    else:
+        st["eta_s"] = None
+    st.pop("started_at", None)
+    st.pop("finished_at", None)
+    return st
+
+
 def read_all_now(log=lambda *a, **k: None) -> dict:
     """Dashboard 'Read all unread': read everything a plain fetch can get now (within review.daily_cap), then
     hand the blocked ones to Claude in Chrome sweep after sweep - no daily sweep limit, because the person
@@ -342,6 +378,7 @@ def read_all_now(log=lambda *a, **k: None) -> dict:
     queued = bool(backlog) and queue_browser_reads(backlog)
     if not backlog:
         stop_drain()
+    _progress_update(browser_backlog=backlog, browser_queued=queued)
     return {"ok": True, "browser_backlog": backlog, "browser_queued": queued, "read": res}
 
 
@@ -834,110 +871,152 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     grounding_text = profile + "\n" + notes
 
     # 1) fetch (sequential + polite), cache every outcome; closed adverts skip the AI entirely
+    _progress_update(
+        running=True, phase="fetching", total=len(wanted), done=0, read=0,
+        needs_browser=0, failed=0, ai_errors=0, over_cap=len(over_cap),
+        provider=(key if ai else "rules"), current="", last_error="", note="",
+        browser_backlog=0, browser_queued=False,
+        started_at=time.monotonic(), finished_at=None,
+    )
     ready, needs_browser, failed = [], [], []
     closed = 0
-    for j in wanted:
-        f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
-        if f.status == "closed":
-            c.commit()  # tools.mark_closed writes via its own connection
-            from . import tools
-            evidence = f.note or "HTTP 404/410 on the job URL"
-            res = tools.mark_closed(j["job_id"], evidence, url=j.get("url"), source="fetch")
-            if res.get("ok"):
-                closed += 1
-            else:
-                failed.append((j, Fetched(origin=f.origin, status="failed", note=res.get("error", "could not record closure"))))
-            continue
-        _cache_put(c, j["job_id"], f)
-        if f.status == "ok" or (f.status == "thin" and len(f.text) >= 200):
-            ready.append((j, f))
-        elif f.status in ("needs_browser", "blocked"):
-            needs_browser.append((j, f))
-        else:
-            failed.append((j, f))
-    c.commit()
-
-    # 2) read (AI in 1-2 threads; rules inline)
-    def one(item):
-        j, f = item
-        if not ai:
-            return j, f, rules_read(j, f.text, prefs, profile), "auto-read:rules", None
-        try:
-            raw = prov.json(build_prompt(j, f.text, profile, notes, feedback), timeout=int(rc["timeout"]))
-            return j, f, validate(raw, grounding_text, rc), f"auto-read:{key}", None
-        except Exception as e:
-            # The AI is configured but failed: leave the role unread and try again next run. A keyword
-            # guess recorded here used to override scores (e.g. "matches 2/2 skills" -> 90%).
-            return j, f, None, "ai-error", f"{key} failed: {e}"[:160]
-
-    with ThreadPoolExecutor(max_workers=rc["max_concurrency"] if ai else 1) as ex:
-        results = list(ex.map(one, ready))
-
-    # 3) record as reviews, rescore once, measure promotions
-    rcon = c   # one connection for every write here: a second one would wait on this one's transaction
-    errors = [(j, err) for j, f, r, method, err in results if r is None]
-    ai_errors = len(errors)
-    results = [x for x in results if x[2] is not None]     # failed AI reads are not recorded: retried next run
-    pre = {j["job_id"]: j["score"] for j, *_ in results}
-    for j, f, r, method, err in results:
-        gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
-        label = method.split(":", 1)[1]
-        reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
-        rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
-                              "--haves=" + ";".join(r["haves"]), "--gaps=" + ";".join(gaps[:8])])
-        c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                  (j["job_id"], method, key if method != "auto-read:rules" else "rules", r["likelihood"], r["reason"],
-                   json.dumps(r["essential_missing"]), json.dumps(r["red_flags"]), json.dumps(r["dropped_haves"]),
-                   r["salary_found"], r["workstyle_found"], r["closing_date"], j["score"], None, now()))
-    c.commit()
-    if results:
-        _quiet(rescore_db.rescore, rcon)
-    promoted = dropped = 0
-    for j, *_ in results:
-        row = c.execute("SELECT score, excluded FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
-        post = 0 if (row is None or row["excluded"]) else row["score"]
-        c.execute("UPDATE advert_reads SET post_score=? WHERE job_id=?", (post, j["job_id"]))
-        was, now_on = pre[j["job_id"]] >= bar, post >= bar
-        promoted += 1 if now_on and not was else 0
-        dropped += 1 if was and not now_on else 0
-    c.commit()
-
-    n = len(results)
-    bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
-    if closed:
-        bits.append(f"{closed} closed")
-    n_skip = int(skipped.get("too_far") or 0)
-    if n_skip:
-        why = f" ({'; '.join(skipped.get('examples') or [])})" if skipped.get("examples") else ""
-        bits.append(f"{n_skip} skipped: office days too far{why}")
-    if failed:
-        bits.append(f"{len(failed)} fetch failed")
-    if over_cap:
-        bits.append(f"{len(over_cap)} over today's cap of {rc['daily_cap']} (read tomorrow)")
-    if ai_errors:
-        bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
-    if limit and len(cands) > limit:
-        bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
-    if trigger in ("after run", "auto", "daily", "dashboard"):
-        # size the hand-off by the whole backlog, not only what THIS run newly found blocked (that left a
-        # backlog untouched on quiet days)
-        backlog = len(needs_browser_list(limit=0, prefs=prefs))
-        if backlog and queue_browser_reads(backlog, prefs):
-            bits.append(f"browser reads handed to Claude in Chrome ({backlog} waiting, {rc['browser_batch']} per sweep)")
-    bits.append(f"via {key if ai else 'rules (no AI)'}")
-    note = ", ".join(bits)
-    status = "warn" if (ai_errors or failed) else "ok"
     try:
-        automation.log_run(automation.conn(), "advert_read", n, promoted, note[:300], status, trigger, started, now())
-    except Exception:
-        pass
-    log(f"Advert reading: {note}")
-    return {"read": n, "promoted": promoted, "dropped": dropped, "closed": closed, "needs_browser": len(needs_browser),
-            "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
-            "provider": key if ai else "rules", "note": note, "candidates": len(cands),
-            "skipped_too_far": n_skip,
-            "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
-                      "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
+        for idx, j in enumerate(wanted, 1):
+            lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
+            _progress_update(current=lbl)
+            f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
+            if f.status == "closed":
+                c.commit()  # tools.mark_closed writes via its own connection
+                from . import tools
+                evidence = f.note or "HTTP 404/410 on the job URL"
+                res = tools.mark_closed(j["job_id"], evidence, url=j.get("url"), source="fetch")
+                if res.get("ok"):
+                    closed += 1
+                else:
+                    failed.append((j, Fetched(origin=f.origin, status="failed", note=res.get("error", "could not record closure"))))
+                _progress_update(done=idx, needs_browser=len(needs_browser), failed=len(failed))
+                continue
+            _cache_put(c, j["job_id"], f)
+            if f.status == "ok" or (f.status == "thin" and len(f.text) >= 200):
+                ready.append((j, f))
+            elif f.status in ("needs_browser", "blocked"):
+                needs_browser.append((j, f))
+            else:
+                failed.append((j, f))
+            _progress_update(done=idx, needs_browser=len(needs_browser), failed=len(failed))
+        c.commit()
+
+        # 2) read (AI in 1-2 threads; rules inline)
+        _progress_update(phase="reading", total=len(ready), done=0, current="", started_at=time.monotonic())
+        read_done = [0]
+        read_ok = [0]
+        read_err = [0]
+
+        def one(item):
+            j, f = item
+            lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
+            _progress_update(current=lbl)
+            if not ai:
+                out = (j, f, rules_read(j, f.text, prefs, profile), "auto-read:rules", None)
+            else:
+                try:
+                    raw = prov.json(build_prompt(j, f.text, profile, notes, feedback), timeout=int(rc["timeout"]))
+                    out = (j, f, validate(raw, grounding_text, rc), f"auto-read:{key}", None)
+                except Exception as e:
+                    # The AI is configured but failed: leave the role unread and try again next run. A keyword
+                    # guess recorded here used to override scores (e.g. "matches 2/2 skills" -> 90%).
+                    out = (j, f, None, "ai-error", f"{key} failed: {e}"[:160])
+            with _PROGRESS_LOCK:
+                read_done[0] += 1
+                if out[2] is not None:
+                    read_ok[0] += 1
+                else:
+                    read_err[0] += 1
+                    _PROGRESS["last_error"] = out[4] or ""
+                _PROGRESS["done"] = read_done[0]
+                _PROGRESS["read"] = read_ok[0]
+                _PROGRESS["ai_errors"] = read_err[0]
+            return out
+
+        with ThreadPoolExecutor(max_workers=rc["max_concurrency"] if ai else 1) as ex:
+            results = list(ex.map(one, ready))
+
+        _progress_update(phase="saving", current="Updating scores & board…")
+
+        # 3) record as reviews, rescore once, measure promotions
+        rcon = c   # one connection for every write here: a second one would wait on this one's transaction
+        errors = [(j, err) for j, f, r, method, err in results if r is None]
+        ai_errors = len(errors)
+        results = [x for x in results if x[2] is not None]     # failed AI reads are not recorded: retried next run
+        pre = {j["job_id"]: j["score"] for j, *_ in results}
+        for j, f, r, method, err in results:
+            gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
+            label = method.split(":", 1)[1]
+            reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
+            rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
+                                  "--haves=" + ";".join(r["haves"]), "--gaps=" + ";".join(gaps[:8])])
+            c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (j["job_id"], method, key if method != "auto-read:rules" else "rules", r["likelihood"], r["reason"],
+                       json.dumps(r["essential_missing"]), json.dumps(r["red_flags"]), json.dumps(r["dropped_haves"]),
+                       r["salary_found"], r["workstyle_found"], r["closing_date"], j["score"], None, now()))
+        c.commit()
+        if results:
+            _quiet(rescore_db.rescore, rcon)
+        promoted = dropped = 0
+        for j, *_ in results:
+            row = c.execute("SELECT score, excluded FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
+            post = 0 if (row is None or row["excluded"]) else row["score"]
+            c.execute("UPDATE advert_reads SET post_score=? WHERE job_id=?", (post, j["job_id"]))
+            was, now_on = pre[j["job_id"]] >= bar, post >= bar
+            promoted += 1 if now_on and not was else 0
+            dropped += 1 if was and not now_on else 0
+        c.commit()
+
+        n = len(results)
+        bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
+        if closed:
+            bits.append(f"{closed} closed")
+        n_skip = int(skipped.get("too_far") or 0)
+        if n_skip:
+            why = f" ({'; '.join(skipped.get('examples') or [])})" if skipped.get("examples") else ""
+            bits.append(f"{n_skip} skipped: office days too far{why}")
+        if failed:
+            bits.append(f"{len(failed)} fetch failed")
+        if over_cap:
+            bits.append(f"{len(over_cap)} over today's cap of {rc['daily_cap']} (read tomorrow)")
+        if ai_errors:
+            bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
+        if limit and len(cands) > limit:
+            bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
+        if trigger in ("after run", "auto", "daily", "dashboard"):
+            # size the hand-off by the whole backlog, not only what THIS run newly found blocked (that left a
+            # backlog untouched on quiet days)
+            backlog = len(needs_browser_list(limit=0, prefs=prefs))
+            if backlog and queue_browser_reads(backlog, prefs):
+                bits.append(f"browser reads handed to Claude in Chrome ({backlog} waiting, {rc['browser_batch']} per sweep)")
+        bits.append(f"via {key if ai else 'rules (no AI)'}")
+        note = ", ".join(bits)
+        status = "warn" if (ai_errors or failed) else "ok"
+        try:
+            automation.log_run(automation.conn(), "advert_read", n, promoted, note[:300], status, trigger, started, now())
+        except Exception:
+            pass
+        _progress_update(
+            running=False, phase="done", done=len(ready), total=len(ready), read=n,
+            needs_browser=len(needs_browser), failed=len(failed), ai_errors=ai_errors,
+            last_error=(errors[0][1] if errors else ""), over_cap=len(over_cap),
+            current="", note=note, finished_at=time.monotonic(),
+        )
+        log(f"Advert reading: {note}")
+        return {"read": n, "promoted": promoted, "dropped": dropped, "closed": closed, "needs_browser": len(needs_browser),
+                "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
+                "provider": key if ai else "rules", "note": note, "candidates": len(cands),
+                "skipped_too_far": n_skip,
+                "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
+                          "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
+    except Exception as e:
+        _progress_update(running=False, phase="error", last_error=str(e)[:160], current="", finished_at=time.monotonic())
+        raise
 
 
 def _quiet(fn, *a, **kw):

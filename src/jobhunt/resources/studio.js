@@ -402,15 +402,90 @@
       $('job-reader').querySelector('button[aria-pressed]')?.click()
     }
   });
+  let _rpTimer = null;
+  function _fmtEta(s) {
+    if (s == null || !isFinite(s) || s <= 0) return '';
+    if (s < 60) return `~${Math.round(s)}s left`;
+    const m = Math.floor(s / 60), r = Math.round(s % 60);
+    return r ? `~${m}m ${r}s left` : `~${m}m left`;
+  }
+  function _renderReadProgress(st) {
+    const box = $('dg-progress'), btn = document.querySelector('[data-read-all]');
+    if (!box || !st) return;
+    if (!st.running && st.phase === 'idle') { box.hidden = true; return; }
+    box.hidden = false;
+    const pct = Math.max(0, Math.min(100, Number(st.pct || 0)));
+    const total = Number(st.total || 0), done = Number(st.done || 0);
+    const eta = _fmtEta(st.eta_s), el = st.elapsed_s ? `${st.elapsed_s}s` : '';
+    let title = '';
+    if (st.running) {
+      if (st.phase === 'fetching') title = total ? `Fetching adverts: ${done} of ${total}` : 'Checking unread adverts…';
+      else if (st.phase === 'reading') title = total ? `Reading adverts: ${done} of ${total}` : 'Reading adverts…';
+      else if (st.phase === 'saving') title = 'Updating scores and board…';
+      else title = 'Reading unread adverts…';
+      if (eta) title += ` · ${eta}`;
+      else if (el) title += ` · ${el} elapsed`;
+      if (btn) { btn.disabled = true; btn.textContent = total ? `Reading ${done}/${total} (${pct}%)` : 'Reading…'; }
+    } else if (st.phase === 'error') {
+      title = 'Advert reading stopped with an error';
+      if (btn) { btn.disabled = false; btn.textContent = 'Retry read unread'; }
+    } else {
+      const bits = [`${st.read || 0} read`];
+      if (st.needs_browser) bits.push(`${st.needs_browser} need browser`);
+      if (st.ai_errors) bits.push(`${st.ai_errors} AI error${st.ai_errors === 1 ? '' : 's'}`);
+      if (st.over_cap) bits.push(`${st.over_cap} over daily cap`);
+      title = `Finished: ${bits.join(' · ')}`;
+      if (btn) { btn.disabled = false; btn.textContent = 'Read all unread'; }
+    }
+    const subBits = [];
+    if (st.running && st.current) subBits.push(st.current);
+    if (st.provider) subBits.push(`via ${st.provider}`);
+    const stalled = st.running && Number(st.elapsed_s || 0) >= 45 && done === 0;
+    const errText = st.last_error ? st.last_error.replace(/\s+/g, ' ').slice(0, 110) : '';
+    const acts = [];
+    if (st.ai_errors || st.phase === 'error' || stalled) {
+      acts.push('<a href="/automations#ai-models">Switch AI model →</a>');
+    }
+    if (!st.running && (st.needs_browser || st.browser_backlog)) {
+      acts.push('<a href="/automations">Open Automations →</a>');
+    }
+    if (!st.running && st.phase === 'done') {
+      acts.push('<button type="button" data-dg-reload>Refresh matches</button>');
+    }
+    const leftNote = errText
+      ? `<span class="dg-prog-err">${esc(errText)}</span>`
+      : stalled
+        ? '<span class="dg-prog-err">Taking a while — provider may be slow or out of quota.</span>'
+        : `<span>${esc(subBits.join(' · ') || (st.note ? st.note.slice(0, 120) : ''))}</span>`;
+    box.innerHTML =
+      `<div class="dg-prog-top"><b>${esc(title)}</b><span class="dg-prog-pct">${pct}%</span></div>` +
+      `<div class="dg-bar"><div class="dg-bar-fill" style="width:${pct}%"></div></div>` +
+      `<div class="dg-prog-sub">${leftNote}<span class="dg-prog-act">${acts.join('')}</span></div>`;
+  }
+  async function _pollReadProgress(once) {
+    if (_rpTimer) { clearTimeout(_rpTimer); _rpTimer = null; }
+    try {
+      const r = await fetch('/read-progress', {cache: 'no-store'});
+      if (!r.ok) return;
+      const st = await r.json();
+      _renderReadProgress(st);
+      if (st.running) _rpTimer = setTimeout(() => _pollReadProgress(false), 2000);
+    } catch (_) {}
+  }
+  document.addEventListener('click', ev => {
+    if (ev.target instanceof Element && ev.target.closest('[data-dg-reload]')) location.reload();
+  });
   document.addEventListener('click', async ev => {   // 'Read all unread' on the morning digest card
     const b = ev.target instanceof Element && ev.target.closest('[data-read-all]');
     if (!b) return;
     ev.preventDefault();
     if (await post({action: 'read_all'}, b)) {
-      b.textContent = 'Reading… (blocked ones go to Claude in Chrome)';
-      toast('Reading all unread adverts - the blocked ones are handed to Claude in Chrome in batches');
+      b.textContent = 'Reading…';
+      _renderReadProgress({running: true, phase: 'fetching', total: 0, done: 0, pct: 0, elapsed_s: 0});
+      _pollReadProgress(false);
     } else b.disabled = false
   });
+  _pollReadProgress(true);
   document.addEventListener('click', ev => {   // the morning digest card opens the role in Discover
     const a = ev.target instanceof Element && ev.target.closest('[data-digest-job]');
     const i = a ? roles.findIndex(j => j.id === a.dataset.digestJob) : -1;
