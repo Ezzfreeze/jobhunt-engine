@@ -185,6 +185,41 @@ def update_cv(a, input_fn=input, out=print) -> int:
     return 0
 
 
+def set_ai(a, input_fn=input, out=print) -> int:
+    from . import ai_routing
+    old = profile.load_prefs()
+    task = a.task
+    spec = a.spec
+    try:
+        if task == "default":
+            new, errs = profile.apply_ai_routing(old, default=ai_routing.validate_spec(spec), tasks=None)
+        elif task in ai_routing.TASK_KEYS:
+            new, errs = profile.apply_ai_routing(old, tasks={task: None if spec == "default" else ai_routing.validate_spec(spec)})
+        else:
+            out("unknown task " + repr(task) + " - use default or: " + ", ".join(ai_routing.TASK_KEYS))
+            return 2
+    except ValueError as exc:
+        out("  ! " + str(exc))
+        return 2
+    if errs:
+        for err in errs:
+            out("  ! " + err)
+        return 2
+    diff = profile.settings_diff(old, new)
+    if not diff:
+        out("No change.")
+        return 0
+    out("Proposed AI routing changes:")
+    for line in diff:
+        out("  " + line)
+    if not _confirm(a, "Save?", input_fn):
+        out("Nothing saved.")
+        return 1
+    profile.save_prefs(new, f"`jobhunt ai set {task} {spec}`")
+    out("Saved (undo with `jobhunt profile history` / `restore`).")
+    return 0
+
+
 def run(a, input_fn=input, out=print) -> int:
     act = getattr(a, "pact", None) or "show"
     if act == "show":

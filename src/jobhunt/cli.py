@@ -1,13 +1,14 @@
-"""`jobhunt` command line.
+"""Legwork command line (`legwork` or `jobhunt`).
 
-    jobhunt setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
-    jobhunt init                 plain setup with flags (no AI)
-    jobhunt demo                 explore with fictional data
-    jobhunt run                  harvest + score + report (the daily job)
-    jobhunt serve                open the dashboard
-    jobhunt mcp                  let your AI assistant drive it (MCP server)
+    legwork setup                first-run wizard: finds your AI tools, reads your CV, connects MCP
+    legwork init                 plain setup with flags (no AI)
+    legwork demo                 explore with fictional data
+    legwork run                  harvest + score + report (the daily job)
+    legwork serve                open the dashboard
+    legwork mcp                  let your AI assistant drive it (MCP server)
 
-Run `jobhunt <command> -h` for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
+Legwork does the legwork. You make the call.
+Run `legwork <command> -h` (or `jobhunt <command> -h`) for details. Your data lives in ~/.jobhunt (or $JOBHUNT_HOME).
 """
 from __future__ import annotations
 
@@ -73,12 +74,18 @@ def cmd_profile(a):
 
 
 def cmd_ai(a):
-    from . import ai_detect
-    tools = ai_detect.detect(check_cli_connections=True)
-    if a.json:
-        _print_json([t.as_dict() for t in tools])
+    from . import ai_detect, ai_routing
+    if getattr(a, "aiact", None) == "set":
+        from . import profile_cli
+        return profile_cli.set_ai(a)
+    prefs = __import__("jobhunt.score", fromlist=["load_prefs"]).load_prefs()
+    rows = ai_routing.routing_table(prefs)
+    if getattr(a, "json", False):
+        _print_json(rows)
         return 0
-    print(ai_detect.table(tools))
+    print("AI routing (task | model | why)")
+    for row in rows:
+        print(f"{row['task']:<18} {row['model']:<34} {row['why']}")
     return 0
 
 
@@ -86,7 +93,7 @@ def cmd_demo(a):
     from . import demo
     real = paths.home()
     res = demo.build(a.home)
-    print(f"Demo home: {res['home']}  (your own JobHunt home, {real}, is untouched)")
+    print(f"Demo home: {res['home']}  (your own Legwork home, {real}, is untouched)")
     if a.no_serve:
         print(f"Open it later with:  JOBHUNT_HOME={res['home']} jobhunt serve")
         return 0
@@ -112,7 +119,7 @@ def cmd_run(a):
     log_f = None
     if a.log:
         log_f = open(paths.run_log(), "a", encoding="utf-8")
-        log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] JobHunt daily run start\n")
+        log_f.write(f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] Legwork daily run start\n")
     try:
         if a.seed_only:
             from . import run_daily
@@ -151,15 +158,21 @@ def cmd_board(a):
     if not rows:
         print("Board is empty - run `jobhunt run` (or `jobhunt demo` to look around).")
     for r in rows:
-        like = f"{r['likelihood']}%" if r["likelihood"] is not None else "-"
-        print(f"[{r['score']:>3}] {r['job_id']}  {str(r['title'])[:42]:42} {str(r['company'])[:22]:22} "
-              f"{str(r['workstyle'] or ''):7} like {like:>4}  {r['pay'] or ''}")
+        factors = r.get("ranking_factors") or {}
+        factor_text = (f"fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · loc {factors.get('location', 0)} · "
+                       f"speed {factors.get('speed', 0)} · track {factors.get('track_bonus', 0)}")
+        print(f"{r['likelihood_label']:>12} {r['job_id']}  {str(r['title'])[:42]:42} {str(r['company'])[:22]:22} "
+              f"{str(r['workstyle'] or ''):7}  {r['pay'] or ''}  [{factor_text}]")
     return 0
 
 
 def cmd_job(a):
     from . import tools
-    _print_json(tools.get_job(a.job_id))
+    from .score import ranking_factors
+    job = tools.get_job(a.job_id)
+    if "error" not in job:
+        job["ranking_factors"] = ranking_factors(job)
+    _print_json(job)
     return 0
 
 
@@ -326,7 +339,7 @@ def cmd_read(a):
             print(json.dumps(rows, indent=1, ensure_ascii=False))
         else:
             for r in rows:
-                print(f"  {r['job_id']}  {r['score']:>3}  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
+                print(f"  {r['job_id']}  est. {r.get('likelihood', '—')}%  {str(r['title'])[:50]}  ({r['company']})  {r['url']}")
             print(f"{len(rows)} role(s) need a browser read.")
         return 0
     res = advert_read.run(limit=a.limit, job_id=a.job, provider=a.provider, trigger="cli", min_chars=a.min_chars,
@@ -336,11 +349,48 @@ def cmd_read(a):
         return 0
     print(f"Read {res['read']} advert(s) with {res['provider']} - {res['note']}")
     for j in res["jobs"]:
-        print(f"  {j['job_id']}  quick score {j['pre']:>3} -> likelihood {j['likelihood']:>3}%  {str(j['title'])[:50]}  ({j['method']})")
+        print(f"  {j['job_id']}  {j['likelihood']:>3}% likely  {str(j['title'])[:50]}  ({j['method']})")
     if res["needs_browser"]:
         print(f"  {res['needs_browser']} need a browser read (LinkedIn/Indeed/bot checks) - use Apply/your AI, or open them yourself.")
     if not res["read"] and not res["candidates"]:
         print("Nothing to read: every role that could reach the board has already been read.")
+    return 0
+
+
+def cmd_commute(a):
+    """Show what the commute check makes of the open roles (or one job with --job)."""
+    from . import commute, db, score
+    prefs = score.load_prefs()
+    jid = getattr(a, "job", None)
+    c = db.init_db()
+    if jid:
+        rows = commute.classify_board(c, prefs, job_id=jid)
+        if not rows:
+            return _err(f"no job {jid!r}")
+    else:
+        rows = commute.classify_board(c, prefs)
+    if a.json:
+        _print_json(rows)
+        return 0
+    if not commute.enabled(prefs):
+        print("Commute check: OFF (location.commute_check = false in preferences.json).")
+    counts = commute.counts(rows, prefs)
+    if not rows:
+        print("No open roles to classify - run `jobhunt run` first.")
+        return 0
+    for r in rows:
+        v = commute.verdict_key(r.get("verdict"))
+        days = r.get("days_text") or "-"
+        place = r.get("place") or "-"
+        print(f"[{v:>10}] {r['job_id']}  {str(r.get('title'))[:40]:40} {str(r.get('company'))[:20]:20} "
+              f"{days:>12}  {place[:22]:22}  {r.get('reason')}")
+    order = ("too_far", "occasional", "local", "remote", "reachable", "unknown")
+    summary = ", ".join(f"{counts.get(k, 0)} {k}" for k in order if counts.get(k, 0))
+    print(f"\n{len(rows)} open role(s): {summary or 'nothing classified'}")
+    skipped = counts.get("too_far", 0)
+    if skipped:
+        print(f"{skipped} role(s) are skipped before the AI read (office days too far). "
+              f"Switch off with location.commute_check = false in preferences.json.")
     return 0
 
 
@@ -351,6 +401,15 @@ def cmd_skip(a):
         return _err(res["error"])
     print(f"Skipped '{res['title']}' (feedback #{res['id']}). The advert reader will calibrate similar roles."
           f"  Undo: jobhunt feedback remove {res['id']}")
+    return 0
+
+
+def cmd_closed(a):
+    from . import tools
+    res = tools.mark_closed(a.job_id, a.evidence, url=a.url, source=a.source)
+    if not res.get("ok"):
+        return _err(res["error"])
+    print(f"Closed '{res['title']}' at {res['company']}: {res['evidence']}")
     return 0
 
 
@@ -376,7 +435,7 @@ def cmd_review(a):
     res = tools.record_review(a.job_id, a.likelihood, a.reason, _semi(a.haves), _semi(a.gaps))
     if "error" in res:
         return _err(res["error"])
-    print(f"{a.job_id}: likelihood {res['likelihood']}% -> score {res['new_score']}"
+    print(f"{a.job_id}: {res['likelihood']}% likely"
           + ("" if res["on_board"] else " (off the board)"))
     return 0
 
@@ -399,6 +458,27 @@ def cmd_outcome(a):
     if res.get("prep") == "building":
         print(f"  building an interview prep pack in the background - `jobhunt prep {res['app_id']}` or /prep/{res['app_id']}")
     return 0
+
+
+def cmd_confirm_applied(a):
+    from . import tools
+    res = tools.confirm_applied(a.app_id, a.source, a.ref, a.date, a.note)
+    if "error" in res:
+        return _err(res["error"])
+    if res.get("duplicate"):
+        print(f"#{res['app_id']} already recorded from that message ({res.get('stage')}) - nothing changed")
+        return 0
+    print(f"#{res['app_id']} recorded as {res['stage']} from {res.get('source', a.source)} evidence {res.get('ref', a.ref)}")
+    return 0
+
+
+def cmd_detect_applied(a):
+    from . import confirmations
+    res = confirmations.scan_imap(days=a.days, dry_run=a.dry_run, trigger="cli")
+    print(res.get("note", ""))
+    if res.get("moved"):
+        print("Moved: " + "; ".join(f"#{r['app_id']} {r['title']} @ {r['company']}" for r in res["moved"]))
+    return 0 if res.get("status") == "ok" else 1
 
 
 def cmd_applications(a):
@@ -434,6 +514,40 @@ def cmd_stats(a):
     return 0
 
 
+def cmd_insights(a):
+    from . import holdback
+    res = holdback.insights(days=a.days)
+    if a.json:
+        _print_json(res)
+        return 0
+    if res["empty"]:
+        print(f"Not enough real advert reads yet - {res['reads']} in the last {res['days']} days "
+              f"(need {res['min_reads']}).")
+        return 0
+    print(f"What's holding you back - based on {res['reads']} reads in the last {res['days']} days:")
+    for i, t in enumerate(res["themes"], 1):
+        print(f"{i}. {t['label']} - {t['count']} role(s), average likelihood {t['avg']}%, mostly {t['track']}")
+        if t["examples"]:
+            print("   examples: " + "; ".join(t["examples"]))
+        print(f"   [{t['next_step']['type']}] {t['next_step']['text']}")
+    return 0
+
+
+def cmd_track_record(a):
+    from . import score, track_record
+    prefs = score.load_prefs()
+    c = track_record.conn()
+    try:
+        model = track_record.load_model(c, force=bool(a.recompute), prefs=prefs)
+    finally:
+        c.close()
+    if a.json:
+        _print_json(model)
+    else:
+        print(track_record.report_text(model, prefs=prefs))
+    return 0
+
+
 def cmd_tasks(a):
     from . import db
     c = db.init_db()
@@ -453,6 +567,44 @@ def cmd_sweep_log(a):
               (automation.now(), "sweep:" + a.key))
     c.commit()
     print(f"logged {a.key}: found {a.found}, new {a.new}")
+    return 0
+
+
+def cmd_alerts(a):
+    """`jobhunt alerts setup` prints pre-filled search links; `jobhunt alerts filters` writes the XML."""
+    from . import alert_setup, score
+    prefs = score.load_prefs()
+    act = getattr(a, "aact", None) or "setup"
+    if act == "imap":
+        from . import alerts_cli
+        return alerts_cli._imap(a)
+    if act == "filters":
+        xml = alert_setup.gmail_filters_xml(prefs, getattr(a, "label", None) or alert_setup.DEFAULT_LABEL)
+        out = getattr(a, "out", None)
+        if out:
+            p = Path(out).expanduser()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(xml, encoding="utf-8")
+            print(f"Wrote {p}")
+            print("Import it in Gmail: Settings > Filters and Blocked Addresses > Import filters.")
+        else:
+            print(xml, end="")
+        return 0
+    groups = alert_setup.links_by_site(prefs)
+    if not groups:
+        print("No main-track titles in your preferences yet - add some on the Profile page, then try again.")
+        return 0
+    for g in groups:
+        s = g["site"]
+        print(f"\n{s['name']}  -  {s['url']}")
+        print(f"  {s['howto']}")
+        if s.get("max_alerts"):
+            print(f"  Max {s['max_alerts']} alerts.")
+        for l in g["links"]:
+            tag = "remote" if l["remote"] else "local "
+            print(f"  [{tag}] {l['query']}: {l['url']}")
+    print("\nThen run `jobhunt alerts filters --out gmail-filters.xml` and import it in Gmail "
+          "(Settings > Filters and Blocked Addresses > Import filters).")
     return 0
 
 
@@ -497,7 +649,7 @@ def cmd_open_ai(a):
 
 def cmd_doctor(a):
     from . import ops
-    print(f"jobhunt {__version__}  home: {paths.home()}\n")
+    print(f"Legwork {__version__}  home: {paths.home()}\n")
     return ops.doctor(network=not a.offline)
 
 
@@ -592,8 +744,9 @@ def _semi(v):
 
 # ------------------------------------------------------------------ parser
 def build_parser():
-    ap = argparse.ArgumentParser(prog="jobhunt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", action="version", version=f"jobhunt {__version__}")
+    prog = "legwork" if (sys.argv and Path(sys.argv[0]).stem.lower() == "legwork") else "jobhunt"
+    ap = argparse.ArgumentParser(prog=prog, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"Legwork {__version__}")
     sub = ap.add_subparsers(dest="cmd", metavar="<command>")
 
     def add(name, fn, help_, **kw):
@@ -621,7 +774,7 @@ def build_parser():
 
     p = add("setup", cmd_setup, "First-run wizard: detect AI tools, read your CV, optional interview, connect MCP")
     p.add_argument("--cv", metavar="FILE", help="your CV (.pdf/.docx/.txt)")
-    p.add_argument("--provider", help="AI to read the CV: claude|codex|gemini|antigravity|ollama|none (default: best found)")
+    p.add_argument("--provider", help="AI to read the CV and set as default: claude|codex|gemini|antigravity|ollama|none (default: best found)")
     p.add_argument("--model", help="model name for the chosen AI (e.g. an Ollama model)")
     p.add_argument("--interview", action="store_true", default=None, help="run the optional interview")
     p.add_argument("--no-interview", dest="interview", action="store_false")
@@ -647,8 +800,17 @@ def build_parser():
     q = ps.add_parser("restore", help="put a saved version back (current state is saved first)")
     q.add_argument("ts"); q.add_argument("--yes", "-y", action="store_true")
 
-    p = add("ai", cmd_ai, "List the AI tools found on this computer and whether JobHunt is connected")
-    p.add_argument("--json", action="store_true")
+    p = add("ai", cmd_ai, "Show or configure AI routing for every task")
+    p.add_argument("--json", action="store_true", help="print the routing table as JSON")
+    p.add_argument("--show", action="store_true", help="show routing table (same as bare `jobhunt ai`)")
+    ais = p.add_subparsers(dest="aiact", metavar="<action>")
+    ais.add_parser("show", help="print the routing table")
+    q = ais.add_parser("set", help="set the default or one task override")
+    q.add_argument("task", help="default or one of the routing task keys")
+    q.add_argument("spec", help="provider key, ollama:model, rules/template, or openai-compat JSON")
+    q.add_argument("--yes", "-y", action="store_true", help="skip the confirmation prompt")
+    q.set_defaults(fn=cmd_ai)
+    p.set_defaults(aiact="show", fn=cmd_ai)
 
     p = add("demo", cmd_demo, "Build a fictional demo in its own home and open the dashboard")
     p.add_argument("--home", help="demo folder (default ~/.jobhunt-demo)")
@@ -685,11 +847,11 @@ def build_parser():
     p.add_argument("--allow-remote-chat", action="store_true",
                    help="allow the chat panel when --host is not 127.0.0.1 (not recommended)")
 
-    p = add("board", cmd_board, "List open roles above the bar")
+    p = add("board", cmd_board, "List open roles by likelihood above the existing eligibility bar")
     p.add_argument("--limit", type=int, default=20); p.add_argument("--track", choices=("dream", "stopgap"))
     p.add_argument("--min-score", type=int); p.add_argument("--json", action="store_true")
 
-    p = add("job", cmd_job, "Show one job in full (advert text, score reasons, reviews)")
+    p = add("job", cmd_job, "Show one job in full (advert, likelihood, ranking factors and reviews)")
     p.add_argument("job_id")
 
     p = add("cv", cmd_cv, "Build a CV (DOCX + PDF), tailored to a job if you give its id")
@@ -705,8 +867,7 @@ def build_parser():
     p.add_argument("--tone", choices=("warm", "direct", "formal"))
     p.add_argument("--length", choices=("short", "standard", "long"))
     p.add_argument("--angle", help='what to lead with, e.g. "the reporting automation" (only if your facts back it)')
-    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: preferences cover.provider, "
-                                      "else review.provider, else your hand-off AI)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|template (default: AI routing for cover_letters)")
     p.add_argument("--template", help="match this CV design (see `jobhunt templates`)")
     p.add_argument("--palette", help="colour palette for the template")
     p.add_argument("--force", action="store_true", help="replace a letter you edited by hand")
@@ -735,8 +896,7 @@ def build_parser():
     p = add("read", cmd_read, "Read full adverts with your AI and rescore (runs automatically after every run)")
     p.add_argument("--limit", type=int, help="read at most N adverts this time")
     p.add_argument("--job", metavar="JOB_ID", help="read just this job (even if already read)")
-    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: preferences review.provider, "
-                                      "else your hand-off AI)")
+    p.add_argument("--provider", help="claude|codex|gemini|antigravity|ollama|rules (default: AI routing for reads)")
     p.add_argument("--min-chars", type=int, help="treat a harvested description at least this long as the full advert")
     p.add_argument("--needs-browser", action="store_true",
                    help="list roles whose adverts block plain fetches (for a browser read by your AI)")
@@ -744,10 +904,19 @@ def build_parser():
                    help="show read coverage: unread / need the browser / read today / failed")
     p.add_argument("--json", action="store_true")
 
+    p = add("commute", cmd_commute, "Check office days against your commute (what the board skips and why)")
+    p.add_argument("--job", metavar="JOB_ID", help="classify just this job")
+    p.add_argument("--json", action="store_true")
+
     p = add("skip", cmd_skip, "'Not for me': take a role off the board and say why (teaches the advert reader)")
     p.add_argument("job_id"); p.add_argument("--reason", help="one line, e.g. 'people-manager role'")
     p.add_argument("--chip", action="append", help="wrong level | people-manager role | wrong sector | too far | "
                                                   "pay too low | not my skills (repeatable)")
+
+    p = add("closed", cmd_closed, "Record a filled, expired or closed advert with evidence")
+    p.add_argument("job_id"); p.add_argument("--evidence", required=True, help="short exact quote from the page")
+    p.add_argument("--url", help="page that showed the closure")
+    p.add_argument("--source", choices=("browser", "fetch", "person"), default="browser")
 
     p = add("feedback", cmd_feedback, "List or remove your 'not for me' feedback (removing puts the job back)")
     fs = p.add_subparsers(dest="fact", metavar="<action>")
@@ -773,6 +942,14 @@ def build_parser():
     p.add_argument("--date"); p.add_argument("--source", default="", help='where it came from, e.g. "gmail"')
     p.add_argument("--ref", default="", help="message id or other evidence"); p.add_argument("--note", default="")
 
+    p = add("confirm-applied", cmd_confirm_applied, "Record evidence that a prepared application was submitted")
+    p.add_argument("app_id", type=int); p.add_argument("--source", required=True, choices=("gmail", "imap"))
+    p.add_argument("--ref", required=True, help="confirmation email message ID")
+    p.add_argument("--date", help="email date (YYYY-MM-DD)"); p.add_argument("--note", default="")
+
+    p = add("detect-applied", cmd_detect_applied, "Detect application confirmations from your inbox over IMAP")
+    p.add_argument("--days", type=int, default=14); p.add_argument("--dry-run", action="store_true")
+
     p = add("applications", cmd_applications, "List your applications and their stage")
     p.add_argument("--limit", type=int, default=50); p.add_argument("--json", action="store_true")
 
@@ -783,6 +960,14 @@ def build_parser():
     p = add("stats", cmd_stats, "What is converting (from logged outcomes)")
     p.add_argument("--json", action="store_true")
 
+    p = add("insights", cmd_insights, "What's holding you back: the top gaps across every advert read")
+    p.add_argument("--days", type=int, default=30, help="look back this many days (default 30)")
+    p.add_argument("--json", action="store_true")
+
+    p = add("track-record", cmd_track_record, "Calibrated interview likelihood from your own outcomes")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--recompute", action="store_true", help="rebuild the cached model now")
+
     p = add("tasks", cmd_tasks, "Dashboard button queue (for your AI assistant to drain)")
     p.add_argument("--status", default="queued"); p.add_argument("--done", type=int, metavar="TASK_ID")
     p.add_argument("--fail", type=int, metavar="TASK_ID"); p.add_argument("--result", default="")
@@ -792,6 +977,16 @@ def build_parser():
     p.add_argument("new", type=int); p.add_argument("note", nargs="?", default="")
     p.add_argument("--status", default="ok", choices=("ok", "warn", "failed"))
 
+    p = add("alerts", cmd_alerts, "Set up free job-board email alerts and the Gmail filters file")
+    asub = p.add_subparsers(dest="aact", metavar="<action>")
+    asub.add_parser("setup", help="print pre-filled alert search links, grouped by site (default)")
+    q = asub.add_parser("filters", help="write a Gmail filters export to import in Gmail")
+    q.add_argument("--out", metavar="FILE", help="where to write the XML (default: print it)")
+    q.add_argument("--label", help="Gmail label to file alerts under (default Legwork/Alerts)")
+    q = asub.add_parser("imap", help="read the alert folder over IMAP now and import the roles it links to")
+    q.add_argument("--dry-run", action="store_true", help="show what would be imported; write nothing")
+    p.set_defaults(aact="setup", out=None, label=None, dry_run=False)
+
     p = add("dispatch", cmd_dispatch, "Hand queued dashboard tasks to your AI (status | kick [--dry-run] | finish)")
     p.add_argument("action", choices=("status", "kick", "finish"))
     p.add_argument("task_id", nargs="?", type=int); p.add_argument("status", nargs="?")
@@ -800,7 +995,7 @@ def build_parser():
     p.add_argument("--dry-run", action="store_true", help="kick: show the command, start nothing")
     p.add_argument("--no-chain", action="store_true", help="finish: don't start the next task")
 
-    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your JobHunt folder - "
+    p = add("open-ai", cmd_open_ai, "Open a session with your AI (e.g. Claude) in your Legwork folder - "
                                      "also the one-time 'trust this folder' step")
     p.add_argument("--ai", help="claude|codex|gemini|antigravity (default: your hand-off AI)")
     p.add_argument("--dry-run", action="store_true", help="show what would open; open nothing")
@@ -813,7 +1008,7 @@ def build_parser():
     g = p.add_mutually_exclusive_group()
     g.add_argument("--install", action="store_true"); g.add_argument("--remove", action="store_true")
 
-    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use JobHunt")
+    p = add("mcp", cmd_mcp, "Run the MCP server so an AI assistant (Claude etc.) can use Legwork")
     p.add_argument("--profile", default="full", choices=("full", "chat"),
                    help="chat = the restricted read/propose set used by the dashboard's Ask AI panel")
 
@@ -833,13 +1028,18 @@ def build_parser():
     p.add_argument("--open", action="store_true", help="open the prefilled GitHub form in your browser")
     add("where", cmd_where, "Show where your files live")
     from . import portals_cli
-    portals_cli.add_parser(add)
+    portals_cli.add_parser(add)   # `alerts imap` is registered with `alerts setup|filters` above
     from . import prep_cli
     prep_cli.add_parser(add)
     return ap
 
 
 def main(argv=None) -> int:
+    try:
+        from . import ai_routing
+        ai_routing.hydrate_user_env()
+    except Exception:
+        pass
     if hasattr(sys.stdout, "reconfigure"):
         try:  # £ signs and arrows on Windows consoles
             sys.stdout.reconfigure(encoding="utf-8")

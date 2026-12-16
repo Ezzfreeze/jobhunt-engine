@@ -29,6 +29,23 @@ def test_studio_progress(chat_server):
     c.close()
 
 
+def test_prepared_pipeline_mark_applied_resumes_dispatch(chat_server, monkeypatch):
+    from jobhunt import dispatch
+    client = chat_server(chat_on=False)
+    client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()
+    c = outcomes.conn()
+    jid = c.execute('SELECT job_id FROM jobs WHERE excluded=0 ORDER BY score DESC LIMIT 1').fetchone()[0]
+    app_id, = c.execute("INSERT INTO applications (job_id,title,company,url,applied_at,method,stage,updated_at) "
+                        "SELECT job_id,title,company,url,datetime('now'), 'claude','prepared',datetime('now') FROM jobs WHERE job_id=? "
+                        "RETURNING app_id", (jid,)).fetchone()
+    c.commit()
+    moved = []
+    monkeypatch.setattr(dispatch, 'on_application_moved', lambda aid: moved.append(aid))
+    assert client.post('/action', dict(action='pipeline_stage', app_id=app_id, from_stage='prepared', stage='applied'))[0] == 200
+    assert moved == [app_id]
+    c.close()
+
+
 def test_readonly_preview(chat_server):
     client = chat_server(read_only=True)
     client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()
@@ -48,7 +65,63 @@ def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
     from jobhunt.paths import resource
     js = resource("studio.js").read_text(encoding="utf-8")
     assert "dataset.read !== '0'" in js                      # read state comes from the board row
-    assert "live.filter(j => isRead(" in js                  # read roles ordered first on Today
+    assert "matches = [...live].sort" in js and "b.likelihood" in js  # one likelihood-first ranking on Today
     assert "jh-unread" in js and "'not read yet'" in js      # unread roles are labelled
+    assert "' pts'" not in js and "est. ${j.likelihood}%" in js
+    assert "Ranking factors:" in js
     assert "nfm jh-nfm" in js and "dataset.job = j.id" in js  # reuses the board's Not-for-me popup
     assert "new MutationObserver(() => route())" in js       # skipped roles vanish from Studio
+
+
+def test_legwork_entrypoint_and_dashboard_brand(chat_server):
+    """Both `legwork` and `jobhunt` entry points exist in pyproject, and the dashboard renders Legwork + logo + favicon."""
+    from pathlib import Path
+    from jobhunt.paths import resource
+    root = Path(__file__).resolve().parents[1]
+    toml_text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    try:
+        import tomllib
+        scripts = tomllib.loads(toml_text)["project"]["scripts"]
+    except ImportError:  # Python 3.10
+        scripts_block = re.search(r"\[project\.scripts\](.*?)(?:\n\[|\Z)", toml_text, re.S).group(1)
+        scripts = dict(re.findall(r'^(\w+)\s*=\s*"([^"]+)"', scripts_block, re.M))
+    assert scripts.get("legwork") == "jobhunt.cli:main"
+    assert scripts.get("jobhunt") == "jobhunt.cli:main"
+
+    brand_svgs = ("logo-mark.svg", "logo-mark-light.svg", "logo-mark-mono.svg", "logo-mark-mono-white.svg",
+                  "logo-wordmark.svg", "logo-wordmark-light.svg", "favicon.svg")
+    for name in (*brand_svgs, "brand.md"):
+        pkg_copy = resource(f"brand/{name}").read_text(encoding="utf-8")
+        doc_copy = (root / "docs" / "brand" / name).read_text(encoding="utf-8")
+        assert pkg_copy == doc_copy and pkg_copy.strip()
+
+    mark_path = re.search(r'<path d="([^"]+)"', resource("brand/logo-mark.svg").read_text(encoding="utf-8")).group(1)
+    for svg_name in brand_svgs:
+        assert mark_path in resource(f"brand/{svg_name}").read_text(encoding="utf-8")
+    assert 'fill="#000000"' in resource("brand/logo-mark-mono.svg").read_text(encoding="utf-8")
+    assert 'fill="#ffffff"' in resource("brand/logo-mark-mono-white.svg").read_text(encoding="utf-8")
+    assert 'fill="#e8f3dc"' in resource("brand/logo-mark-light.svg").read_text(encoding="utf-8")
+    assert 'fill="#edf4eb"' in resource("brand/logo-wordmark-light.svg").read_text(encoding="utf-8")
+
+    client = chat_server(chat_on=False)
+    status, raw = client.get("/")
+    html = raw.decode("utf-8")
+    assert status == 200
+    assert "Legwork" in html and "· Legwork</title>" in html
+    assert 'class="lw-mark"' in html and mark_path in html
+    # theme CSS may be inline or in the versioned /assets/*.css the page links to
+    css = html
+    for href in re.findall(r'href="(/assets/[^"]+\.css[^"]*)"', html):
+        a_status, a_raw = client.get(href)
+        assert a_status == 200, href
+        css += a_raw.decode("utf-8")
+    assert "prefers-color-scheme:dark" in css and "html:not([data-theme=light])" in css
+    assert "html[data-theme=dark]" in css and ".lw-mark>rect{fill:var(--lw-bg)}" in css
+    assert 'href="/favicon.svg"' in html
+    assert "· JobHunt</title>" not in html and ">JobHunt</a>" not in html
+
+    f_status, fav = client.get("/favicon.svg")
+    assert f_status == 200 and mark_path.encode("utf-8") in fav
+    for svg_name in brand_svgs:
+        m_status, asset = client.get(f"/brand/{svg_name}")
+        assert m_status == 200 and mark_path.encode("utf-8") in asset

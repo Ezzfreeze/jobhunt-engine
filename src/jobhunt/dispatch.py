@@ -4,11 +4,11 @@ Clicking **Apply** on the board, or **Run** on an AI-run sweep (Gmail, Reed, Ind
 job-alert emails), queues an ``agent_tasks`` row *and* calls :func:`kick`, which starts the next
 queued task in the user's AI:
 
-* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "JobHunt: ..." <prompt>``,
+* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "Legwork: ..." <prompt>``,
   a background session the user can watch or join with ``claude attach <id>``. It can drive
   Chrome, so it can prepare an application in the browser (and stops before Submit).
 * **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
-  ``<home>/data/worker_logs/``. They work through the JobHunt MCP tools and the ``jobhunt`` CLI;
+  ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``jobhunt`` CLI;
   without a browser they prepare materials only (tailored CV + answers), never the form.
 
 One task at a time (they may share a browser). After a failed hand-off we back off for
@@ -16,7 +16,7 @@ One task at a time (they may share a browser). After a failed hand-off we back o
 row in the Automations run log. ``jobhunt dispatch status|kick|finish`` drives it by hand.
 
 The assistant must never submit anything: prompts carry the hard rules, and nothing in
-JobHunt can press a final Submit.
+Legwork can press a final Submit.
 """
 from __future__ import annotations
 
@@ -51,16 +51,57 @@ def notes_path() -> Path:
     return paths.profile_dir() / "notes.md"
 
 
+def cli_hint() -> str:
+    """Where the jobhunt CLI lives. Hand-off sessions often start without the app's venv on PATH and
+    used to spend minutes searching the disk for it, so the prompt names it outright."""
+    import sys
+    exe = Path(sys.executable)
+    for name in ("jobhunt.exe", "jobhunt"):
+        cand = exe.parent / name
+        if cand.exists():
+            return (f"The jobhunt CLI is {cand.as_posix()} - it may not be on PATH, so call it by that full "
+                    "path (or use the Legwork MCP tools); do not search the disk for it.")
+    return (f"The jobhunt CLI may not be on PATH: run it as \"{exe.as_posix()}\" -m jobhunt <command> "
+            "(or use the Legwork MCP tools); do not search the disk for it.")
+
+
+def child_env(gw_spec: dict | None = None) -> dict:
+    """Environment for hand-off workers: the app's own Scripts/bin folder first on PATH,
+    plus gateway credentials (ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY) when a claude-gateway is active."""
+    import sys
+    env = dict(os.environ)
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    if isinstance(gw_spec, dict) and gw_spec.get("provider") == "claude-gateway":
+        key_env = gw_spec.get("api_key_env") or "ANTHROPIC_API_KEY"
+        api_key = os.environ.get(key_env)
+        if not api_key:
+            raise RuntimeError(f"{key_env} is not set (add it in Automations -> AI & models)")
+        env["ANTHROPIC_API_KEY"] = api_key
+        env["ANTHROPIC_BASE_URL"] = gw_spec["base_url"]
+    return env
+
+
 def rules() -> str:
     n = notes_path()
     return RULES.format(notes=(f"FIRST read {n} - the person's own rules and context; they override defaults."
                                if n.exists() else ""))
 
+def closed_instruction(job_id="<job_id>") -> str:
+    return ("If the listing or the employer's apply page says the position is filled, closed, expired, no longer "
+            "accepting applications or no longer available (or the page is a 404 / job-not-found), do NOT treat it "
+            f"as a failure: run `jobhunt closed {job_id} --evidence '<exact short quote>' --url <page>` and finish "
+            "the task with status ok and result 'closed: <quote>'. Never use `jobhunt skip` for a closed vacancy - "
+            "skip means the person is not interested.")
+
+
 SWEEP_PROMPTS = {
-    "gmail": "Do ONLY the email outcome sweep: search the person's inbox for replies to their applications "
-             "(rejections, acknowledgements, screenings, interviews, offers) since the last gmail run, and log each "
-             "with `jobhunt outcome <app_id> <stage> --source gmail --ref <message id>`. "
-             "List applications with `jobhunt applications`.",
+    "gmail": "Do ONLY the email sweep: search the person's inbox for application confirmation emails and replies "
+             "since the last gmail run. For a clear confirmation that an application was sent/received, match the "
+             "company or role against Legwork's prepared/applied applications and record it with "
+             "`jobhunt confirm-applied <app_id> --source gmail --ref <message id> --date YYYY-MM-DD --note <subject>`. "
+             "For rejections, screenings, interviews or offers, use `jobhunt outcome <app_id> <stage> "
+             "--source gmail --ref <message id>`. Do not treat job alerts or interview invitations as application "
+             "confirmations. List applications with `jobhunt applications`.",
     "alerts": "Do ONLY the job-alert email sweep: find Indeed / LinkedIn / Reed alert emails, and alerts from Civil Service Jobs "
               "(civilservicejobs.service.gov.uk), Totaljobs, CV-Library, CharityJob and jobs.ac.uk, since the last alerts run. "
               "Set each role's `source` by sender: civilservice-alert, totaljobs-alert, cvlibrary-alert, charityjob-alert, "
@@ -83,6 +124,8 @@ SWEEP_PROMPTS = {
                     "licence, sector experience the advert insists on, a people-manager role the notes rule out) means "
                     "likelihood 35 or lower. Pace page reads; stop on any login or verification check.",
 }
+for _sweep in ("browser_read", "reed", "indeed", "linkedin", "alerts"):
+    SWEEP_PROMPTS[_sweep] += " " + closed_instruction()
 
 
 def now() -> str:
@@ -97,24 +140,63 @@ def conn():
 _detect_cache: dict = {}
 
 
-def worker_key(prefs=None, tools=None) -> str | None:
-    """The AI that takes hand-offs: preferences ``ai.worker`` if set, else the first one found."""
+def gateway_spec(prefs=None, task="handoffs") -> dict | None:
+    """Return the active ``claude-gateway`` spec for a hand-off / browser-read task, or None."""
     try:
-        if prefs is None:
+        from . import ai_routing
+        p = prefs
+        if p is None:
             from . import score
-            prefs = score.load_prefs()
-        chosen = ((prefs or {}).get("ai") or {}).get("worker")
+            p = score.load_prefs()
+        ai = (p or {}).get("ai") or {}
+        task_name = str(task or "handoffs")
+        route_task = "browser_reads" if task_name in ("browser_read", "browser_reads") else "handoffs"
+        if "default" in ai or (ai.get("tasks") or {}).get(route_task) is not None:
+            spec, _why = ai_routing.resolve(route_task, p)
+            if isinstance(spec, dict) and spec.get("provider") == "claude-gateway":
+                return spec
+    except Exception:
+        pass
+    return None
+
+
+def worker_key(prefs=None, tools=None, task="handoffs") -> str | None:
+    """The selected worker for hand-offs (or the browser-read task), via shared routing."""
+    try:
+        from . import ai_routing
+        p = prefs
+        if p is None:
+            from . import score
+            p = score.load_prefs()
+        ai = (p or {}).get("ai") or {}
+        task_name = str(task or "handoffs")
+        route_task = "browser_reads" if task_name in ("browser_read", "browser_reads") else "handoffs"
+        if "default" in ai or (ai.get("tasks") or {}).get(route_task) is not None:
+            spec, _why = ai_routing.resolve(route_task, p)
+            if isinstance(spec, dict) and spec.get("provider") == "claude-gateway":
+                return "claude"
+            key = ai_routing.spec_provider(spec) if spec not in ("rules", "template") else None
+            return key if key in WORKERS else None
+        if route_task == "browser_reads":
+            # Legacy homes without a dedicated browser route kept the old Claude-only behavior.
+            legacy_worker = ai.get("worker")
+            if legacy_worker:
+                return "claude" if legacy_worker == "claude" else None
+            return "claude"
+        chosen = ai.get("worker")
         if chosen in ("none", "off", ""):
             return None
         if chosen:
-            return chosen
+            if isinstance(chosen, dict) and chosen.get("provider") == "claude-gateway":
+                return "claude"
+            return ai_routing.spec_provider(chosen)
     except Exception:
         pass
     from . import ai_detect
     if tools is None:
         import time
         hit = _detect_cache.get("tools")
-        if hit and time.monotonic() - hit[0] < 300:   # detection on every upload/remap was slow
+        if hit and time.monotonic() - hit[0] < 300:
             tools = hit[1]
         else:
             tools = ai_detect.detect(check_versions=False)
@@ -156,6 +238,64 @@ def next_task(c):
                      "ORDER BY CASE WHEN action='apply' THEN 0 ELSE 1 END, task_id LIMIT 1").fetchone()
 
 
+def next_sweep(c):
+    return c.execute("SELECT * FROM agent_tasks WHERE status='queued' AND action LIKE 'sweep:%' "
+                     "ORDER BY task_id LIMIT 1").fetchone()
+
+
+def apply_cfg(prefs=None) -> dict:
+    out = {"auto_handoff": True, "max_waiting": 3}
+    try:
+        if prefs is None:
+            from . import score
+            prefs = score.load_prefs()
+        raw = (prefs or {}).get("apply") or {}
+        if raw.get("auto_handoff") is not None:
+            out["auto_handoff"] = bool(raw["auto_handoff"])
+        if raw.get("max_waiting") is not None:
+            out["max_waiting"] = max(0, int(raw["max_waiting"]))
+    except (TypeError, ValueError):
+        pass
+    except Exception:
+        pass
+    return out
+
+
+def browser_worker_available(prefs=None) -> bool:
+    """Whether configured hand-offs use Claude Code's Chrome-capable runner."""
+    try:
+        key = worker_key(prefs=prefs)
+        return key == "claude" and bool(worker_exe(key))
+    except Exception:
+        return False
+
+
+def waiting_status(c=None, prefs=None) -> dict:
+    """Current 24-hour prepared-form cap and the message shown while another Apply waits."""
+    own = c is None
+    if own:
+        c = conn()
+    try:
+        limit = apply_cfg(prefs).get("max_waiting", 3)
+        cutoff = (dt.datetime.now() - dt.timedelta(hours=24)).replace(microsecond=0).isoformat()
+        count = c.execute("SELECT count(*) FROM applications WHERE stage='prepared' AND applied_at>=?",
+                          (cutoff,)).fetchone()[0]
+        queued = c.execute("SELECT count(*) FROM agent_tasks WHERE action='apply' AND status='queued'").fetchone()[0]
+        blocked = count >= limit and queued > 0
+        message = (f"{count} filled forms are waiting for you to submit - the next starts when you submit one"
+                   if blocked else "")
+        return {"count": count, "max_waiting": limit, "blocked": blocked, "message": message,
+                "queued_apply": queued}
+    finally:
+        if own:
+            c.close()
+
+
+def on_application_moved(app_id):
+    """Resume queued hand-offs as soon as a prepared application becomes applied."""
+    kick_async()
+
+
 def run_key(task) -> str:
     return "apply_prep" if task["action"] == "apply" else task["action"].split(":", 1)[1]
 
@@ -175,28 +315,44 @@ def _browser_batch() -> int:
 def name_for(c, task) -> str:
     if task["action"] == "apply":
         j = _job(c, task["job_id"])
-        return f"JobHunt: apply - {(j['company'] if j else task['job_id'])[:30]}"
-    return f"JobHunt: {task['action'].split(':', 1)[1]} sweep"
+        return f"Legwork: apply - {(j['company'] if j else task['job_id'])[:30]}"
+    return f"Legwork: {task['action'].split(':', 1)[1]} sweep"
 
 
 def prompt_for(c, task, key: str) -> str:
     tid, action = task["task_id"], task["action"]
     finish = (f"When finished (or if you must stop), run: jobhunt dispatch finish {tid} STATUS 'RESULT' [found] [new]"
               f" (or call the finish_task MCP tool) - STATUS is ok, warn or failed; RESULT is one line in single quotes.")
-    where = f"Work in the JobHunt home folder ({paths.home()}). Use the jobhunt CLI or the JobHunt MCP tools."
+    where = f"Work in the Legwork home folder ({paths.home()}). Use the jobhunt CLI or the Legwork MCP tools. {cli_hint()}"
     if action == "apply":
         j = _job(c, task["job_id"])
         what = (f"{j['title']} at {j['company']} ({j['location']}, {j['salary_text'] or 'pay not stated'}) - {j['url']}"
                 if j else f"job {task['job_id']}")
+        prepared = {}
+        try:
+            from . import apply_queue
+            prepared = apply_queue.prepared_files(task["job_id"])
+        except Exception:
+            pass
+        paths_note = ""
+        if prepared:
+            paths_note = (f" Reuse these already-prepared files: CV {prepared['cv']}; cover letter "
+                          f"{prepared['cover']}; factual draft answers {prepared['answers']}. "
+                          "Do not regenerate or change the person's materials; use the answers as written and flag CHECK items.")
         if key == "claude":
-            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). Make sure a tailored CV exists "
-                     f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
-                     "factual answers, and stop at the final review page. Then record it with "
-                     f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.")
+            steps = ("Read the advert live (`jobhunt job <id>` has the saved text). "
+                     + ("Open the listing in Chrome, fill the form with the prepared CV and factual answers, and stop at "
+                        "the final review page. Then record it with "
+                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`." if prepared else
+                        "Make sure a tailored CV exists "
+                        f"(`jobhunt cv {task['job_id']}`). Open the listing in Chrome, fill the form with that CV and "
+                        "factual answers, and stop at the final review page. Then record it with "
+                        f"`jobhunt apply-log {task['job_id']} --stage prepared --method <site>`.") + paths_note)
         else:
             steps = ("You have no browser here: prepare the materials only. Read the advert (`jobhunt job <id>`), "
                      f"build the tailored CV (`jobhunt cv {task['job_id']}`), and write factual draft answers to likely "
-                     f"application questions in data/answers_{task['job_id']}.md for the person to paste.")
+                     f"application questions in data/answers_{task['job_id']}.md for the person to paste." + paths_note)
+        steps += " " + closed_instruction(task["job_id"])
         cover = ""
         try:
             from . import cover_letter
@@ -207,18 +363,21 @@ def prompt_for(c, task, key: str) -> str:
                          "unverified - leave them out unless the person confirms them.")
         except Exception:
             cover = ""
-        return f"JobHunt task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
+        return f"Legwork task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
     sweep = action.split(":", 1)[1]
     body = SWEEP_PROMPTS.get(sweep, "Do the " + sweep + " sweep.")
     if sweep == "browser_read":
         body = body.replace("{batch}", str(_browser_batch()))
-    return (f"JobHunt task #{tid}: {body} {where} {rules()} {finish}"
+    return (f"Legwork task #{tid}: {body} {where} {rules()} {finish}"
             " (finishing also writes the run log).")
 
 
-def command_for(key: str, exe: str, name: str, prompt: str) -> list[str]:
+def command_for(key: str, exe: str, name: str, prompt: str, model: str | None = None) -> list[str]:
     if key == "claude":
-        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto", "-n", name, prompt]
+        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto"]
+        if model:
+            cmd += ["--model", model]
+        cmd += ["-n", name, prompt]
     elif key == "codex":
         cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", prompt]
     elif key == "gemini":
@@ -230,7 +389,7 @@ def command_for(key: str, exe: str, name: str, prompt: str) -> list[str]:
     return [_safe(x) for x in cmd] if _wrapper(exe) else cmd
 
 
-TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your JobHunt folder ({home}). Press 'Open Claude here' "
+TRUST_HINT = ("Folder not trusted yet (one-time step): {cli} hasn't been allowed to work in your Legwork folder ({home}). Press 'Open Claude here' "
               "on the dashboard (or run `jobhunt open-ai`) and answer Yes to the trust question - queued tasks then start.")
 
 
@@ -249,6 +408,15 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
         if busy(c):
             return {"ok": True, "state": "busy"}
         task = next_task(c)
+        waiting = None
+        if task and task["action"] == "apply":
+            task_waiting = waiting_status(c)
+            if task_waiting["count"] >= task_waiting["max_waiting"]:
+                waiting = task_waiting
+                task = next_sweep(c)
+                if task is None:
+                    return {"ok": True, "state": "waiting_for_you", "message": waiting["message"],
+                            "prepared_count": waiting["count"], "max_waiting": waiting["max_waiting"]}
         if not task:
             return {"ok": True, "state": "idle"}
         if _fail["at"] and re.search("trust", _fail["msg"] or "", re.I):
@@ -259,23 +427,35 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 and dt.datetime.now() - _fail["at"] < dt.timedelta(minutes=BACKOFF_MINUTES)):
             return {"ok": False, "state": "backoff", "error": _fail["msg"]}
         rk = run_key(task)
-        key = worker_key()
+        key = worker_key(task=rk)
+        gw = gateway_spec(task=rk) if key == "claude" else None
         exe = worker_exe(key) if key else None
         if not key or not exe:
-            return _failed(c, rk, "No AI tool found to hand tasks to (install Claude Code, Codex, Gemini CLI or "
-                                  "Antigravity, or set ai.worker in preferences) - task left queued")
-        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key))
+            return _failed(c, rk, "No AI tool found to hand tasks to (choose Claude Code, a Claude gateway, Codex, "
+                                  "Gemini CLI or Antigravity in Automations -> AI & models) - task left queued")
+        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key),
+                          model=(gw["model"] if gw else None))
         if dry_run:
-            return {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
+            out_d = {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
+            if gw:
+                out_d["model"] = gw["model"]
+            return out_d
+        label = f"{key} ({gw['model']})" if gw else key
         try:
+            env = child_env(gw)
             if key == "claude":
                 run = runner or subprocess.run
                 p = run(cmd, cwd=str(paths.home()), capture_output=True, text=True, encoding="utf-8",
-                        errors="replace", timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                        errors="replace", timeout=90, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 out = f"{p.stdout or ''}\n{p.stderr or ''}"
                 m = re.search(r"\b([0-9a-f]{8})\b", out)
                 if p.returncode != 0 or not m:
-                    raise RuntimeError(_explain(key, out) if out.strip() else f"exit {p.returncode}")
+                    err_txt = _explain(key, out) if out.strip() else f"exit {p.returncode}"
+                    if gw:
+                        secret = os.environ.get(gw.get("api_key_env") or "")
+                        if secret and secret in err_txt:
+                            err_txt = err_txt.replace(secret, "[redacted]")
+                    raise RuntimeError(err_txt)
                 ref, hint = m.group(1), f"claude attach {m.group(1)}"
             else:
                 logdir = paths.data_dir() / "worker_logs"
@@ -283,22 +463,30 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 log = logdir / f"task_{task['task_id']}_{key}.log"
                 fh = open(log, "w", encoding="utf-8")
                 proc = subprocess.Popen(cmd, cwd=str(paths.home()), stdout=fh, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, env=env,
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 _popen[task["task_id"]] = proc
                 ref, hint = f"pid {proc.pid}", f"log: {log}"
             c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? WHERE task_id=?",
-                      (f"with {key} - {hint}", now(), task["task_id"]))
+                      (f"with {label} - {hint}", now(), task["task_id"]))
             c.commit()
             if key != "claude":   # watch only once 'doing' is committed: a worker that exits at once must still close it
                 threading.Thread(target=_watch, args=(task["task_id"], proc, fh, log), daemon=True).start()
-            automation.log_run(c, rk, None, None, f"Handed to {key} ({ref}) - task #{task['task_id']}",
+            automation.log_run(c, rk, None, None, f"Handed to {label} ({ref}) - task #{task['task_id']}",
                                "ok", "dashboard -> ai")
             _fail.update(msg=None, at=None)
-            return {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
-                    "task_id": task["task_id"]}
+            result = {"ok": True, "state": "dispatched", "worker": key, "ref": ref, "hint": hint,
+                      "task_id": task["task_id"]}
+            if waiting and waiting["blocked"]:
+                result["waiting_for_you"] = waiting["message"]
+            return result
         except Exception as e:
-            return _failed(c, rk, f"Hand-off to {key} failed: {e}")
+            msg = f"Hand-off to {label} failed: {e}"
+            if gw:
+                secret = os.environ.get(gw.get("api_key_env") or "")
+                if secret and secret in msg:
+                    msg = msg.replace(secret, "[redacted]")
+            return _failed(c, rk, msg)
 
 
 def _failed(c, rk, msg):
@@ -339,9 +527,10 @@ def finish(task_id, status: str, result: str = "", found=None, new=None, chain: 
     if not t:
         return {"ok": False, "error": f"no task {task_id}"}
     status = status if status in ("ok", "warn", "failed") else "ok"
-    c.execute("UPDATE agent_tasks SET status=?, result=?, updated_at=? WHERE task_id=?",
-              ("done" if status != "failed" else "failed", result or status, now(), int(task_id)))
-    c.commit()
+    if t["status"] != "cancelled":
+        c.execute("UPDATE agent_tasks SET status=?, result=?, updated_at=? WHERE task_id=? AND status!='cancelled'",
+                  ("done" if status != "failed" else "failed", result or status, now(), int(task_id)))
+        c.commit()
     automation.log_run(c, run_key(t), found, new, f"Finished task #{task_id}: {result}"[:160], status, "ai")
     if t["action"] == "sweep:browser_read" and status != "failed":
         # a backlog bigger than one sweep keeps draining (up to review.browser_sweeps_per_day), not once a day

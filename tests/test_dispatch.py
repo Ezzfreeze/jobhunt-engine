@@ -43,10 +43,11 @@ def test_apply_is_handed_to_claude_in_background(demo, monkeypatch):
     assert res["state"] == "dispatched" and res["ref"] == "1a2b3c4d"
     cmd, kw = calls[0]
     assert cmd[:5] == ["C:/bin/claude.exe", "--bg", "--chrome", "--permission-mode", "auto"]
-    assert cmd[cmd.index("-n") + 1].startswith("JobHunt: apply")
+    assert cmd[cmd.index("-n") + 1].startswith("Legwork: apply")
     prompt = cmd[-1]
     assert "never click a final Submit" in prompt and demo.job in prompt
     assert f"jobhunt dispatch finish {tid}" in prompt
+    assert dispatch.cli_hint() in prompt
     assert kw["cwd"] == str(paths.home())
     t = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
     assert t["status"] == "doing" and "claude attach 1a2b3c4d" in t["result"]
@@ -66,7 +67,35 @@ def test_one_task_at_a_time_then_finish_chains(demo, monkeypatch):
     assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (t1,)).fetchone()[0] == "done"
     assert _runs("apply_prep")[-1]["note"] == f"Finished task #{t1}: prepared at review page"
     res = dispatch.kick(runner=runner)
-    assert res["state"] == "dispatched" and calls[-1][0][calls[-1][0].index("-n") + 1] == "JobHunt: gmail sweep"
+    assert res["state"] == "dispatched" and calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
+
+
+def test_waiting_cap_blocks_fourth_apply_but_allows_sweep(demo, monkeypatch):
+    calls, runner = _fake_claude(monkeypatch)
+    cutoff = dispatch.now()
+    for i in range(3):
+        demo.c.execute("INSERT INTO applications (job_id,title,company,applied_at,method,stage,updated_at) "
+                       "VALUES (?,?,?,?,?,'prepared',?)", (f"old-{i}", "Role", "Company", cutoff, "claude", cutoff))
+    fourth = db.enqueue_task(demo.c, demo.job, "apply")
+    blocked = dispatch.kick(runner=runner)
+    assert blocked["state"] == "waiting_for_you" and "3 filled forms" in blocked["message"]
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (fourth,)).fetchone()[0] == "queued"
+    demo.c.execute("INSERT INTO agent_tasks (job_id, action, status, created_at, updated_at) "
+                   "VALUES (NULL,'sweep:gmail','queued',?,?)", (cutoff, cutoff))
+    demo.c.commit()
+    result = dispatch.kick(runner=runner)
+    assert result["state"] == "dispatched"
+    assert calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
+
+
+def test_old_prepared_does_not_block_waiting_cap(demo, monkeypatch):
+    calls, runner = _fake_claude(monkeypatch)
+    old = (dt.datetime.now() - dt.timedelta(hours=25)).isoformat(timespec="seconds")
+    for i in range(3):
+        demo.c.execute("INSERT INTO applications (job_id,title,company,applied_at,method,stage,updated_at) "
+                       "VALUES (?,?,?,?,?,'prepared',?)", (f"old-{i}", "Role", "Company", old, "claude", old))
+    db.enqueue_task(demo.c, demo.job, "apply")
+    assert dispatch.kick(runner=runner)["state"] == "dispatched"
 
 
 def test_failure_backs_off_and_logs_once(demo, monkeypatch):
@@ -110,6 +139,66 @@ def test_private_notes_are_in_the_prompt(demo):
     assert str(paths.profile_dir() / "notes.md") in dispatch.prompt_for(demo.c, task, "claude")
     from jobhunt import tools
     assert tools.get_profile()["notes"] == "Never apply to Acme."
+
+
+def test_closed_vacancy_updates_records_and_is_idempotent(demo):
+    from jobhunt import apply_queue, outcomes, tools
+
+    app_id = tools.log_application(demo.job, stage="prepared")["app_id"]
+    apply_queue.queue(demo.job)
+    applied_id = db.log_application(demo.c, dict(demo.c.execute("SELECT * FROM jobs WHERE job_id=?", (demo.job,)).fetchone()),
+                                    method="company site")
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    evidence = "This vacancy has now been closed"
+    url = "https://example.test/jobs/current"
+    first = tools.mark_closed(demo.job, evidence, url=url, source="browser")
+    assert first["ok"] and first["changed"]
+    assert demo.c.execute("SELECT status FROM jobs WHERE job_id=?", (demo.job,)).fetchone()[0] == "closed"
+    advert = demo.c.execute("SELECT status, note, fetched_at FROM adverts WHERE job_id=?", (demo.job,)).fetchone()
+    assert advert["status"] == "closed" and advert["note"] == evidence and advert["fetched_at"]
+    assert apply_queue.states(demo.c).get(demo.job) is None
+    task = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    assert task["status"] == "cancelled" and task["result"] == f"closed: {evidence}"
+    app = demo.c.execute("SELECT stage FROM applications WHERE app_id=?", (app_id,)).fetchone()
+    assert app["stage"] == "closed"
+    event = demo.c.execute("SELECT kind, source, ref, note FROM app_events WHERE app_id=?", (app_id,)).fetchone()
+    assert tuple(event) == ("closed", "browser", url, evidence)
+    assert outcomes.outcome({"stage": "closed", "applied_at": "2025-01-01"}, [dict(event)], dt.date(2025, 1, 2)) == "closed"
+    note_event = demo.c.execute("SELECT kind, source, ref, note FROM app_events WHERE app_id=? AND kind='note'",
+                                (applied_id,)).fetchone()
+    assert tuple(note_event) == ("note", "browser", url, "advert closed")
+    assert demo.c.execute("SELECT stage FROM applications WHERE app_id=?", (applied_id,)).fetchone()[0] == "applied"
+    assert demo.c.execute("SELECT count(*) FROM runs WHERE automation='advert_closed'").fetchone()[0] == 1
+
+    second = tools.mark_closed(demo.job, evidence, url=url, source="browser")
+    assert second["ok"] and not second["changed"]
+    assert demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=? AND kind='closed'", (app_id,)).fetchone()[0] == 1
+    assert demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=? AND kind='note'", (applied_id,)).fetchone()[0] == 1
+    assert demo.c.execute("SELECT count(*) FROM runs WHERE automation='advert_closed'").fetchone()[0] == 1
+
+
+def test_apply_prompt_teaches_closed_not_skip(demo):
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    task = demo.c.execute("SELECT * FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    prompt = dispatch.prompt_for(demo.c, task, "claude")
+    assert f"jobhunt closed {demo.job} --evidence" in prompt
+    assert "Never use `jobhunt skip`" in prompt and "jobhunt dispatch finish" in prompt
+
+
+def test_sweep_prompts_teach_closed_not_skip():
+    for sweep in ("browser_read", "reed", "indeed", "linkedin", "alerts"):
+        prompt = dispatch.SWEEP_PROMPTS[sweep]
+        assert "jobhunt closed <job_id> --evidence" in prompt
+        assert "Never use `jobhunt skip`" in prompt
+
+
+def test_late_apply_finish_does_not_overwrite_cancelled_closed_task(demo):
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    demo.c.execute("UPDATE agent_tasks SET status='cancelled', result='closed: vacancy filled' WHERE task_id=?", (task_id,))
+    demo.c.commit()
+    res = dispatch.finish(task_id, "ok", "closed: vacancy filled", chain=False)
+    task = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+    assert res["ok"] and tuple(task) == ("cancelled", "closed: vacancy filled")
 
 
 def test_background_worker_closes_task_on_exit(demo, monkeypatch):
@@ -168,12 +257,25 @@ def test_action_automations_are_never_stale(demo):
     assert items["apply_prep"]["health"] == "never"
 
 
-def test_apply_log_prepared_is_not_counted_as_sent(demo):
+def test_apply_log_prepared_is_not_counted_as_sent(demo, monkeypatch):
     from jobhunt import tools
+    moved = []
+    monkeypatch.setattr(dispatch, "on_application_moved", lambda app_id: moved.append(app_id))
     res = tools.log_application(demo.job, stage="prepared")
     assert res["stage"] == "prepared"
+    assert not moved
     ev = demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=?", (res["app_id"],)).fetchone()[0]
     assert ev == 0
+
+
+def test_application_outcome_resumes_dispatch(demo, monkeypatch):
+    from jobhunt import tools
+    res = tools.log_application(demo.job, stage="prepared")
+    kicked = []
+    monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(True))
+    # a reply on a prepared application first marks it applied (a reply proves it was sent)
+    assert tools._log_outcome(res["app_id"], "ack", source="dashboard", auto_prep=False)["stage"] in ("ack", "applied")
+    assert kicked and all(kicked)
 
 
 # ------------------------------------------------------------------ one-time trust + session launcher
@@ -334,3 +436,15 @@ def test_trust_endpoint_and_kick_action(tmp_path, monkeypatch):
         assert json.loads(urllib.request.urlopen(req).read())["ok"] is True and kicked
     finally:
         srv.shutdown()
+
+
+def test_prompt_names_the_cli_path_and_env_puts_it_on_path(demo):
+    """Hand-off sessions used to search the disk for `jobhunt`; the prompt now names it and PATH has it."""
+    import os
+    import sys
+    from pathlib import Path
+    hint = dispatch.cli_hint()
+    assert "do not search the disk" in hint
+    assert Path(sys.executable).parent.as_posix() in hint
+    env = dispatch.child_env()
+    assert env["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)

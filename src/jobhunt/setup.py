@@ -5,11 +5,12 @@
   2. Read your CV with the AI you choose (or Ollama, fully local), then check every fact against
      the CV text. Nothing invented; gaps stay TODO; anything doubtful is flagged.
   3. Ask a few basics (pre-filled from the CV).
-  4. Where to look for jobs: free Adzuna and Reed API keys (optional quick test each), a pointer to
+  4. Where to look for jobs: Adzuna and Reed API keys (optional quick test each; Reed is free, Adzuna
+     has a limited free/trial tier and heavier use may need a paid plan), a pointer to
      community job boards (needs Bun), then JobSpy (scraping Indeed/LinkedIn) as a last, honest
      opt-in - off unless you say yes. Warns if no source ends up on.
   5. Optional interview - up to 10 questions about what you can't/won't do, your dream job, pay...
-  6. Connect JobHunt to the AI tools you tick (MCP), with a preview, a backup, and your OK.
+  6. Connect Legwork to the AI tools you tick (MCP), with a preview, a backup, and your OK.
   7. Summary and next steps.
 
 `--dry-run` writes nothing anywhere. `--yes` runs unattended (flags/defaults; no tool configs are
@@ -33,6 +34,7 @@ class Wizard:
         self.a, self.input, self.out = args, input_fn, out
         self.interactive = not args.yes
         self.dry = args.dry_run
+        self._read_override = None
         self.launch = None   # tests replace the terminal launcher
 
     # -------------------------------------------------- prompts
@@ -54,7 +56,7 @@ class Wizard:
 
     # -------------------------------------------------- steps
     def run(self) -> int:
-        self.out("JobHunt setup - everything stays on this computer unless you choose an online AI below.")
+        self.out("Legwork setup - everything stays on this computer unless you choose an online AI below.")
         if self.dry:
             self.out("(dry run: nothing will be written)")
         prefs_exist = paths.prefs_path().exists()
@@ -68,6 +70,38 @@ class Wizard:
         self.tools = ai_detect.detect(check_cli_connections=False) if not self.a.provider == "fake" else []
         self.out(ai_detect.table(self.tools) if self.tools else "  (detection skipped)")
         provider = self.choose_provider()
+        from . import ai_routing
+        default_spec = "rules" if provider is None or getattr(provider, "key", "") in ("fake", "openai-compat") else getattr(provider, "key", "rules")
+        if getattr(provider, "key", "") == "openai-compat":
+            default_spec = {"provider": "openai-compat", "model": provider.model,
+                            "base_url": provider.base_url, "api_key_env": provider.api_key_env}
+        if default_spec == "ollama" and getattr(provider, "model", None):
+            default_spec = "ollama:" + provider.model
+        if self.interactive and (not self.a.provider or self.a.provider == "fake"):
+            options = ai_routing.options(prefs={}, tools=self.tools)
+            if options:
+                self.out("\n  Use a different AI for bulk advert reading? (Enter = same as default)")
+                for index, (spec, label) in enumerate(options, 1):
+                    choice = spec if isinstance(spec, str) else "openai-compat"
+                    self.out(f"    {index}. {choice:<18} {label}")
+                read_choice = self.ask("  bulk advert reading AI (number or provider key)", "")
+                if read_choice:
+                    try:
+                        if not read_choice.isdigit() and read_choice.startswith("openai-compat"):
+                            read_choice = "Invalid gateway selection; choose its numbered option."
+                        if read_choice.isdigit() and 1 <= int(read_choice) <= len(options):
+                            default_read_spec = options[int(read_choice) - 1][0]
+                        else:
+                            if read_choice.startswith("Invalid gateway"):
+                                raise ValueError("gateway choice needs its configured numbered option")
+                            default_read_spec = ai_routing.validate_spec(read_choice)
+                    except ValueError:
+                        self.out("  Unknown choice - keeping your default for advert reading.")
+                    else:
+                        if default_read_spec != default_spec:
+                            self._read_override = default_read_spec
+        elif getattr(self.a, "provider", None) and self.a.provider != "fake":
+            default_spec = ai_routing.validate_spec(self.a.provider)
 
         # 2. CV
         self.section("2. Your CV")
@@ -110,6 +144,34 @@ class Wizard:
             skills=g.get("skills") or (), excludes=self.a.exclude or "")
         if g.get("likely_titles") and main_family != "custom":
             prefs = interview.apply_patch(prefs, {"dream_titles": g["likely_titles"][:3]})
+        ai_cfg = prefs.setdefault("ai", {})
+        ai_cfg["default"] = ai_routing.validate_spec(default_spec)
+        if getattr(self, "_read_override", None) is not None:
+            ai_cfg.setdefault("tasks", {})["reads"] = self._read_override
+        try:
+            from . import score, profile
+            old_prefs = score.load_prefs()
+            routing_diff = profile.settings_diff(old_prefs, prefs)
+        except Exception:
+            old_prefs, routing_diff = {}, []
+        self.out("\n  AI routing changes:")
+        if not self.interactive:
+            self.out("    saved as requested")
+        else:
+            self.out(f"    default: {ai_routing.provider_name(default_spec)}")
+        if self.interactive and getattr(self, "_read_override", None) is not None:
+            self.out(f"    advert reading override: {ai_routing.provider_name(self._read_override)}")
+        if routing_diff:
+            for line in routing_diff:
+                if line.startswith("ai."):
+                    self.out("    " + line)
+        if self.interactive and not self.yes("  Save this AI routing as part of your preferences?", True):
+            previous_ai = old_prefs.get("ai")
+            if previous_ai:
+                prefs["ai"] = previous_ai
+            else:
+                prefs.pop("ai", None)
+        self._had_prefs_before = paths.prefs_path().exists()
 
         # 4. Sources: official free APIs first; JobSpy (scrapes Indeed/LinkedIn) is a last, honest opt-in.
         self.section("4. Where should I look for jobs?")
@@ -128,7 +190,7 @@ class Wizard:
         self.save(prefs, parsed)
 
         # 6. connect
-        self.section("6. Connect JobHunt to your AI tools (MCP)")
+        self.section("6. Connect Legwork to your AI tools (MCP)")
         self.connect()
 
         # 7. one-time Claude folder trust (hand-offs run Claude unattended in the JobHunt home)
@@ -187,15 +249,15 @@ class Wizard:
             else:
                 auth = base64.b64encode(f"{cfg['api_key']}:".encode()).decode()
                 data = sources._get_json("https://www.reed.co.uk/api/1.0/search?keywords=assistant&resultsToTake=1",
-                                         headers={"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"})
+                                         headers={"Authorization": f"Basic {auth}", "User-Agent": "Legwork/1.0"})
         except Exception as e:  # network, bad key, rate limit: all just "didn't work"
             return False, str(e)[:120]
         return True, f"{len(data.get('results', []))} result(s)"
 
-    def ask_key_source(self, prefs, name, label, blurb, url, fields):
-        """Ask for one free API source. Blank = skip. Returns True if switched on."""
+    def ask_key_source(self, prefs, name, label, blurb, url, fields, key_line=None):
+        """Ask for one API source. Blank = skip. Returns True if switched on."""
         self.out(f"\n  {label}: {blurb}")
-        self.out(f"  Free key: {url}")
+        self.out("  " + (key_line or f"Free key: {url}"))
         vals = {}
         for f in fields:
             vals[f] = self.ask(f"  {f} (Enter to skip)", "").strip()
@@ -218,11 +280,14 @@ class Wizard:
         return True
 
     def ask_sources(self, prefs):
-        self.out("  JobHunt can look in several places. The first two are free official job-board APIs and need")
-        self.out("  a free key (2 minutes each). You can skip any and add them later.")
+        self.out("  Legwork can look in several places. Reed is a free official job-board API; Adzuna has a")
+        self.out("  limited free/trial tier, and ongoing or heavier use may need a paid plan. Each key takes")
+        self.out("  about two minutes. You can skip either and add it later.")
         on = []
+        adzuna_line = ("Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited "
+                       "free/trial tier; ongoing or heavier use may need a paid plan (check their current terms).")
         if self.ask_key_source(prefs, "adzuna", "Adzuna", "gathers listings from many UK job boards, with salary and location data.",
-                               "https://developer.adzuna.com/", ("app_id", "app_key")):
+                               "https://developer.adzuna.com/", ("app_id", "app_key"), key_line=adzuna_line):
             on.append("Adzuna")
         if self.ask_key_source(prefs, "reed", "Reed", "one of the biggest UK job boards, searchable by keyword, place and salary.",
                                "https://www.reed.co.uk/developers", ("api_key",)):
@@ -245,7 +310,7 @@ class Wizard:
             on.append("JobSpy")
         if not on:
             self.out("\n  ! No job source is on, so the daily scan will find nothing until you switch one on:")
-            self.out("    - Adzuna (free key): https://developer.adzuna.com/")
+            self.out("    - Adzuna (limited free/trial tier; may need a paid plan): https://developer.adzuna.com/")
             self.out("    - Reed (free key): https://www.reed.co.uk/developers")
             self.out("    - or `jobhunt sources jobspy on`")
             self.out("    Add keys under sources in your preferences file, or re-run `jobhunt setup --force`.")
@@ -322,8 +387,11 @@ class Wizard:
         if self.dry:
             self.out(f"\n(dry run) would write {dest}" + (f" and {paths.cv_content_path()}" if parsed else ""))
             return
+        from . import profile
+        profile.snapshot("before jobhunt setup preferences write")
         if dest.exists():
             dest.replace(dest.with_suffix(".json.bak"))
+        dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(prefs, indent=1, ensure_ascii=False), encoding="utf-8")
         self.out(f"\nSaved {dest}")
         if parsed:
@@ -360,14 +428,14 @@ class Wizard:
         from . import ai_session
         if not any(t.key == "claude" and t.found for t in getattr(self, "tools", [])):
             return
-        self.section("7. Allow Claude to work in your JobHunt folder (one time)")
+        self.section("7. Allow Claude to work in your Legwork folder (one time)")
         home = paths.home()
         if ai_session.trust_state("claude") is True:
             self.out(f"  ✓ Claude is already allowed to work in {home}.")
             return
-        self.out("  When you press Apply (or Run on an email/browser sweep), JobHunt hands the job to Claude Code,")
-        self.out("  which works in the background in your JobHunt folder. Claude Code asks you to trust a folder")
-        self.out("  once before it works there on its own. JobHunt never answers that question for you.")
+        self.out("  When you press Apply (or Run on an email/browser sweep), Legwork hands the job to Claude Code,")
+        self.out("  which works in the background in your Legwork folder. Claude Code asks you to trust a folder")
+        self.out("  once before it works there on its own. Legwork never answers that question for you.")
         self.out(f"  Folder: {home}")
         if self.dry or not self.interactive:
             self.out("  Later, run `jobhunt open-ai` (or press 'Open Claude here' on the dashboard) and answer Yes.")

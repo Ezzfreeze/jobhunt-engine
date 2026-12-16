@@ -1,6 +1,12 @@
-.tpl-split .cv-head{ flex-wrap: nowrap; align-items: center; border-bottom: 2pt solid var(--accent); padding-bottom: 8pt; }
-.tpl-split .contact{ flex: 0 0 62mm; flex-direction: column; text-align: right; gap: 1pt; order: 2; }
+/* Split Masthead — bold identity left, structured contact rail right, accented section bars */
+.tpl-split .cv-head{ flex-wrap: nowrap; align-items: center; border-bottom: 2pt solid var(--accent); padding-bottom: 10pt; gap: 12pt; }
+.tpl-split .contact{ flex: 0 0 62mm; flex-direction: column; text-align: right; gap: 1.5pt; order: 2;
+  border-left: 0.8pt solid var(--rule); padding-left: 10pt; margin-top: 0; }
 .tpl-split .contact li::after{ content: none !important; }
 .tpl-split .photo{ order: 0; width: 22mm; height: 22mm; }
 .tpl-split .ident{ order: 1; }
-.tpl-split .sec-title{ border-bottom: 0; background: var(--tint); padding: 2pt 6pt; }
+.tpl-split .name{ font-size: 23.5pt; letter-spacing: -0.4pt; }
+.tpl-split .sec-title{ border-bottom: 0; border-left: 3pt solid var(--accent); background: var(--tint);
+  padding: 3pt 8pt; border-radius: 0 3pt 3pt 0; letter-spacing: 0.9pt; font-size: 9.4pt; }
+.tpl-split .role{ padding-top: 7.5pt; margin-top: 7.5pt; border-top: 0.5pt solid var(--rule); }
+.tpl-split .role:first-child{ padding-top: 0; margin-top: 0; border-top: 0; }

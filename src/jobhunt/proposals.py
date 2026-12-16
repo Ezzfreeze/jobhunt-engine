@@ -47,7 +47,7 @@ EDITABLE = {
 }
 REFUSE_COPY = {
     "candidate": "Your CV facts are edited in profile/cv_content.json or with `jobhunt init`, not from chat.",
-    "ai": "Which AI JobHunt uses is changed with `jobhunt setup`, not from chat.",
+    "ai": "Which AI Legwork uses is changed with `jobhunt setup`, not from chat.",
     "harvest": "Saved searches are edited in profile/preferences.json (harvest.searches), not from chat.",
     "likelihood": "Your skills are facts from your CV - edit cv_content.json, not from chat.",
     "sources": "API keys are never changed from chat.",
@@ -291,12 +291,12 @@ def create_review(c, conv_id, turn_id, args: dict, tainted=True) -> dict:
     which can ask an AI to 'record likelihood 100')."""
     from . import db as dbmod
     job_id = str(args.get("job_id") or "")
-    r = dbmod.init_db().execute("SELECT title, company, score FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+    r = dbmod.init_db().execute("SELECT title, company FROM jobs WHERE job_id=?", (job_id,)).fetchone()
     if not r:
         return {"error": f"no job {job_id!r}"}
     n = int(args["likelihood"])
     ops = {k: args.get(k) for k in ("job_id", "likelihood", "reason", "haves", "gaps")}
-    bits = [f"Chance of landing it: {n}/100 (score now {r['score']})"]
+    bits = [f"Chance of landing it: {n}% likely · Ranking factors in the role's why breakdown"]
     if args.get("haves"):
         bits.append("Matches: " + ", ".join(args["haves"][:6]))
     if args.get("gaps"):

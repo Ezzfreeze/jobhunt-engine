@@ -58,6 +58,54 @@ def dedupe(jobs):
     return out
 
 
+def imap_alerts_inbox(prefs, trigger="schedule"):
+    """Run the IMAP alert sweep when it is on and the password is set. Never raises.
+
+    Returns its run summary (with the seed path) when roles were imported, else None. ``score`` is
+    False here: the caller already has the run open, so the alert roles are scored by THIS run."""
+    try:
+        from . import imap_alerts
+        cfg = imap_alerts.config(prefs)
+        if not (cfg.get("enabled") and imap_alerts.password_from_env()):
+            return None
+        res = imap_alerts.run(prefs, trigger=trigger, score=False)
+        print(f"  imap alerts: {res['jobs']} role(s) from {res['emails']} email(s)"
+              + (f" - {res['note']}" if res.get("note") else ""))
+        return res if res.get("seed") else None
+    except Exception as e:
+        print(f"  imap alerts: skipped ({e})")
+        try:
+            from . import automation
+            c = automation.conn()
+            automation.log_run(c, "imap_alerts", None, None, f"failed: {e}", status="warn", trigger=trigger)
+            c.commit()
+        except Exception:
+            pass
+        return None
+
+
+def detect_application_confirmations(prefs, trigger="schedule"):
+    """Run the read-only confirmation sweep when IMAP is configured. Never breaks the daily run."""
+    try:
+        from . import imap_alerts, confirmations
+        cfg = imap_alerts.config(prefs)
+        if not (cfg.get("enabled") and cfg.get("imap_user") and imap_alerts.password_from_env()):
+            return None
+        res = confirmations.scan_imap(days=14, prefs=prefs, trigger=trigger)
+        print(f"  application confirmations: {res.get('found', 0)} found, {res.get('new', 0)} applied"
+              + (f" - {res.get('note')}" if res.get("note") else ""))
+        return res
+    except Exception as exc:
+        print(f"  application confirmations: skipped ({exc})")
+        try:
+            from . import automation
+            automation.log_run(automation.conn(), "apply_detect", None, None,
+                               f"failed: {exc}"[:160], status="warn", trigger=trigger)
+        except Exception:
+            pass
+        return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="jobhunt run")
     ap.add_argument("--seed", help="extra jobs JSON to merge with source pulls")
@@ -67,7 +115,7 @@ def main(argv=None):
     return run(seed=args.seed, seed_only=args.seed_only, date=args.date)
 
 
-def run(seed=None, seed_only=None, date=None, auto_read=None):
+def run(seed=None, seed_only=None, date=None, auto_read=None, trigger="schedule"):
     """Score + store + report. Returns a summary dict (also printed)."""
     date = date or datetime.date.today().isoformat()
 
@@ -77,6 +125,7 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
 
     prefs = scoremod.load_prefs()
     conn = dbmod.init_db()
+    detect_application_confirmations(prefs, trigger=trigger)
 
     raw = []
     if args.seed_only:
@@ -90,12 +139,22 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         raw += seed
 
     raw = dedupe(raw)
+    used_seed_fallback = False
     if not raw and not args.seed_only:
         # Daily/unattended fallback: no live sources yet -> rescore the newest seed
         seeds = sorted(glob.glob(str(paths.data_dir() / "seed_*.json")), key=os.path.getmtime)
         if seeds:
+            used_seed_fallback = True
             print(f"no live sources -> falling back to newest seed {os.path.basename(seeds[-1])}")
             raw = dedupe(load_seed(seeds[-1]))
+    if not args.seed_only:
+        # Job-alert emails over IMAP (one folder, read-only, no AI). Runs after harvest and never
+        # raises: a mailbox problem is a warn note, not a broken daily run. Its seed is folded into
+        # this run so the alert roles are scored together with everything else.
+        alert_seed = imap_alerts_inbox(prefs, trigger=trigger)
+        if alert_seed:
+            raw += load_seed(alert_seed.get("seed"))
+            raw = dedupe(raw)
     if not raw and not conn.execute("SELECT 1 FROM jobs LIMIT 1").fetchone():
         print("No jobs gathered yet. Turn JobSpy on (`jobhunt sources jobspy on`), add a job board "
               "(`jobhunt sources add-portal`), or pass --seed <file.json>.")
@@ -129,8 +188,9 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         from . import advert_read
         if auto_read or advert_read.auto_enabled(prefs):
             read = advert_read.auto_after_run(prefs) if auto_read is None else advert_read.run(prefs=prefs, trigger="after run")
-    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND coalesce(status,'new') NOT IN "
-                        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC").fetchall()
+    rows = conn.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN "
+                        "('applied','rejected','skipped','closed','dead','nolink') ORDER BY score DESC",
+                        (prefs["report"]["min_score_to_list"],)).fetchall()
     scored = []
     for r in rows:
         j = dict(r)
@@ -145,14 +205,46 @@ def run(seed=None, seed_only=None, date=None, auto_read=None):
         j["workstyle"] = j.get("workstyle") or "unknown"
         scored.append(j)
 
+    try:
+        from . import advert_read
+        from . import score as _score
+        from . import track_record
+        track_record.load_model(conn, prefs=prefs)
+        reads = advert_read.read_states(conn, [j["job_id"] for j in scored])
+        for job in scored:
+            job["is_read"] = reads.get(job["job_id"]) == "read" and _score.advert_is_read(job)
+        scored = _score.decorate_jobs(scored, prefs=prefs, conn=conn, reads=reads)
+    except Exception:
+        from . import score as _score
+        scored = _score.decorate_jobs(scored, prefs=prefs)
     md_path, html_path = reportmod.generate(scored, prefs, args.date)
     listed = [j for j in scored if not j["excluded"] and j["score"] >= prefs["report"]["min_score_to_list"]]
+    listed = _score.sort_by_likelihood(listed)
     print(f"\nScored {len(scored)} ({new_count} new) · {len(listed)} above bar")
     print(f"Report:  {os.path.abspath(html_path)}")
     print(f"         {os.path.abspath(md_path)}")
     print("\nTop picks:")
     for i, j in enumerate(listed[: prefs['report']['top_n']], 1):
-        print(f"  {i:2}. [{j['score']}] {j['track'][:5]:5} {str(j.get('title'))[:44]:44} {j.get('salary_text') or ''}")
+        factors = _score.ranking_factors(j)
+        factor_text = (f"fit {factors['fit']} · pay {factors['money']} · loc {factors['location']} · "
+                       f"speed {factors['speed']} · track {factors['track_bonus']}")
+        print(f"  {i:2}. {j.get('likelihood_label') or '—':>12} {j['track'][:5]:5} {str(j.get('title'))[:44]:44} "
+              f"{j.get('salary_text') or ''}  [ranking factors: {factor_text}]")
+    try:
+        from . import track_record
+        track_record.load_model(conn, prefs=prefs)
+    except Exception as e:
+        print(f"Track-record refresh skipped: {e}")
+    if not args.seed_only:
+        try:
+            from . import automation
+            status = "warn" if used_seed_fallback else "ok"
+            note = (f"No live sources - rescored old seed · {len(listed)} above bar"
+                    if used_seed_fallback else f"{len(listed)} above bar")
+            automation.log_run(automation.conn(), "daily_scan", len(scored), new_count, note,
+                               status=status, trigger=trigger)
+        except Exception:
+            pass
     return {"scored": len(scored), "new": new_count, "listed": len(listed), "report": os.path.abspath(html_path),
             "advert_read": read}
 

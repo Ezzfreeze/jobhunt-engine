@@ -145,10 +145,10 @@ def test_get_without_base_url_raises():
 
 
 def test_pick_provider_passes_gateway_settings_through():
-    rc = {"provider": "openai-compat", "base_url": "https://x/v1", "model": "m", "api_key_env": "K"}
+    rc = {"provider": "openai-compat", "base_url": "https://x/v1", "model": "m", "api_key_env": "GW_KEY"}
     key, p = advert_read.pick_provider(rc=rc)
     assert key == "openai-compat" and isinstance(p, ai_runner.OpenAICompatProvider)
-    assert (p.base_url, p.model, p.api_key_env) == ("https://x/v1", "m", "K")
+    assert (p.base_url, p.model, p.api_key_env) == ("https://x/v1", "m", "GW_KEY")
 
 
 def test_pick_provider_without_base_url_falls_back_to_rules():

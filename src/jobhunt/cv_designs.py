@@ -289,7 +289,10 @@ def validate_colours(d, base: str = "navy") -> tuple[dict, list[str]]:
         if k not in PALETTE_KEYS:
             continue
         if isinstance(v, str) and HEX.match(v.strip()):
-            out[k] = v.strip().lower()
+            h = v.strip().lower().lstrip("#")
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            out[k] = "#" + h
         else:
             notes.append(f"colour {k} '{str(v)[:20]}' isn't a #hex colour - kept the default")
     return out, notes
@@ -436,26 +439,19 @@ def _unscoped(css_scoped: str, scope: str) -> str:
 
 # ------------------------------------------------------------------ AI
 def pick_provider(name=None):
-    """(key, provider) using the person's AI: cv.design_provider, else the advert reader's, else hand-off AI."""
-    from . import ai_runner, score
-    key = name
-    if not key:
-        try:
-            key = ((score.load_prefs().get("cv") or {}).get("design_provider")) or None
-        except Exception:
-            key = None
-    if not key:
-        try:
-            from . import advert_read
-            key = advert_read.cfg().get("provider")
-        except Exception:
-            key = None
-    if not key or key in ("rules", "template"):
-        from . import dispatch
-        key = dispatch.worker_key()
-    if not key:
-        raise DesignError(["no AI found - install Claude Code, Codex, Gemini CLI or Ollama to design with your AI"])
-    return key, ai_runner.get(key)
+    """(key, provider) using the cv_design task route (with the old call signature)."""
+    from . import ai_routing, score
+    if name == "fake":
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    prefs = score.load_prefs()
+    spec = ai_routing.validate_spec(name) if name else ai_routing.resolve("cv_design", prefs)[0]
+    if spec in ("rules", "template"):
+        raise DesignError(["no AI selected for CV design - choose an AI in Profile > AI & models"])
+    try:
+        return ai_routing.spec_provider(spec), ai_routing.provider_from_spec(spec)
+    except Exception as exc:
+        raise DesignError([str(exc)]) from exc
 
 
 def _skeleton() -> str:
@@ -696,7 +692,7 @@ def import_design(bundle) -> str:
         except ValueError:
             raise DesignError(["that isn't a CV design file (expected JSON)"])
     if not isinstance(bundle, dict) or bundle.get("jobhunt_cv_design") != 1:
-        raise DesignError(["that isn't a JobHunt CV design file"])
+        raise DesignError(["that isn't a Legwork CV design file"])
     v = _version_from({"layout": bundle.get("layout"), "colours": bundle.get("colours"), "fonts": bundle.get("fonts"),
                        "css": bundle.get("css"), "name": bundle.get("title"), "summary": bundle.get("summary")},
                       bundle.get("base_palette") if bundle.get("base_palette") in cv_render.palettes() else "navy",

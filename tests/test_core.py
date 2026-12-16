@@ -81,7 +81,7 @@ def test_cv_import_never_invents(home, tmp_path):
 def test_demo_builds(in_demo):
     board = tools.list_board(50)
     assert len(board) >= 10
-    assert all(r["score"] >= 45 for r in board)
+    assert all(r["likelihood"] is not None and r["likelihood"] <= (92 if r["is_read"] else 65) for r in board)
     s = tools.get_insights()
     assert s["total"] >= 20 and s["insights"]
 

@@ -1,6 +1,6 @@
 # Interview prep
 
-When an application reaches **screening, assessment or interview**, JobHunt builds a prep pack for it: a checklist, a
+When an application reaches **screening, assessment or interview**, Legwork builds a prep pack for it: a checklist, a
 brief of the role, your "tell me about yourself", likely questions with answers that point at your real examples, the
 awkward points handled honestly, and good questions to ask them. You can practise in a mock interview, then log how it
 went and get a thank-you email drafted.
@@ -129,7 +129,7 @@ said what *you* did, whether you finished with a result).
 ## 4. After the interview
 
 **How did it go?** saves your notes, logs the interview (or the next step: assessment, offer, rejected) as a
-**self-reported** outcome on the application, and drafts a short thank-you email. JobHunt **never sends email**: you
+**self-reported** outcome on the application, and drafts a short thank-you email. Legwork **never sends email**: you
 copy it, or press **Open in my mail app**, which opens a pre-filled draft in your own mail client. A follow-up date
 (default 7 days) appears next to the application in Pipeline.
 

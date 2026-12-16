@@ -19,13 +19,29 @@ SRC = {"indeed-browser": "Indeed", "indeed": "Indeed", "reed": "Reed", "linkedin
        "jobsacuk-alert": "jobs.ac.uk alert", "indeed-alert": "Indeed alert", "reed-alert": "Reed alert"}
 FRESH = {"indeed-browser", "indeed", "reed", "linkedin", "linkedin-alert", "email-alert", "adzuna",
          "civilservice-alert", "totaljobs-alert", "cvlibrary-alert", "charityjob-alert", "jobsacuk-alert", "indeed-alert", "reed-alert"}
-DOC = '<svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></svg>'
-SEND = '<svg viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></svg>'
-ASK = ('<svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></svg>')
-EXT = '<svg viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></svg>'
-NOPE = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg>'
+DOC = '<svg viewBox="0 0 16 16"><use href="#jh-i-doc"/></svg>'
+SEND = '<svg viewBox="0 0 16 16"><use href="#jh-i-send"/></svg>'
+ASK = '<svg viewBox="0 0 16 16"><use href="#jh-i-ask"/></svg>'
+EXT = '<svg viewBox="0 0 16 16"><use href="#jh-i-ext"/></svg>'
+NOPE = '<svg viewBox="0 0 16 16"><use href="#jh-i-nope"/></svg>'
+ICON_SPRITE = (
+    '<svg hidden aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>'
+    '<symbol id="jh-i-doc" viewBox="0 0 16 16"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M9.5 2.5V5H12"/></symbol>'
+    '<symbol id="jh-i-send" viewBox="0 0 16 16"><path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5"/></symbol>'
+    '<symbol id="jh-i-ask" viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5L4.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/></symbol>'
+    '<symbol id="jh-i-ext" viewBox="0 0 16 16"><path d="M6 3.5H3.5v9h9V10M9 3.5h3.5V7M12.5 3.5L7 9"/></symbol>'
+    '<symbol id="jh-i-nope" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></symbol>'
+    '<symbol id="jh-i-letter" viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></symbol>'
+    '<symbol id="jh-i-star" viewBox="0 0 16 16"><path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/></symbol>'
+    '</defs></svg>'
+)
+_WHY_RE = re.compile(r"have: (.*?); gaps: (.*?)(?: \(|$)")
+_LIKE_PREFIX_RE = re.compile(r"^Likelihood \d+% [—-] ")
+_HOURLY_RE = re.compile(r"£\s?(\d+(?:\.\d+)?)\s*(?:an|per|/)\s*h", re.I)
+_ANNUAL_RE = re.compile(r"\s*(a year|per annum|p\.?a\.?|annually)\b.*$", re.I)
 SKIP_CHIPS = ("wrong level", "people-manager role", "wrong sector", "too far", "pay too low", "not my skills")
-READ_CHIP = {"pending": ("not read yet", "Score is from the title only - the full advert hasn't been read yet"),
+READ_CHIP = {"pending": ("not read yet", "Estimate from search results - the full advert read status is unavailable"),
+             "estimate": ("not read yet", "Estimated from advert keywords — the full advert hasn't been read yet"),
              "failed": ("not read yet", "Couldn't fetch the advert - open it, or run 'Read new adverts now' later"),
              "needs_browser": ("needs browser read", "This site needs a real browser - Apply hands it to your AI, or open it yourself")}
 
@@ -49,7 +65,7 @@ def render_cvslot(jid, st):
     return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
 
 
-LETTER = '<svg viewBox="0 0 16 16"><path d="M2.5 4h11v8h-11z"/><path d="M2.5 4.5L8 8.5l5.5-4"/></svg>'
+LETTER = '<svg viewBox="0 0 16 16"><use href="#jh-i-letter"/></svg>'
 
 
 def render_coverslot(jid, st):
@@ -82,9 +98,9 @@ def render_apply(jid, st):
 def short_why(reasons):
     """'has documentation, process maps · lacks formal UAT' from the scorer's long reason."""
     r0 = (reasons or [""])[0]
-    m = re.search(r"have: (.*?); gaps: (.*?)(?: \(|$)", r0)
+    m = _WHY_RE.search(r0)
     if not m:
-        return re.sub(r"^Likelihood \d+% [—-] ", "", r0)[:90]
+        return _LIKE_PREFIX_RE.sub("", r0)[:90]
     have = [x.strip() for x in m.group(1).split(",") if x.strip()][:2]
     gaps = [x.strip() for x in m.group(2).split(",") if x.strip() and x.strip() != "none obvious"][:1]
     out = "has " + ", ".join(have) if have else ""
@@ -93,10 +109,13 @@ def short_why(reasons):
     return out
 
 
+_DAY_RE = re.compile(r"per\s+day|/\s*day|a\s+day|daily", re.I)
+
+
 def compact_pay(j):
     """£28–35k / £16.15/h / £35k - one format so the column scans."""
     t = (j.get("salary_text") or "")
-    m = re.search(r"£\s?(\d+(?:\.\d+)?)\s*(?:an|per|/)\s*h", t, re.I)
+    m = _HOURLY_RE.search(t) if t else None
     if m:
         return f"£{m.group(1)}/h"
     lo, hi = j.get("salary_min"), j.get("salary_max")
@@ -106,11 +125,21 @@ def compact_pay(j):
             lo, hi = parse_salary(t)
         except Exception:
             lo = hi = None
-    k = lambda v: f"{v / 1000:.0f}"
+    per_day = bool(t) and bool(_DAY_RE.search(t))
+    nums = [float(v) for v in (lo, hi) if v]
+    if per_day:   # the salary parser annualises day rates; show the rate the advert gave
+        raw_nums = [float(x.replace(",", "")) for x in re.findall(r"£\s*([\d,]+(?:\.\d+)?)", t)]
+        nums = [n for n in raw_nums if 0 < n < 5000] or nums
+    if nums and (per_day or max(nums) < 2000):
+        # day rates (£450-520) and hourly rates (£36-47) are not annual salaries in thousands
+        unit = "/day" if per_day or max(nums) >= 100 else "/h"
+        a_, b_ = int(round(min(nums))), int(round(max(nums)))
+        return f"£{a_}{unit}" if a_ == b_ else f"£{a_}–{b_}{unit}"
     if lo and hi and int(lo) != int(hi):
-        return f"£{k(lo)}–{k(hi)}k"
+        return f"£{lo / 1000:.0f}–{hi / 1000:.0f}k"
     if lo or hi:
-        return f"£{k(lo or hi)}k"
+        val = lo or hi
+        return f"£{val / 1000:.0f}k"
     return "—"
 
 
@@ -121,38 +150,70 @@ def _days(iso):
         return None
 
 
-def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None):
+def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, saved=None, track_predictions=None, conn=None):
     """reads: {job_id: 'read'|'pending'|'needs_browser'|'failed'} from advert_read.read_states (None = don't show)."""
+    if track_predictions is not None:
+        from . import track_record
+        if not track_record.enabled(prefs):
+            track_predictions = None
     skipped = [a for a in apps if (a.get("stage") or "").lower() == "skipped"]
     apps = [a for a in apps if (a.get("stage") or "").lower() != "skipped"]   # skipped = never sent
     apps_all = list(apps)
+    from . import score as scoremod
     bar = prefs["report"]["min_score_to_list"]
     listed = [j for j in scored if not j["excluded"] and j["score"] >= bar
               and (j.get("status") or "new") not in rp.HIDDEN_STATUS]
-    is_read = lambda j: reads is None or reads.get(str(j.get("job_id") or ""), "read") == "read"
-    if reads is not None:   # read adverts first; unread ones sink below (stable: score order kept within)
-        listed = sorted(listed, key=lambda j: 0 if is_read(j) else 1)
+    is_read = lambda j: bool(j.get("is_read")) if j.get("is_read") is not None else (
+        reads.get(str(j.get("job_id") or ""), "pending") == "read" and scoremod.advert_is_read(j)
+        if reads is not None else scoremod.advert_is_read(j))
+    listed = scoremod.sort_by_likelihood(listed)
     unread = sum(1 for j in listed if not is_read(j))
     dream = sum(1 for j in listed if j["track"] == "dream")
     remote = sum(1 for j in listed if j["workstyle"] == "remote")
-    top_pay = max((rp._pay_num(j) for j in listed), default=0)
-
-    # ---- open roles: two-line rows (title + company / top reason)
+    # ---- open roles: title + company / top reason / optional personal track-record line
+    from . import dupes as _dupes
+    from .apply_queue_page import render_queueslot as _render_queueslot
+    _tr_format = None
+    if track_predictions is not None:
+        from . import track_record
+        _tr_format = track_record.format_html
     rows = []
+    pay_by_id = {}
+    top_pay = 0
     try:
         from . import apply_queue
-        qstates = apply_queue.states()
+        qstates = apply_queue.states(c=conn)
     except Exception:
         qstates = {}
-    for j in listed:
+    for idx, j in enumerate(listed):
         jid = str(j.get("job_id") or "")
         st = state.get(jid, {})
         bd = j.get("breakdown") or {}
-        like = bd.get("likelihood")
+        is_role_read = is_read(j)
+        like = j.get("likelihood", bd.get("likelihood"))
+        if like is not None and not is_role_read:
+            like = min(int(like), scoremod.UNREAD_CAP)
         src = (j.get("source") or "").lower()
-        pay = re.sub(r"\s*(a year|per annum|p\.?a\.?|annually)\b.*$", "", rp._money(j), flags=re.I).strip() or rp._money(j)
-        bdt = (f"score {j['score']}: fit {bd.get('fit', 0)}/60 · pay {bd.get('money', 0)}/15 · location {bd.get('location', 0)}/15"
-               f" · speed {bd.get('speed', 0)}/5 · track +{bd.get('track_bonus', 0)}")
+        pay_num = rp._pay_num(j)
+        if pay_num > top_pay:
+            top_pay = pay_num
+        cpay = compact_pay(j)
+        pay_by_id[jid] = cpay
+        raw_money = rp._money(j)
+        pay = _ANNUAL_RE.sub("", raw_money).strip() or raw_money
+        factors = scoremod.ranking_factors(j)
+        bdt = (f"Ranking factors: fit {factors.get('fit', 0)}/60 · pay {factors.get('money', 0)}/15 · location {factors.get('location', 0)}/15"
+               f" · speed {factors.get('speed', 0)}/5 · track +{factors.get('track_bonus', 0)} · freshness {factors.get('fresh', 0)}")
+        factors_display = (f"fit {factors.get('fit', 0)} · pay {factors.get('money', 0)} · loc {factors.get('location', 0)} · "
+                           f"speed {factors.get('speed', 0)} · track {factors.get('track_bonus', 0)}")
+        if is_role_read and track_predictions is not None and jid in track_predictions:
+            calibrated = track_predictions[jid].get("adjusted")
+            if calibrated is not None:
+                like = calibrated
+        elif is_role_read and j.get("display_likelihood") is not None:
+            like = j["display_likelihood"]
+        label = scoremod.likelihood_label(like, is_role_read)
+        likelihood_tip = "Likelihood estimate — advert not read yet" if not is_role_read else "Likelihood from the full advert read"
         full_why = "; ".join((j.get("reasons") or [])[:2])
         why = short_why(j.get("reasons"))
         dupe = st.get("applied_here")
@@ -161,32 +222,42 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         if rp._is_contract(j):
             why = "contract · " + why
         meta = " · ".join(x for x in [e(j.get("company") or "Company n/a"), e(j.get("location") or "—")] if x)
-        fade = max(.45, 1 - len(rows) * .08)
-        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{e(jid)}" '
+        fade = max(.7, 1 - idx * .08)   # floor .7 keeps primary text >= 4.5:1 (design/AUDIT-2026-12.md)
+        ejid = e(jid)
+        ask = (f'<button class="btn xs icon ghost askrow" data-askjob="{ejid}" '
                f'data-label="{e((j.get("title") or "Role") + " @ " + (j.get("company") or "?"))}" '
                f'title="Ask AI about this job" aria-label="Ask AI about this job">{ASK}</button>') if ask_ai else ""
-        rstate = "read" if is_read(j) else reads.get(jid, "pending")
+        read_state = reads.get(jid, "pending") if reads is not None else "pending"
+        rstate = "read" if is_read(j) else read_state
+        if rstate == "pending" and not is_role_read:
+            rstate = "estimate"
+        track_html = ""
+        if _tr_format is not None and jid in track_predictions:
+            track_html = _tr_format(track_predictions[jid])
         rchip = ""
         if rstate != "read":
             lab, tip = READ_CHIP.get(rstate, READ_CHIP["pending"])
             rchip = f'<span class="tg unread" title="{e(tip)}">{e(lab)}</span>'
-        from . import dupes as _dupes
         also = _dupes.also_on(j, SRC)
         alsochip = (f'<span class="tg" title="Also listed on {e(", ".join(also))}">also on: {e(", ".join(also[:3]))}</span>'
                     if also else "")
-        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{e(jid)}" data-read="{1 if rstate == 'read' else 0}" data-track="{j['track']}" data-work="{e(j['workstyle'])}" data-pay="{rp._pay_num(j)}"
- data-fresh="{1 if src in FRESH else 0}" data-q="{e(' '.join(str(j.get(k) or '') for k in ('title', 'company', 'location')).lower())}">
- <td class="r mono" title="{e(bdt)}">{j['score']}</td>
- <td class="role"><div class="trunc"><a class="tt" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener">{e(j.get('title') or 'Role')}</a> <span class="dimmer">{meta}</span></div>
-  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{e(j['workstyle'])}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div></td>
- <td class="mono r">{f'{like}%' if like is not None else '<span class="dimmer">—</span>'}</td>
- <td class="r mono" title="{e(pay)}">{e(compact_pay(j))}</td>
- <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{e(jid)}">{render_cvslot(jid, st)}</span>
-  <span class="coverslot" data-job="{e(jid)}">{render_coverslot(jid, st)}</span>
-  <span class="qslot" data-job="{e(jid)}">{render_queueslot(jid, qstates.get(jid))}</span>
-  <span class="applyslot" data-job="{e(jid)}">{render_apply(jid, st)}</span>
-  <a class="btn xs icon ghost" href="{e(j.get('url') or '#')}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
-  <button class="btn xs icon ghost nfm" data-job="{e(jid)}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
+        eurl = e(j.get("url") or "#")
+        etitle = e(j.get("title") or "Role")
+        ework = e(j["workstyle"])
+        qstr = e((str(j.get("title") or "") + " " + str(j.get("company") or "") + " " + str(j.get("location") or "")).lower())
+        rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-rank="{j.get('_ranking_score', j.get('score', 0))}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
+ data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
+ <td class="r mono" title="{e(bdt)}"><span class="role-likelihood" title="{e(likelihood_tip)}">{e(label)}</span></td>
+ <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
+  <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
+ <td class="mono r factors-col" title="{e(bdt)}">{e(factors_display)}</td>
+ <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
+ <td class="r"><span class="acts">{ask}<span class="cvslot" data-job="{ejid}">{render_cvslot(jid, st)}</span>
+  <span class="coverslot" data-job="{ejid}">{render_coverslot(jid, st)}</span>
+  <span class="qslot" data-job="{ejid}">{_render_queueslot(jid, qstates.get(jid))}</span>
+  <span class="applyslot" data-job="{ejid}">{render_apply(jid, st)}</span>
+  <a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
+  <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button></span></td></tr>""")
 
     filters = [("all", "All"), ("dream", "Dream"), ("stopgap", "Stop-gap"), ("remote", "Remote"), ("hybrid", "Hybrid"),
                ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh")]
@@ -194,7 +265,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     if reads is not None:
         extra = f' <span class="dimmer">({unread} unread)</span>' if unread else ""
         # Only filter to read adverts once some exist - otherwise a fresh board would show nothing at all.
-        any_read = unread < len(scored)
+        any_read = any(is_read(j) for j in listed)
         tip = ("Only roles whose full advert has been read" if any_read else
                "Nothing read yet - press 'Read new adverts now' and read roles will show first")
         ronly = (f'<label class="ronly" title="{tip}">'
@@ -204,8 +275,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
   <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
- <table class="t fixed two jobs"><colgroup><col style="width:80px"><col><col style="width:80px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
- <thead><tr><th class="r">Score</th><th>Role · company · why</th><th class="r" title="Chance of an interview, from reading the advert against your CV">Likely</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
+ <table class="t fixed two jobs"><colgroup><col style="width:112px"><col><col style="width:210px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
+ <thead><tr><th class="r" title="Likelihood of getting an interview">Likely</th><th>Role · company · why</th><th class="r" title="The factors used to rank roles; not a separate score">Ranking factors</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
  <tbody>{''.join(rows) or '<tr><td colspan=5 class="empty">Nothing above the bar right now - run a harvest from Automations.</td></tr>'}</tbody></table>
  <div class="empty" id="none" hidden>No roles match these filters.</div></section>"""
 
@@ -238,7 +309,16 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
                     f'title="Interview prep pack: likely questions, your stories, questions to ask">{lbl}</a>')
         if pr.get("follow_up") and kind != "closed":
             prep += f' <span class="dimmer" style="font-size:12px" title="From your post-interview notes">follow up {e(pr["follow_up"][5:])}</span>'
-        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}</td>'
+        detail = ""
+        if stg == "prepared":
+            detail = '<div class="dimmer" style="font-size:12px">Waiting for you to submit - Legwork marks it applied when the confirmation email arrives</div>'
+        elif stg == "closed" and a.get("closed_note"):
+            detail = f'<div class="dimmer" style="font-size:12px">{e(a["closed_note"])}</div>'
+        elif stg == "applied" and a.get("confirmation_at"):
+            proof = (str(a.get("confirmation_source") or "email") + " message " + str(a.get("confirmation_ref") or ""))
+            detail = (f'<div class="dimmer" style="font-size:12px" title="{e(proof)}">'
+                      f'Applied · confirmed by email {e(str(a["confirmation_at"])[:10])}</div>')
+        arows.append(f'<tr{quiet_row}{age_fade if not quiet_row else ""}><td>{stage}</td><td class="trunc">{link} <span class="dimmer">{e(a.get("company") or "")}</span>{prep}{detail}</td>'
                      f'<td class="r mono dimmer">{e(str(a.get("applied_at") or "")[:10])}</td>'
                      f'<td class="r mono dimmer">{f"{d}d" if d is not None else "—"}</td></tr>')
     apps_panel = f"""<section class="panel">
@@ -255,13 +335,13 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
              + stat("Remote", remote, f"of {len(listed)} open") + stat("Best pay", f"£{top_pay // 1000}k" if top_pay else "—", "low end of range")
              + stat("In progress", len(live), f"{len(waiting)} waiting · {len(closed)} closed") + '</div>')
 
-    body = f"""<div class="head"><div><h1>Jobs</h1>
+    body = f"""{ICON_SPRITE}<div class="head"><div><h1>Jobs</h1>
  <p class="lede">Roles worth applying to today, scored against your CV - and where every application stands.</p></div>
  <div><button class="btn sm" data-run="advert_read" title="Your AI reads the full advert of new roles and rescores them (also runs after every harvest)">Read new adverts now</button></div></div>
 <style>.tg.unread{{color:var(--amber-700,#b45309);border-color:currentColor}}.ronly{{display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-right:8px;white-space:nowrap}}
 .nfmpop{{position:absolute;z-index:30;width:300px;padding:12px;border:1px solid var(--gray-400,#444);border-radius:8px;background:var(--bg-100,#111);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px}}
 .nfmpop .chips{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}}.nfmpop .chips button{{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}}
-.nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:#fff}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
+.nfmpop .chips button.on{{background:var(--blue-700,#2563eb);border-color:var(--blue-700,#2563eb);color:var(--bg-200,#fff)}}.nfmpop input{{width:100%;box-sizing:border-box;margin-bottom:8px}}.nfmpop .row{{display:flex;gap:8px;justify-content:flex-end}}</style>
 {strip}{open_panel}{apps_panel}"""
     script = r"""
 (()=>{const rows=[...document.querySelectorAll('table.jobs tbody tr[data-track]')];let f='all';const q=document.getElementById('q');
@@ -302,7 +382,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.appl
 document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if(!b)return;b.disabled=true;const on=b.dataset.queued!=='1';
  fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'apply_queue',on})})
  .then(r=>r.json()).then(d=>{b.disabled=false;if(!d.ok){toast(d.error||'Could not queue');return}
- toast(on?'Queued - your CV, letter and answers are prepared in the background; you press Submit':'Removed from the queue');
+ toast(on?'Queued - your CV, letter and answers are prepared; a browser AI fills the form for you to submit':'Removed from the queue');
  window.dispatchEvent(new Event('aq-changed'));setTimeout(refresh,300)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
@@ -311,7 +391,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if
  toast('Writing your letter - your AI drafts it, then checks every claim');setTimeout(refresh,500)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
- if(on.some(j=>!(j in m))){location.reload();return}
+ const live=Object.keys(m).filter(j=>m[j]&&m[j].cvslot);
+ if(on.length!==live.length||on.some(j=>!live.includes(j))){location.reload();return}
  // Compare server strings; the browser expands self-closing SVG tags during serialization.
  for(const row of rows){const state=m[row.dataset.job];if(!row.isConnected||!state)continue;
   for(const [slot,key] of [['cvslot','cvslot'],['applyslot','apply'],['coverslot','cover'],['qslot','queue']]){
@@ -326,5 +407,6 @@ const so=document.getElementById('showolder');if(so)so.addEventListener('click',
 const sc=document.getElementById('showclosed');if(sc)sc.addEventListener('click',()=>{const rs=[...document.querySelectorAll('.closedrow')];const show=rs[0]&&rs[0].hidden;
  rs.forEach(r=>{r.hidden=!show;r.style.opacity=.5});sc.textContent=(show?'Hide ':'Show ')+rs.length+' closed '+(show?'▴':'▾')});})();"""
     from .studio import dashboard
-    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'))
+    studio, client = dashboard(listed, apps, saved, compact_pay, (prefs.get('candidate') or {}).get('name'),
+                               prefs=prefs, conn=conn, pay_by_id=pay_by_id)
     return studio + '<div id="classic">' + body + '</div>', script + '\n' + client

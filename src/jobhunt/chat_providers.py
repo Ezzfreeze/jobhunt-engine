@@ -32,7 +32,9 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 from . import ai_detect, chat_tools, paths
 
@@ -279,6 +281,48 @@ class ChatProvider:
 class ClaudeChat(ChatProvider):
     key, name, local, streaming, tools = "claude", "Claude", False, "tokens", "mcp"
 
+    def __init__(self, exe=None, model=None, base_url=None, api_key_env=None, label=None, key=None):
+        super().__init__(exe, model=model)
+        self.base_url = (base_url or "").rstrip("/") or None
+        self.api_key_env = api_key_env or None
+        if self.base_url:
+            parsed = urlparse(self.base_url)
+            self.key = key or "claude-gateway"
+            self.name = label or (f"Claude ({model})" if model else "Claude gateway")
+            self.vendor = parsed.netloc or "Gateway"
+            self.local = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+
+    def __repr__(self):
+        return (f"{type(self).__name__}(key={self.key!r}, model={self.model!r}, "
+                f"base_url={self.base_url!r}, api_key_env={self.api_key_env!r})")
+
+    def caps(self):
+        return probe("claude", self.exe)
+
+    def available(self) -> tuple[bool, str]:
+        if not self.exe:
+            return False, "Claude not found"
+        ok, why = isolation_ok("claude", self.caps())
+        if not ok:
+            return False, why
+        if self.api_key_env and not os.environ.get(self.api_key_env):
+            return False, f"{self.api_key_env} is not set (add it in Automations -> AI & models)"
+        return True, ""
+
+    def _env(self) -> dict | None:
+        if not self.base_url and not self.api_key_env:
+            return None
+        e = dict(os.environ)
+        if self.api_key_env:
+            key = os.environ.get(self.api_key_env)
+            if not key:
+                raise ChatError("not_signed_in", f"{self.api_key_env} is not set",
+                                "Add the API key in Automations -> AI & models.")
+            e["ANTHROPIC_API_KEY"] = key
+        if self.base_url:
+            e["ANTHROPIC_BASE_URL"] = self.base_url
+        return e
+
     def mcp_config(self, ctx) -> str:
         cfg = {"mcpServers": {CLAUDE_SERVER: {"command": sys.executable, "args": ["-m", "jobhunt", "mcp", "--profile", "chat"],
                                               "env": {"JOBHUNT_HOME": str(paths.home()), "JOBHUNT_CHAT_CONV": ctx.conv_id or "",
@@ -310,6 +354,7 @@ class ClaudeChat(ChatProvider):
 
     def run(self, prompt, ctx, emit, cancel, holder, system=""):
         st = {"text": "", "partial": False, "tools": {}}
+        run_env = self._env()
 
         def on_line(line):
             try:
@@ -320,7 +365,7 @@ class ClaudeChat(ChatProvider):
             if t == "system" and ev.get("subtype") == "init":
                 bad = [x for x in ev.get("tools") or [] if not str(x).startswith(CLAUDE_PREFIX) and x not in CLAUDE_OK_EXTRA]
                 if bad:
-                    raise ChatError("isolation_failed", f"Claude loaded tools JobHunt didn't allow ({', '.join(bad[:4])}).",
+                    raise ChatError("isolation_failed", f"Claude loaded tools Legwork didn't allow ({', '.join(bad[:4])}).",
                                     "Chat stopped for safety. Update Claude Code or switch AI.")
                 emit({"e": "status", "phase": "thinking", "label": "Thinking…"})
             elif t == "stream_event":
@@ -358,7 +403,15 @@ class ClaudeChat(ChatProvider):
                 if not st["text"] and ev.get("result"):
                     st["text"] = ev["result"]
                     emit({"e": "delta", "text": ev["result"]})
-        run_cli(self.argv(ctx, system), f"{system}\n\n{prompt}", on_line, cancel, self.timeouts(), holder)
+        try:
+            run_cli(self.argv(ctx, system), f"{system}\n\n{prompt}", on_line, cancel, self.timeouts(), holder,
+                    env=run_env)
+        except ChatError as e:
+            secret = os.environ.get(self.api_key_env) if self.api_key_env else None
+            if secret:
+                e.text = e.text.replace(secret, "[redacted]")
+                e.stderr_tail = e.stderr_tail.replace(secret, "[redacted]")
+            raise
         ctx.usage = st.get("usage")
         return st["text"].strip()
 
@@ -451,7 +504,7 @@ class GeminiChat(_ContextCLI):
 
     def argv(self):
         c = self.caps()
-        a = self._exe() + ["-p", "Reply to the conversation above as the JobHunt assistant.",
+        a = self._exe() + ["-p", "Reply to the conversation above as the Legwork assistant.",
                            "--approval-mode", "plan" if c.get("plan") else "default"]
         if c.get("stream-json"):
             a += ["--output-format", "stream-json"]
@@ -602,6 +655,167 @@ class OllamaChat(ChatProvider):
         return out.strip()
 
 
+class OpenAICompatChat(ChatProvider):
+    """Any OpenAI-compatible ``/chat/completions`` API with in-process isolated tool calls."""
+    key, name, local, streaming, tools = "openai-compat", "API model", False, "tokens", "native"
+    MAX_TOOL_CALLS = 6
+
+    def __init__(self, model, base_url, api_key_env="OPENAI_API_KEY", label=None, key=None):
+        super().__init__(exe="openai-compat", model=model)
+        self.base_url = (base_url or "").rstrip("/")
+        self.api_key_env = api_key_env or "OPENAI_API_KEY"
+        parsed = urlparse(self.base_url)
+        self.vendor = parsed.netloc or "OpenAI-compatible API"
+        self.local = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+        self.key = key or "openai-compat"
+        self.name = label or model or "OpenAI-compatible"
+
+    def __repr__(self):
+        return (f"{type(self).__name__}(key={self.key!r}, model={self.model!r}, "
+                f"base_url={self.base_url!r}, api_key_env={self.api_key_env!r})")
+
+    def available(self) -> tuple[bool, str]:
+        if not self.base_url or not self.model:
+            return False, "API model needs a base URL and model name"
+        if not os.environ.get(self.api_key_env):
+            return False, f"{self.api_key_env} is not set (add it in Automations -> AI & models)"
+        return True, ""
+
+    def _chat(self, messages, emit, cancel, use_tools):
+        api_key = os.environ.get(self.api_key_env)
+        if not api_key:
+            raise ChatError("not_signed_in", f"{self.api_key_env} is not set",
+                            "Add the API key in Automations -> AI & models.")
+        body = {"model": self.model, "messages": messages, "stream": True, "temperature": 0.2}
+        if use_tools:
+            body["tools"] = chat_tools.schemas()
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=json.dumps(body).encode("utf-8"), method="POST",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
+                     "Accept": "text/event-stream, application/json"})
+        first, idle, hard = self.timeouts()
+        text, by_idx, start = "", {}, time.time()
+        try:
+            from . import ai_routing   # carries the key: never follow a redirect to another host
+            with ai_routing.open_authenticated(req, max(first, idle)) as r:
+                ctype = (r.headers.get("Content-Type") or "").lower()
+                if "application/json" in ctype and "text/event-stream" not in ctype:
+                    payload = json.loads(r.read().decode("utf-8", "replace"))
+                    msg = ((payload.get("choices") or [{}])[0]).get("message") or {}
+                    content = msg.get("content") or ""
+                    if content:
+                        text += content
+                        emit({"e": "delta", "text": content, "_raw": not use_tools})
+                    raw_calls = msg.get("tool_calls") or []
+                    return text, raw_calls
+                for raw in r:
+                    if cancel is not None and cancel.is_set():
+                        raise ChatError("cancelled", "Stopped.")
+                    if time.time() - start > hard:
+                        raise ChatError("timeout", f"No answer within {hard}s.")
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line or line.startswith(":"):
+                        continue
+                    if line.startswith("data:"):
+                        line = line[5:].strip()
+                    if line == "[DONE]":
+                        break
+                    try:
+                        ev = json.loads(line)
+                    except ValueError:
+                        continue
+                    if ev.get("error"):
+                        err = ev["error"]
+                        msg_err = err.get("message") if isinstance(err, dict) else str(err)
+                        raise ChatError("provider_exit", str(msg_err or "API error")[:300].replace(api_key, "[redacted]"))
+                    choices = ev.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    if delta.get("content"):
+                        text += delta["content"]
+                        emit({"e": "delta", "text": delta["content"], "_raw": not use_tools})
+                    for tc in delta.get("tool_calls") or []:
+                        idx = tc.get("index", 0)
+                        slot = by_idx.setdefault(idx, {"id": "", "type": "function",
+                                                       "function": {"name": "", "arguments": ""}})
+                        if tc.get("id"):
+                            slot["id"] = tc["id"]
+                        fn = tc.get("function") or {}
+                        if fn.get("name"):
+                            slot["function"]["name"] += fn["name"]
+                        if fn.get("arguments"):
+                            slot["function"]["arguments"] += fn["arguments"]
+        except ChatError:
+            raise
+        except urllib.error.HTTPError as e:
+            try:
+                detail = e.read()[:240].decode("utf-8", "replace")
+            except Exception:
+                detail = ""
+            clean = detail.replace(api_key, "[redacted]")
+            if e.code == 400 and use_tools and re.search(r"tool|function", clean, re.I):
+                return self._chat(messages, emit, cancel, False)
+            code = "not_signed_in" if e.code in (401, 403) else "provider_exit"
+            hint = "Check the API key and model in Automations -> AI & models." if code == "not_signed_in" else ""
+            raise ChatError(code, f"{self.name} HTTP {e.code}: {clean}".strip(), hint) from None
+        except Exception as e:
+            if "timed out" in str(e).lower():
+                raise ChatError("timeout", f"{self.name} gave no output within {first}s.") from None
+            raise ChatError("provider_exit", f"{self.name} request failed: {type(e).__name__}",
+                            "Check the base URL and network connection.") from None
+        calls = [by_idx[i] for i in sorted(by_idx)]
+        return text, calls
+
+    def run(self, prompt, ctx, emit, cancel, holder, system=""):
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        out, n = "", 0
+        for _ in range(self.MAX_TOOL_CALLS + 1):
+            text, calls = self._chat(messages, emit, cancel, True)
+            out += text
+            if not calls:
+                break
+            norm_calls = []
+            for idx, call in enumerate(calls):
+                fn = call.get("function") or {}
+                cid = call.get("id") or f"call_{n + idx + 1}"
+                raw_args = fn.get("arguments")
+                if not isinstance(raw_args, str):
+                    raw_args = json.dumps(raw_args or {}, ensure_ascii=False)
+                norm_calls.append({"id": cid, "type": "function",
+                                   "function": {"name": fn.get("name") or "", "arguments": raw_args}})
+            messages.append({"role": "assistant", "content": text or None, "tool_calls": norm_calls})
+            for call in norm_calls:
+                fn = call["function"]
+                nm = fn["name"]
+                try:
+                    args = json.loads(fn["arguments"]) if fn["arguments"] else {}
+                except ValueError:
+                    args = {}
+                if not isinstance(args, dict):
+                    args = {}
+                n += 1
+                if n > self.MAX_TOOL_CALLS:
+                    res = {"error": "tool limit reached for this message"}
+                    emit({"e": "tool", "id": call["id"], "name": nm, "status": "denied"})
+                else:
+                    emit({"e": "tool", "id": call["id"], "name": nm, "status": "run",
+                          "args_summary": _summ(args)})
+                    emit({"e": "status", "phase": "tool", "label": _tool_label(nm)})
+                    res = chat_tools.call(nm, args, ctx)
+                    emit({"e": "tool", "id": call["id"], "name": nm,
+                          "status": "denied" if "error" in res else "ok",
+                          "why": chat_tools.why(res) or None})
+                    emit({"e": "_tool_done", "name": nm})
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": json.dumps(res, ensure_ascii=False, default=str)})
+            if n > self.MAX_TOOL_CALLS:
+                text, _ = self._chat(messages, emit, cancel, False)
+                out += text
+                break
+        return out.strip()
+
+
 class FakeChat(ChatProvider):
     """Scripted provider for tests and screenshots. Script: a list of turns, each a list of steps:
     {"delta": str} | {"tool": name, "args": {...}} | {"sleep": s} | {"error": code} | {"cli": [argv...]}
@@ -694,19 +908,21 @@ _ORDER = ["claude", "codex", "gemini", "antigravity", "ollama"]
 _FAKE: dict = {}
 
 
-def build(key, tools_found=None) -> ChatProvider | None:
+def build(key, tools_found=None, model=None) -> ChatProvider | None:
     if key == "fake":
         return FakeChat()
     from . import dispatch
     if key == "ollama":
         models = ai_detect.ollama_models()
+        if model:
+            return OllamaChat(model)
         if not models:
             return OllamaChat(None)
         from . import ai_runner
         return OllamaChat(ai_runner.pick_ollama_model(models))
     exe = dispatch.worker_exe(key)
     cls = {"claude": ClaudeChat, "codex": CodexChat, "gemini": GeminiChat, "antigravity": AgyChat}.get(key)
-    return cls(exe) if cls and exe else None
+    return cls(exe, model=model) if cls and exe else None
 
 
 def availability(key) -> dict:
@@ -720,6 +936,58 @@ def availability(key) -> dict:
         return {"ok": False, "reason": str(e)[:120]}
 
 
+def build_spec(spec) -> ChatProvider | None:
+    """Build a chat provider directly from a validated ``ai_routing`` spec."""
+    from . import ai_routing, dispatch
+    spec = ai_routing.validate_spec(spec)
+    if spec in ("rules", "template"):
+        return None
+    if isinstance(spec, dict):
+        key = ai_routing.spec_key(spec)
+        label = ai_routing.provider_name(spec)
+        if spec["provider"] == "openai-compat":
+            return OpenAICompatChat(spec["model"], spec["base_url"], spec["api_key_env"],
+                                    label=label, key=key)
+        if spec["provider"] == "claude-gateway":
+            exe = dispatch.worker_exe("claude")
+            return ClaudeChat(exe, model=spec["model"], base_url=spec["base_url"],
+                              api_key_env=spec["api_key_env"], label=label, key=key) if exe else None
+        return None
+    if spec.startswith("ollama:"):
+        return build("ollama", model=spec.split(":", 1)[1])
+    return build(spec)
+
+
+def configured_chat_specs(prefs=None) -> list[dict]:
+    """Custom API / gateway specs available to the chat panel (deduplicated)."""
+    from . import ai_routing
+    out, seen = [], set()
+    for spec in ai_routing.configured_providers(prefs):
+        ident = ai_routing.spec_identity(spec)
+        if ident not in seen:
+            seen.add(ident)
+            out.append(spec)
+    try:
+        resolved, _ = ai_routing.resolve("chat", prefs)
+        if isinstance(resolved, dict):
+            ident = ai_routing.spec_identity(resolved)
+            if ident not in seen:
+                seen.add(ident)
+                out.append(resolved)
+    except Exception:
+        pass
+    return out
+
+
+def valid_choice_keys(prefs=None) -> set[str]:
+    """Every ``provider_key`` accepted by ``POST /chat/provider``."""
+    from . import ai_routing
+    keys = {"claude", "codex", "gemini", "antigravity", "ollama", "default"}
+    for spec in configured_chat_specs(prefs):
+        keys.add(ai_routing.spec_key(spec))
+    return keys
+
+
 def describe(p: ChatProvider | None, reason: str = "") -> dict:
     if not p:
         return {"key": None, "name": None, "local": True, "streaming": "none", "tools": "none", "isolated": False,
@@ -729,41 +997,81 @@ def describe(p: ChatProvider | None, reason: str = "") -> dict:
     except Exception:
         tools_mode = "context"
     shown = getattr(p, "display_key", None) or p.key
-    return {"key": p.key, "name": NAMES.get(shown, p.name), "local": p.local, "vendor": VENDOR.get(shown),
+    vendor = getattr(p, "vendor", None) or VENDOR.get(shown)
+    return {"key": p.key, "name": NAMES.get(shown, p.name), "local": p.local, "vendor": vendor,
             "streaming": p.streaming, "tools": tools_mode, "isolated": True, "reason": reason or None}
 
 
 def choose(viewer_choice=None, found=None) -> tuple[ChatProvider | None, str, list]:
-    """(provider, reason-if-none, [{key,name,ok,reason}]). Order: viewer choice, the hand-off AI, then ORDER."""
+    """(provider, reason-if-none, listing). An explicit viewer choice wins; otherwise use chat routing."""
     if os.environ.get("JOBHUNT_FAKE_CHAT"):
         if _FAKE.get("path") != os.environ["JOBHUNT_FAKE_CHAT"]:   # one scripted instance per script file
             _FAKE.update(path=os.environ["JOBHUNT_FAKE_CHAT"], p=FakeChat())
         p = _FAKE["p"]
         return p, "", [{"key": "fake", "name": NAMES.get(p.display_key or "fake"), "ok": True, "reason": ""}]
-    from . import dispatch
+    from . import ai_routing
     if found is None:
-        found = {t.key for t in ai_detect.detect(check_versions=False) if t.found}
+        try:
+            found = {t.key for t in ai_detect.detect(check_versions=False) if t.found}
+        except TypeError:
+            found = {t.key for t in ai_detect.detect() if t.found}
     listing, chosen, first_reason = [], None, ""
+    chosen_model = None
+    custom_specs = configured_chat_specs()
+    custom_by_key = {ai_routing.spec_key(s): s for s in custom_specs}
+    chosen_custom = None
     try:
-        wk = dispatch.worker_key()
-    except Exception:
-        wk = None
-    order = [k for k in [viewer_choice, wk] + _ORDER if k]
+        if viewer_choice is None or viewer_choice == "":
+            spec, _why = ai_routing.resolve("chat")
+            if spec in ("rules", "template"):
+                chosen_key = None
+                first_reason = "No AI selected for the chat panel"
+            elif isinstance(spec, dict):
+                chosen_key = ai_routing.spec_key(spec)
+                chosen_custom = spec
+                custom_by_key.setdefault(chosen_key, spec)
+            else:
+                chosen_key = ai_routing.spec_provider(spec)
+                chosen_model = spec.split(":", 1)[1] if isinstance(spec, str) and spec.startswith("ollama:") else None
+        else:
+            chosen_key = viewer_choice
+            chosen_custom = custom_by_key.get(viewer_choice)
+    except (ValueError, TypeError):
+        chosen_key = None
+
+    order = [] if chosen_key in (None, "rules", "template") or chosen_custom is not None else [chosen_key]
+    order += [key for key in _ORDER if key != chosen_key]
     seen = set()
     for k in order:
         if k in seen or k not in _ORDER:
             continue
         seen.add(k)
         if k not in found:
+            if k == chosen_key and not first_reason:
+                first_reason = f"{NAMES.get(k, k)} selected for chat is not detected"
+            elif not first_reason:
+                first_reason = "No AI that can chat was found"
             continue
-        p = build(k)
+        m = chosen_model if k == chosen_key else None
+        p = build(k, model=m) if m else build(k)
         ok, why = (p.available() if p else (False, "not installed"))
         row = {"key": k, "name": NAMES.get(k, k), "ok": ok, "reason": why}
         if k in OPTIN and p and not ok and not opted_in(k):
             row["optin"] = OPTIN[k][1]
         listing.append(row)
-        if ok and chosen is None:
+        if ok and chosen is None and k == chosen_key:
             chosen = p
-        elif not ok and not first_reason and k == (viewer_choice or wk):
+        elif not ok and not first_reason and k == chosen_key:
             first_reason = why
+
+    for ck, cspec in custom_by_key.items():
+        p = build_spec(cspec)
+        ok, why = (p.available() if p else (False, "Claude Code CLI is not installed"))
+        row = {"key": ck, "name": ai_routing.provider_name(cspec), "ok": ok, "reason": why}
+        listing.append(row)
+        if ck == chosen_key:
+            if ok and chosen is None:
+                chosen = p
+            elif not ok and not first_reason:
+                first_reason = why
     return chosen, ("" if chosen else (first_reason or "No AI that can chat was found")), listing

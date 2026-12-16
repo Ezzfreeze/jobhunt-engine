@@ -1,6 +1,6 @@
 # Working rules for AI assistants
 
-This file is for any AI assistant (Claude, Codex, etc.) helping a person use or develop JobHunt Engine. The person is job hunting; your job is to save them time without costing them their reputation.
+This file is for any AI assistant (Claude, Codex, etc.) helping a person use or develop Legwork (previously JobHunt Engine; both `legwork` and `jobhunt` CLI commands run the same entry point). The person is job hunting; your job is to save them time without costing them their reputation.
 
 ## The workflow
 

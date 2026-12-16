@@ -84,7 +84,37 @@
   overflow: hidden;
   border-radius: 20px;
   background: var(--sky);
-  padding: 36px 4%
+  padding: 36px 4%;
+  min-height: 214px
+}
+
+#jh-date {
+  display: block;
+  min-height: 16px
+}
+
+#jh-summary {
+  min-height: 24px
+}
+
+#top-roles {
+  min-height: 360px
+}
+
+#top-roles:has(> .jh-link:only-child) {
+  min-height: 0
+}
+
+#next-actions {
+  min-height: 156px
+}
+
+#totals {
+  min-height: 54px
+}
+
+#aq-ready:not([hidden]) {
+  min-height: 120px
 }
 
 .coast {
@@ -590,5 +620,14 @@
   }
 }
 
-.jh-unread{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid currentColor;border-radius:999px;font-size:11px;color:var(--amber-700,#b45309);vertical-align:middle}
+.jh-unread{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid currentColor;border-radius:999px;font-size:12px;color:var(--amber-700,#b45309);vertical-align:middle}
 .match .jh-nfm{flex:none;align-self:center;margin:0 12px 0 4px;opacity:.6}.match .jh-nfm:hover,.match .jh-nfm:focus{opacity:1}
+
+/* audit 2026-12 (design/AUDIT-2026-12.md): section headers wrap instead of splitting words; 24px link targets; coarse-pointer targets */
+.jh-line{flex-wrap:wrap}
+#studio .jh-line>a:not(.jh-primary),#studio .jh-line>.jh-link{display:inline-flex;align-items:center;min-height:24px;white-space:nowrap}
+@media (pointer:coarse),(max-width:640px){
+  #studio .btn{min-height:40px}
+  #studio .btn.xs.icon{min-width:36px;min-height:36px}
+  #studio .match .jh-nfm{margin:0 4px 0 0}
+}

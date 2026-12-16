@@ -61,9 +61,9 @@ def build(prefs=None) -> tuple[str, str]:
                f'<span class="sub">{len(mine)} saved</span>'
                f'<label class="btn sm cs-import">Import design<input type="file" id="csimport" accept=".json,application/json" hidden></label>'
                f'</div><div id="csgallery">{_gallery(mine)}</div><div class="pf-diff" id="csconfirm" hidden></div></section>')
-    body = body.replace('<div id="cv-workspace">', panel + '<div id="cv-workspace"><div class="cs-left">', 1)
-    # saved designs sit under "Layout & style" in the left column, so they're visible without scrolling past the preview
-    body = body.replace('<section class="panel canvas">', gallery + '</div><section class="panel canvas">', 1)
+    body = body.replace('<div id="cv-workspace">', '<div id="cv-workspace"><div class="cs-left">', 1)
+    # AI designer & saved designs sit neatly in the left column alongside Layout & style so the A4 preview starts right at the top
+    body = body.replace('<section class="panel canvas">', panel + gallery + '</div><section class="panel canvas">', 1)
     body = body.replace('<p class="lede">Choose a layout and colour scheme for your tailored CVs.</p>',
                         '<p class="lede">Design your CV with your own AI, or pick a ready-made layout. '
                         'Every word still comes from your CV facts.</p>', 1)
@@ -74,11 +74,11 @@ def build(prefs=None) -> tuple[str, str]:
 CSS = r"""
 .cs-design .cs-body{padding:16px;display:grid;gap:10px}.cs-lab{font-weight:600}
 .cs-design textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:72px}
-.cs-chips{display:flex;flex-wrap:wrap;gap:6px}.cs-chip{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}
+.cs-chips{display:flex;flex-wrap:wrap;gap:6px}.cs-chip{font-size:12px;padding:4px 10px;min-height:24px;border-radius:999px;border:1px solid var(--gray-500,#666);background:none;color:inherit;cursor:pointer}
 .cs-chip:hover,.cs-chip:focus-visible{border-color:var(--blue-700,#2563eb)}
 .cs-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.cs-row label{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.cs-versions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs-versions button.on{background:var(--blue-700,#2563eb);color:#fff;border-color:transparent}
-.cs-badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
+.cs-versions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs-versions button.on{background:var(--blue-700,#2563eb);color:var(--bg-200,#fff);border-color:transparent}
+.cs-badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
 .cs-badge.ok{color:var(--green-700,#15803d)}.cs-badge.warn{color:var(--amber-700,#b45309)}
 .cs-checks{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}.cs-notes{font-size:12px;color:var(--gray-700,#888);margin:0;padding-left:18px}
 .cs-list{list-style:none;margin:0;padding:8px 16px 16px;display:grid;gap:8px}
@@ -97,13 +97,14 @@ async function csact(action,payload){const r=await fetch('/cv-studio/action',{me
  let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
 let draft=null;
 const status=t=>{$('csstatus').textContent=t||''};
-function showPreview(id,n){const f=$('tplprev');if(!f)return;$('tplhint').hidden=true;
+function showPreview(id,n){const f=$('tplprev');if(!f)return;$('tplhint').hidden=true;f.style.opacity='.45';
  fetch('/cv-studio/draft-preview?d='+encodeURIComponent(id)+'&v='+n,{cache:'no-store'}).then(r=>r.ok?r.text():Promise.reject())
- .then(h=>{f.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:">`+h;
-  f.hidden=false;$('tplheading').textContent='Preview · your design (v'+(n+1)+')'}).catch(()=>{$('tplheading').textContent='Preview unavailable'})}
+ .then(h=>{const tag='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:">';
+  f.hidden=false;f.srcdoc=h.includes('<head>')?h.replace('<head>','<head>'+tag):tag+h;f.style.opacity='1';
+  $('tplheading').textContent='your design (v'+(n+1)+')'}).catch(()=>{f.style.opacity='1';$('tplheading').textContent='Preview unavailable'})}
 function render(d){draft=d;const box=$('csdraft');const now=d.now;if(!now){box.hidden=true;return}
  const vers=d.versions.map(v=>`<button class="btn xs ${v.n===d.current?'on':''}" data-csv="${v.n}" title="${esc(v.prompt)}">v${v.n+1}</button>`).join('');
- const checks=now.contrast.map(c=>`<span class="cs-badge ${c.ok?'ok':'warn'}" title="contrast ${c.ratio}:1 (AA needs 4.5)">${esc(c.label)} ${c.ok?'✓':'✗'} ${c.ratio}</span>`).join('');
+ const checks=now.contrast.map(c=>`<span class="cs-badge ${c.ok?'ok':'warn'}" title="palette contrast ${c.ratio}:1 (AA needs 4.5)">${esc(c.label)} ${c.ok?'✓':'✗'} ${c.ratio}</span>`).join('');
  const notes=(now.notes||[]).length?'<details><summary>'+now.notes.length+' bit(s) of the AI\'s CSS were removed for safety</summary><ul class="cs-notes">'+now.notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul></details>':'';
  box.innerHTML=`<div class="cs-row"><b>${esc(now.name)}</b><span class="cs-badge ${now.ats_safe?'ok':'warn'}">${now.ats_safe?'ATS-safe':'not ATS-safe (multi-column)'}</span>
   <span class="sub">${esc(now.summary)}</span></div>
@@ -113,11 +114,12 @@ function render(d){draft=d;const box=$('csdraft');const now=d.now;if(!now){box.h
   <label>Name <input id="cstitle" class="pf-in" maxlength="40" value="${esc(now.name)}"></label><button class="btn primary" id="cssave">Save design</button></div>`;
  box.hidden=false;showPreview(d.id,d.current)}
 async function runJob(action,payload){const go=$('csgo');go.disabled=true;status('Starting…');
- const r=await csact(action,payload);if(!r.ok){status('');go.disabled=false;toast((r.problems||[r.error]).join(' · '));return}
- for(;;){await new Promise(z=>setTimeout(z,1200));
-  const j=await fetch('/profile/job/'+r.job,{cache:'no-store'}).then(x=>x.json()).catch(()=>({state:'failed',error:'lost connection'}));
-  if(j.state==='running'){status(j.step||'Designing…');continue}
-  go.disabled=false;if(j.state==='done'){status('');render(j.result)}else{status('');toast(j.error||'The design failed')}break}}
+ try{const r=await csact(action,payload);if(!r.ok){status('');toast((r.problems||[r.error]).join(' · '));return}
+  for(;;){await new Promise(z=>setTimeout(z,1200));
+   const j=await fetch('/profile/job/'+r.job,{cache:'no-store'}).then(x=>x.json()).catch(()=>({state:'failed',error:'lost connection'}));
+   if(j.state==='running'){status(j.step||'Designing…');continue}
+   if(j.state==='done'){status('');render(j.result)}else{status('');toast(j.error||'The design failed')}break}}
+ finally{go.disabled=false}}
 document.addEventListener('click',async ev=>{
  const chip=ev.target.closest('[data-chip]');if(chip){const t=$('csprompt');t.value=(t.value?t.value.trim()+', ':'')+chip.dataset.chip.toLowerCase();t.focus();return}
  if(ev.target.closest('#csgo')){const p=$('csprompt').value.trim();if(!p){toast('Describe the design you want first');return}

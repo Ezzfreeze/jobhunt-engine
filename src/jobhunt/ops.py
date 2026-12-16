@@ -99,7 +99,7 @@ def _run_checks(network=True, cli_connections=True) -> list:
         from . import ai_detect
         tools = [t for t in ai_detect.detect(check_cli_connections=cli_connections) if t.found]
         if not tools:
-            _check(r, WARN, "AI tools", "none found - JobHunt works without one; `jobhunt setup` explains options")
+            _check(r, WARN, "AI tools", "none found - Legwork works without one; `jobhunt setup` explains options")
         for t in tools:
             bits = []
             if t.headless:
@@ -135,6 +135,19 @@ def _run_checks(network=True, cli_connections=True) -> list:
             _check(r, WARN if st == "enabled but no key" else OK, f"API {name}", detail)
     except Exception as e:
         _check(r, WARN, "job-board APIs", f"check failed: {e}")
+    try:   # job-alert emails over IMAP (the app password comes from the environment; never printed)
+        from . import imap_alerts
+        prefs_imap = {}
+        try:
+            prefs_imap = json.loads(paths.prefs_path().read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        cfg_imap = imap_alerts.config(prefs_imap)
+        probe = bool(network and cfg_imap.get("enabled") and imap_alerts.password_from_env())
+        st = imap_alerts.status(prefs_imap, check_login=probe)
+        _check(r, WARN if st in ("enabled but no password", "login failed") else OK, "IMAP alerts", st)
+    except Exception as e:
+        _check(r, WARN, "IMAP alerts", f"check failed: {e}")
     try:   # community-portals job boards (only shown once some are installed)
         from . import portals
         for lvl, what, detail in portals.doctor_rows():

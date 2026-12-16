@@ -3,7 +3,7 @@
 The engine assembles the report (environment, recent errors, failed runs, setup checks), redacts
 it and leak-scans the finished Markdown. The person sees exactly that text. "Open GitHub issue"
 builds a prefilled *issue form* URL on :data:`REPO` (field ids match
-``.github/ISSUE_TEMPLATE/bug_report.yml``) for them to submit in their own browser. JobHunt never
+``.github/ISSUE_TEMPLATE/bug_report.yml``) for them to submit in their own browser. Legwork never
 posts anything, holds no GitHub token and makes no network call here.
 """
 from __future__ import annotations
@@ -219,7 +219,7 @@ def recheck(rep: dict, edited: dict | None = None, extra_redactions=None) -> dic
 
 def _env_table(env: dict) -> str:
     ai = env.get("ai") or {}
-    rows = [("JobHunt", f"{env.get('app_version')} ({env.get('install')})"),
+    rows = [("Legwork", f"{env.get('app_version')} ({env.get('install')})"),
             ("Python / OS", f"{env.get('python')} / {env.get('os')}"),
             ("AI", f"{ai.get('provider') or 'none'} {ai.get('version') or ''} ({ai.get('mode') or 'help'})".replace("  ", " ")),
             ("Page / dashboard", f"{env.get('page') or '-'} / {env.get('dashboard')}"),

@@ -1,8 +1,14 @@
-:root{ --fs: 9.4pt; --gap: 13pt; }
-.tpl-minimal .name{ font-weight: 300; font-size: 26pt; letter-spacing: -0.6pt; }
-.tpl-minimal .headline{ font-weight: 400; color: var(--muted); }
-.tpl-minimal .cv-head{ margin-bottom: 16pt; }
-.tpl-minimal .sec{ display: grid; grid-template-columns: 30mm 1fr; column-gap: 7mm; }
-.tpl-minimal .sec-title{ border: 0; color: var(--accent); font-size: 8.4pt; letter-spacing: 1.4pt; font-weight: 600; padding-top: 1.5pt; }
-.tpl-minimal .bullets li::before{ background: var(--rule); }
-.tpl-minimal .role-org::before{ content: ", "; color: var(--muted); }
+/* Swiss Minimal — airy two-column section-label grid, ultra-clean hierarchy, zero stray comma spacing */
+:root{ --fs: 9.5pt; --gap: 13pt; --lh: 1.48; }
+.tpl-minimal .name{ font-weight: 300; font-size: 27pt; letter-spacing: -0.7pt; }
+.tpl-minimal .headline{ font-weight: 400; color: var(--muted); font-size: 10.6pt; margin-top: 4pt; }
+.tpl-minimal .cv-head{ margin-bottom: 15pt; padding-bottom: 10pt; border-bottom: 0.6pt solid var(--rule); }
+.tpl-minimal .sec{ display: grid; grid-template-columns: 31mm 1fr; column-gap: 7mm; }
+.tpl-minimal .sec-title{ border: 0; color: var(--accent); font-size: 8.3pt; letter-spacing: 1.5pt;
+  font-weight: 700; padding-top: 2pt; margin-bottom: 0; }
+.tpl-minimal .bullets li::before{ background: var(--accent); opacity: .55; width: 2.8pt; height: 2.8pt; }
+.tpl-minimal .role{ padding-top: 7pt; margin-top: 7pt; border-top: 0.5pt solid var(--rule); }
+.tpl-minimal .role:first-child{ padding-top: 0; margin-top: 0; border-top: 0; }
+.tpl-minimal .role-org{ margin-left: -4pt; }
+.tpl-minimal .role-org::before{ content: "· "; color: var(--rule); margin-left: 2pt; }
+.tpl-minimal .role-dates{ font-style: normal; font-size: 8.5pt; }

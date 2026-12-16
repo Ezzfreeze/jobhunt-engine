@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automation registry + run log for the JobHunt control page (/automations).
+"""Automation registry + run log for the Legwork control page (/automations).
 
 Every sweep (scheduled scan, browser harvests, Gmail sweeps) writes a row to `runs`.
 Two kinds of runner:
@@ -22,6 +22,7 @@ AUTOMATIONS = [
     ("daily_scan", "Daily scan & score", "pipeline", "scheduler", "jobhunt run (scheduled)", 24, "local"),
     ("jobspy", "JobSpy harvest", "source", "scraper", "Indeed + LinkedIn (python-jobspy)", 24, "local"),
     ("gmail", "Gmail outcome sweep", "inbox", "gmail", "your inbox", 24, "claude"),
+    ("apply_detect", "Application confirmation detection", "inbox", "imap", "INBOX · application confirmations", 24, "local"),
     ("reed", "Reed harvest", "source", "browser", "reed.co.uk", 24, "claude"),
     ("indeed", "Indeed harvest", "source", "browser", "uk.indeed.com", 24, "claude"),
     ("linkedin", "LinkedIn harvest", "source", "browser", "linkedin.com/jobs", 48, "claude"),
@@ -68,19 +69,29 @@ def jobspy_disabled() -> bool:
         return False
 
 
-def conn():
-    c = sqlite3.connect(str(paths.db_path()), timeout=10)
-    c.row_factory = sqlite3.Row
+def ensure_tables(c, path=None):
+    from . import db as dbmod
+    if dbmod.schema_ready(c, "automation", path):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS runs (
         run_id INTEGER PRIMARY KEY AUTOINCREMENT, automation TEXT NOT NULL, started_at TEXT NOT NULL,
         finished_at TEXT, status TEXT NOT NULL, found INTEGER, new INTEGER, note TEXT, trigger TEXT,
         UNIQUE(automation, started_at))""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_runs_auto_at ON runs(automation, started_at)")
     c.execute("CREATE TABLE IF NOT EXISTS automation_settings (key TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT)")
-    try:
+    have = {r[1] for r in c.execute("PRAGMA table_info(automation_settings)")}
+    if "cadence_h" not in have:
         c.execute("ALTER TABLE automation_settings ADD COLUMN cadence_h INTEGER")
-    except sqlite3.OperationalError:
-        pass
+    c.commit()
+    dbmod.mark_schema_ready(c, "automation", path)
     return c
+
+
+def conn():
+    dbp = str(paths.db_path())
+    c = sqlite3.connect(dbp, timeout=10)
+    c.row_factory = sqlite3.Row
+    return ensure_tables(c, dbp)
 
 
 def set_cadence(key, hours):
@@ -148,7 +159,7 @@ def backfill(c):
     if log_path.exists():
         with open(log_path, encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] JobHunt daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] JobHunt daily run start|\Z)", text, re.S):
+        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (?:Legwork|JobHunt) daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] (?:Legwork|JobHunt) daily run start|\Z)", text, re.S):
             started = m.group(1).replace(" ", "T"); body = m.group(2)
             sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", body)
             stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", body)
@@ -181,17 +192,14 @@ def backfill(c):
 
 # ---------- scheduler ----------
 _sched = {"at": None, "val": {}}
+_sched_lock = threading.Lock()
+_sched_refreshing = False
+_SCHED_TTL_S = 300
 
 
-def scheduler():
-    """Windows Task TASK_NAME (cached 60s). Other platforms: see `jobhunt schedule`."""
-    t = dt.datetime.now()
-    if _sched["at"] and (t - _sched["at"]).seconds < 60:
-        return _sched["val"]
+def _query_scheduler() -> dict:
     if sys.platform != "win32":
-        val = {"error": "scheduler status is only read on Windows - use `jobhunt schedule`"}
-        _sched.update(at=t, val=val)
-        return val
+        return {"error": "scheduler status is only read on Windows - use `jobhunt schedule`"}
     val = {}
     try:
         out = subprocess.run(["schtasks", "/query", "/tn", TASK_NAME, "/fo", "csv", "/v"], capture_output=True,
@@ -209,8 +217,39 @@ def scheduler():
         val["wake"] = w == "True"
     except Exception:
         val["wake"] = None
-    _sched.update(at=t, val=val)
     return val
+
+
+def _refresh_scheduler_bg():
+    global _sched_refreshing
+    try:
+        val = _query_scheduler()
+        with _sched_lock:
+            _sched.update(at=dt.datetime.now(), val=val)
+    finally:
+        with _sched_lock:
+            _sched_refreshing = False
+
+
+def scheduler():
+    """Windows Task TASK_NAME (cached 5m; stale-while-revalidate in background). Other platforms: see `jobhunt schedule`."""
+    global _sched_refreshing
+    t = dt.datetime.now()
+    with _sched_lock:
+        at = _sched["at"]
+        val = _sched["val"]
+        if at is not None:
+            age = (t - at).total_seconds()
+            if age < _SCHED_TTL_S:
+                return val
+            if not _sched_refreshing:
+                _sched_refreshing = True
+                threading.Thread(target=_refresh_scheduler_bg, daemon=True).start()
+            return val
+    fresh = _query_scheduler()
+    with _sched_lock:
+        _sched.update(at=dt.datetime.now(), val=fresh)
+    return fresh
 
 
 def set_wake(on=True):
@@ -284,6 +323,10 @@ def cancel(key):
 def _run_local(key):
     started = now()
     try:
+        if key == "apply_detect":
+            from . import confirmations
+            confirmations.scan_imap(days=14, trigger="dashboard")
+            return
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         # jobspy = fresh harvest + score; daily_scan = the scheduled job (also harvests unless told not to)
         cmd = [sys.executable, "-m", "jobhunt", "run"]
@@ -323,26 +366,26 @@ def _run_reads():
 
 
 # ---------- read model for the page ----------
-def snapshot(c):
+def snapshot(c, include_coverage=True):
     t = dt.datetime.now()
     runs = [dict(r) for r in c.execute("SELECT * FROM runs ORDER BY started_at DESC")]
+    runs_by_key = {}
+    for r in runs:
+        runs_by_key.setdefault(r["automation"], []).append(r)
     queued = {r["action"][6:]: r["status"] for r in c.execute(
         "SELECT action, status FROM agent_tasks WHERE action LIKE 'sweep:%' AND status IN ('queued','doing')")}
     days = [(t.date() - dt.timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
     off = {r["key"] for r in c.execute("SELECT key FROM automation_settings WHERE enabled=0")}
     cad_over = {r["key"]: r["cadence_h"] for r in c.execute("SELECT key, cadence_h FROM automation_settings WHERE cadence_h IS NOT NULL")}
     sch = scheduler()
-    nxt_check = None
-    if sch.get("next"):
-        nxt_check = sch["next"]
     items = []
     for key, name, kind, method, target, cad, runner in all_automations():
         cad = cad_over.get(key, cad)
-        mine = [r for r in runs if r["automation"] == key]
+        mine = runs_by_key.get(key, ())
         last = mine[0] if mine else None
         age_h = (t - dt.datetime.fromisoformat(last["started_at"])).total_seconds() / 3600 if last else None
         if key == "daily_scan":
-            due = scheduler().get("next")
+            due = sch.get("next")
         else:
             due = (dt.datetime.fromisoformat(last["started_at"]) + dt.timedelta(hours=cad)).isoformat() if last else None
         if key in off:
@@ -366,13 +409,16 @@ def snapshot(c):
         reason = (last or {}).get("note") or ""
         why = None
         if key == "daily_scan" and health == "warn":
-            why = ("No job-board API keys (Adzuna / Reed): the 07:30 scan only re-scores the last seed and adds 0 new roles.",
-                   "Add the free Adzuna and Reed keys - links in Connections")
-        elif key == "alerts" and health == "stale":
-            why = (f"Last run {int(age_h // 24)} days ago (every {cad}h). Today's Claude check swept outcomes but skipped alert emails.",
-                   "Queue it to run at the next Claude session; it is now part of the daily 07:30 check.")
+            from . import score, sources
+            src_cfg = score.load_prefs().get("sources", {})
+            any_key = any(sources.key_status(n, src_cfg.get(n) or {}).startswith("on") for n in sources.KEY_ENV)
+            if not any_key:
+                why = ("No job-board API keys (Adzuna / Reed): the 07:30 scan only re-scores the last seed and adds 0 new roles.",
+                       "Add the Adzuna and Reed keys - links in Connections")
+            else:
+                why = (reason or "Last daily scan finished with a warning.", "Run now or check the run log")
         elif health == "stale":
-            why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Queue a run")
+            why = (f"No run for {int(age_h // 24)} days (expected every {cad}h).", "Run now" if runner == "local" else "Queue a run")
         elif health == "failed":
             why = (reason or "Last run failed.", "Run again; check the run log")
         if health == "off":
@@ -391,7 +437,7 @@ def snapshot(c):
             if d in per_day:
                 f0, s0 = per_day[d] or (0, "ok")
                 per_day[d] = (f0 + (r["new"] or 0), max(s0, r["status"], key=lambda x: rank.get(x, 0)))
-        if key == "advert_read":
+        if key == "advert_read" and include_coverage:
             try:
                 from . import advert_read
                 target = advert_read.coverage_line()
@@ -411,12 +457,12 @@ def snapshot(c):
                 by_src[r["automation"]] = by_src.get(r["automation"], 0) + (r["found"] or 0)
     # 07:30 scans that actually started late (PC asleep/off -> Task Scheduler catches up on wake)
     st_time = sch.get("time") or "07:30"
-    scans = [r for r in runs if r["automation"] == "daily_scan" and r["trigger"].startswith("schedule")][:7]
+    scans = [r for r in runs_by_key.get("daily_scan", ()) if r["trigger"].startswith("schedule")][:7]
     late = [r for r in scans if r["started_at"][11:16] > (dt.datetime.strptime(st_time, "%H:%M") + dt.timedelta(minutes=20)).strftime("%H:%M")]
     last_run = runs[0] if runs else None
     last_harvest = next((r for r in runs if (lookup(r["automation"]) or ("",) * 3)[2] in ("source", "inbox")), None)
-    last_scan = next((r for r in runs if r["automation"] == "daily_scan"), None)
-    return {"items": items, "runs": runs[:40], "days": days, "sched": scheduler(), "harvest": [(d, harvest[d]) for d in t30],
+    last_scan = next((r for r in runs_by_key.get("daily_scan", ())), None)
+    return {"items": items, "runs": runs[:40], "days": days, "sched": sch, "harvest": [(d, harvest[d]) for d in t30],
             "by_src": by_src, "late": late, "scans": scans, "last_run": last_run, "last_harvest": last_harvest, "last_scan": last_scan,
             "queue": c.execute("SELECT count(*) FROM agent_tasks WHERE status IN ('queued','doing')").fetchone()[0],
             "last_sweep": max((r["started_at"] for r in runs), default=None)}

@@ -33,7 +33,7 @@ from pathlib import Path
 from . import paths
 
 DEFAULTS = {
-    "provider": None,      # None = review.provider, else the hand-off AI; "template" / "rules" = no AI
+    "provider": None,      # Legacy compatibility; task routing now lives in preferences.ai
     "model": None,
     "tone": "warm",
     "length": "standard",
@@ -114,9 +114,9 @@ def _slug(s):
 def _stem() -> str:
     """Same naming scheme as the CV: <Name>_CV_<company>_<title>, here with a _cover suffix."""
     try:
-        from . import cvbuild
-        cvbuild.reload_content()
-        return cvbuild._stem()
+        content = paths.read_json_cached(paths.cv_content_file())
+        name = content.get("name") or "Candidate"
+        return re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") + "_CV"
     except Exception:
         return "Candidate_CV"
 
@@ -144,6 +144,7 @@ def _save_record(job: dict, rec: dict) -> None:
     p = Path(files_for(job)["json"])
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1, ensure_ascii=False), encoding="utf-8")
+    paths.invalidate_file_cache(p)
 
 
 def _job(job_id: str) -> dict | None:
@@ -277,9 +278,9 @@ def advert_and_read(job: dict, ensure_read=True, provider_key=None, log=print) -
         except Exception as e:   # no network etc. - write from what we have
             log(f"  could not fetch the advert ({e}); using the saved description")
     rv = c.execute("SELECT * FROM reviews WHERE job_id=?", (jid,)).fetchone()
-    if not rv and ensure_read and provider_key not in (None, "template", "rules"):
-        try:   # read it properly first, so the letter uses the same haves/gaps the board shows
-            advert_read.run(job_id=jid, provider=provider_key, trigger="cover", log=lambda *_: None)
+    if not rv and ensure_read:
+        try:   # advert reads always use their own task route, never the cover-letter model
+            advert_read.run(job_id=jid, trigger="cover", log=lambda *_: None)
             rv = c.execute("SELECT * FROM reviews WHERE job_id=?", (jid,)).fetchone()
         except Exception:
             rv = None
@@ -586,28 +587,20 @@ def template_letter(job: dict, c: dict, read: dict, advert: str, tone: str) -> d
 
 # ------------------------------------------------------------------ provider
 def pick_provider(name=None, rc=None):
-    """(key, provider|None). 'template' / 'rules' / nothing found -> (template, None)."""
-    rc = rc or cfg()
-    key = name or rc.get("provider")
-    if not key:
-        try:
-            from . import advert_read
-            key = advert_read.cfg().get("provider")
-        except Exception:
-            key = None
-    if key in ("template", "rules", "none", "off"):
-        return "template", None
-    from . import ai_runner
-    if not key:
-        try:
-            from . import dispatch
-            key = dispatch.worker_key()
-        except Exception:
-            key = None
-    if not key:
-        return "template", None
+    """(key, provider|None). Uses cover_letters routing; explicit names stay supported."""
+    from . import ai_routing, score
+    if rc and rc.get("_prefs"):
+        prefs = rc["_prefs"]
+    else:
+        prefs = score.load_prefs()
+    if name == "fake" or (name is None and (rc or {}).get("provider") == "fake"):
+        # Explicit test/development provider; never a persisted routing choice.
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    spec = ai_routing.validate_spec(name) if name else ai_routing.resolve("cover_letters", prefs)[0]
     try:
-        return key, ai_runner.get(key, model=rc.get("model"))
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "template"), prov
     except Exception:
         return "template", None
 
@@ -917,11 +910,31 @@ def ready_files(job: dict) -> dict | None:
     return f if os.path.exists(f["txt"]) else None
 
 
-def state(job: dict, task_status: str | None = None) -> dict:
-    """For the board: none | writing | done | failed."""
-    rec = load_record(job)
+def state_fast(job: dict, task_status: str | None = None, *, cv_dir: str, stem: str,
+               existing: set[str], case_fold: bool = False) -> dict:
+    """Batched version of state() using a pre-scanned cv_dir listing."""
     if task_status in ("queued", "doing"):
         return {"state": "writing"}
+    fname = f"{stem}_{_slug(job.get('company'))}_{_slug(job.get('title'))}_cover.json"
+    lookup = fname.lower() if case_fold else fname
+    if lookup in existing:
+        try:
+            rec = paths.read_json_cached(os.path.join(cv_dir, fname))
+        except (OSError, ValueError):
+            rec = None
+        if rec:
+            return {"state": "done", "flags": len(rec.get("flags") or []), "edited": bool(rec.get("user_edited")),
+                    "method": rec.get("method")}
+    if task_status == "failed":
+        return {"state": "failed"}
+    return {"state": "none"}
+
+
+def state(job: dict, task_status: str | None = None) -> dict:
+    """For the board: none | writing | done | failed."""
+    if task_status in ("queued", "doing"):
+        return {"state": "writing"}
+    rec = load_record(job)
     if rec:
         return {"state": "done", "flags": len(rec.get("flags") or []), "edited": bool(rec.get("user_edited")),
                 "method": rec.get("method")}

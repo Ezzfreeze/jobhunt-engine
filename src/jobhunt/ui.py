@@ -1,6 +1,8 @@
-"""Shared responsive JobHunt navigation, page actions and UI primitives."""
+"""Shared responsive Legwork navigation, page actions and UI primitives."""
 import datetime as dt
+import hashlib
 import html
+import re
 
 from . import studio_theme
 
@@ -29,7 +31,7 @@ h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin
 .trustbn.ok{border-color:var(--green-700,#15803d);background:color-mix(in srgb,var(--green-700,#15803d) 14%,transparent)}
 .trustbn .big{font-size:15px}.trustbn .pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:8px;animation:jhp 1.2s ease-in-out infinite}
 @keyframes jhp{0%,100%{opacity:.25}50%{opacity:1}}
-@media (max-width:640px){.trustbn{flex-wrap:wrap}}
+@media (max-width:640px){.trustbn{flex-wrap:wrap}.trustbn .tx{flex-basis:100%}}
 .btn{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border-radius:6px;border:1px solid var(--gray-300);background:transparent;color:var(--gray-1000);font:500 13px var(--sans);cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
 .btn:hover{background:var(--gray-100);border-color:var(--gray-400)}
 .btn.primary{background:var(--gray-1000);color:#000;border-color:var(--gray-1000)}
@@ -45,7 +47,7 @@ h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin
 .c-red{color:var(--red-700);background:hsla(358,75%,59%,.10)}
 .c-blue{color:var(--blue-900);background:hsla(212,100%,48%,.16)}
 .c-gray{color:var(--gray-900);background:var(--gray-200)}
-.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--gray-300);font:400 11px var(--mono);color:var(--gray-900)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;border:1px solid var(--gray-300);font:400 12px var(--mono);color:var(--gray-900)}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .pulse{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.35}}
 .panel{border:1px solid var(--gray-300);border-radius:8px;background:var(--bg-100);margin:0 0 16px;min-width:0}
@@ -69,7 +71,7 @@ table.t th{height:32px;text-align:left;font-weight:400;color:var(--gray-900);fon
 table.t td{height:28px;padding:0 16px;white-space:nowrap;border-bottom:1px solid var(--gray-300);vertical-align:middle}
 table.t tr:last-child td{border-bottom:0}
 table.t tbody tr{transition:background .15s}
-table.t tbody tr:hover{background:hsla(0,0%,100%,.025)}
+table.t tbody tr:hover{background:color-mix(in srgb,var(--gray-1000) 4%,transparent)}
 table.t .r{text-align:right}
 table.t.dense td{height:28px;font-size:13px}
 table.t.two td{height:52px}
@@ -79,7 +81,7 @@ table.t.fixed{table-layout:fixed}
 .sub2{color:var(--gray-700);font-size:12px;margin-top:1px}
 .btn.icon{width:28px;padding:0;justify-content:center}
 .acts{display:inline-flex;gap:4px;justify-content:flex-end}
-tr.faded td{opacity:.45}
+tr.faded td{opacity:.6}
 .chart{padding:16px 16px 4px}
 .area .ax text{font:400 12px var(--mono);fill:var(--gray-700)}
 .pfoot{display:flex;align-items:center;gap:16px;padding:0 16px;height:40px;border-top:1px solid var(--gray-300);color:var(--gray-700);font-size:12px}
@@ -104,7 +106,7 @@ table.t.auto tr:has(+ tr.why) td{border-bottom:0}
 .btn.xs{height:24px;font-size:12px;padding:0 8px}.btn.xs.icon{width:24px;padding:0}
 .btn.xs svg{width:12px;height:12px}
 .sel{appearance:none;-webkit-appearance:none;height:24px;width:62px;font-family:var(--mono) !important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M.5.5l3.5 3.5 3.5-3.5' fill='none' stroke='%238f8f8f' stroke-width='1.2'/%3E%3C/svg%3E");background-position:right 4px center;background-size:8px 5px;background-repeat:no-repeat;padding-right:14px !important;background-color:transparent;border:1px solid transparent;border-radius:6px;color:var(--gray-900);font:400 12px var(--mono);padding:0 4px;cursor:pointer}
-table.t tbody tr:hover .sel,.sel:focus{border-color:var(--gray-300);color:var(--gray-1000);outline:none}
+table.t tbody tr:hover .sel,.sel:focus{border-color:var(--ctl,var(--gray-300));color:var(--gray-1000)}
 .sel option{background:#111;color:var(--gray-1000)}
 .strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--gray-300);border-radius:8px;margin:0 0 16px}
 .st{height:46px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-content:center;padding:0 16px;border-left:1px solid var(--gray-300);min-width:0;white-space:nowrap}
@@ -136,8 +138,10 @@ table.t tbody tr:hover .sel,.sel:focus{border-color:var(--gray-300);color:var(--
 .fbtn:first-child{border-left:0}.fbtn:hover{color:var(--gray-1000);background:var(--gray-100)}
 .fbtn.on{color:var(--gray-1000);background:var(--gray-200)}
 a.tt{font-weight:500;color:var(--gray-1000)}a.tt:hover{text-decoration:underline;text-underline-offset:3px}
-.lnk{color:var(--gray-700);font-size:11px;margin-left:6px}.lnk:hover{color:var(--gray-1000)}
+.lnk{color:var(--gray-700);font-size:12px;margin-left:6px}.lnk:hover{color:var(--gray-1000)}
 table.jobs td.role{white-space:nowrap}
+table.jobs td.factors-col{white-space:normal;font-size:11px;line-height:1.35;color:var(--gray-700)}
+table.jobs .factors-col{white-space:normal}
 table.jobs .acts{align-items:center}
 table.jobs .btn.xs{gap:6px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
@@ -153,13 +157,18 @@ table.jobs .btn.xs{gap:6px}
 .btn.ghost.busy{color:var(--blue-900);cursor:default}
 a.tt.quietlink,span.tt.quietlink{font-weight:400;color:var(--gray-900)}
 table.jobs tbody tr:hover .btn.ghost{color:var(--gray-1000);border-color:var(--gray-300)}
-.tg{font:400 11px var(--mono);color:var(--gray-700);margin-right:10px}
+.tg{font:400 12px var(--mono);color:var(--gray-700);margin-right:10px}
 table.jobs tbody tr td{opacity:var(--fade,1)}table.jobs tbody tr:hover td{opacity:1}
 .whyt{color:var(--gray-700)}
+.tr-adj{margin-top:3px;font-size:12px;color:var(--green-700)}
+.tr-adj.tr-low{color:var(--gray-600);opacity:.72}
+.tr-learn,.tr-why{color:var(--gray-700)}
 .pfoot{margin-top:-1px}
 .empty{padding:32px 16px;color:var(--gray-700);text-align:center}
 #toast{position:fixed;right:24px;bottom:24px;background:var(--gray-1000);color:#000;font-size:13px;font-weight:500;padding:10px 14px;border-radius:8px;opacity:0;transform:translateY(6px);transition:opacity .15s,transform .15s;pointer-events:none;z-index:20}
 #toast.on{opacity:1;transform:none}
+.hb-teaser{margin:0 0 18px;font-size:13px;color:var(--gray-900)}
+.hb-teaser a{color:var(--gray-1000)}
 """
 
 ICONS = {
@@ -170,16 +179,27 @@ ICONS = {
     "play": '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>',
     "refresh": '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>',
     "profile": '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/></svg>',
+    "commute": '<svg viewBox="0 0 16 16"><path d="M8 1.75 13.5 6.5H11v7H5v-7H2.5z"/><path d="M6.25 13.5v-3h3.5v3"/></svg>',
 }
-MARK = ('<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36">'
-        '<rect width="36" height="36" rx="10" fill="#155540"/>'
-        '<path d="M7 25 17 11l4 6 4-6h4L19 26l-4-6-4 5Z" fill="#e1efac"/></svg>')
+MARK = ('<svg aria-hidden="true" class="lw-mark" width="34" height="34" viewBox="0 0 32 32">'
+        '<rect width="32" height="32" rx="8" fill="#155540"/>'
+        '<g fill="#e8f3dc">'
+        '<path d="M8.3 18.7C7.9 18.5 7.8 18.1 8.1 17.3C8.5 15.9 9.1 14.3 10.5 13.2C11.6 12.3 12.9 12.3 13.8 12.8C14.9 13.5 15.4 15 14.7 16.6C14.1 18 13 19 12.3 19.8C12.1 20.2 11.7 20.2 11.3 20C10.3 19.5 9.1 19.1 8.3 18.7ZM10.7 22.2C11.1 22.4 11.2 22.7 10.9 23.2C10.7 23.7 10.5 24.1 10.3 24.4C9.7 25.3 8.6 25.5 7.5 25C6.5 24.5 6 23.6 6.3 22.5C6.4 22.2 6.5 21.8 6.8 21.3C7 20.8 7.3 20.7 7.7 20.9C8.7 21.3 9.8 21.7 10.7 22.2ZM23 14.9C23.4 15 23.7 14.8 24.2 14.1C25 12.8 25.8 11.4 25.8 9.6C25.8 8.2 25 7.2 24 6.8C22.7 6.4 21.3 7.1 20.5 8.6C19.8 9.9 19.7 11.4 19.5 12.5C19.4 12.9 19.6 13.2 20 13.4C21.1 13.8 22.2 14.5 23 14.9ZM18.7 15.2C18.4 15.1 18.1 15.2 17.9 15.7C17.6 16.2 17.4 16.6 17.4 16.9C17.1 18 17.6 19 18.6 19.5C19.7 19.9 20.8 19.7 21.4 18.8C21.5 18.5 21.7 18.2 22 17.6C22.2 17.2 22.1 16.9 21.7 16.6C20.8 16.2 19.7 15.6 18.7 15.2Z"/></g></svg>')
+FAVICON = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
 
 NAV = [("profile", "/profile", "Profile", "profile"), ("studio", "/cv-studio", "CV Studio", "apps"),
-       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("stats", "/stats", "Stats", "stats"),
+       ("prep", "/prep", "Interview prep", "jobs"), ("stories", "/stories", "Story bank", "jobs"), ("commute", "/commute", "Commute", "commute"), ("stats", "/stats", "Stats", "stats"),
+       ("insights", "/insights", "Insights", "stats"),
+       ("track-record", "/track-record", "Track record", "stats"),
        ("automations", "/automations", "Automations", "auto")]
 
-e = lambda s: html.escape(str(s if s is not None else ""))
+_html_escape = html.escape
+
+
+def e(s):
+    if s is None:
+        return ""
+    return _html_escape(s) if type(s) is str else _html_escape(str(s))
 
 
 def ago(iso, ref=None):
@@ -208,19 +228,67 @@ def when(iso):
     return f"{day} {t:%H:%M}"
 
 
+_CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_CSS_WS_RE = re.compile(r"\s+")
+_CSS_BRACES_RE = re.compile(r"\s*([{};])\s*")
+_CSS_COMMA_RE = re.compile(r",\s+")
+_ASSET_CACHE: dict[str, tuple[str, bytes, str]] = {}
+
+
+def compress_css(css: str) -> str:
+    """Strip CSS comments and collapse redundant whitespace without altering selectors or calc()."""
+    out = _CSS_COMMENT_RE.sub("", css)
+    out = _CSS_WS_RE.sub(" ", out)
+    out = _CSS_BRACES_RE.sub(r"\1", out)
+    out = _CSS_COMMA_RE.sub(",", out)
+    return out.replace(";}", "}").strip()
+
+
+def _versioned_bytes(key: str, text: str) -> tuple[bytes, str]:
+    hit = _ASSET_CACHE.get(key)
+    if hit is not None and hit[0] == text:
+        return hit[1], hit[2]
+    data = text.encode("utf-8")
+    ver = hashlib.sha256(data).hexdigest()[:8]
+    _ASSET_CACHE[key] = (text, data, ver)
+    return data, ver
+
+
+def base_css_asset() -> tuple[bytes, str]:
+    return _versioned_bytes("app.css", compress_css(CSS + "\n" + studio_theme.CSS))
+
+
+def chat_assets() -> tuple[bytes, str, bytes, str]:
+    from . import chat_panel
+    css_b, css_v = _versioned_bytes("chat.css", compress_css(chat_panel.CSS))
+    js_txt = chat_panel.CLIENTLOG + "\n" + chat_panel.JS.replace("__SEND__", chat_panel.SEND).replace("__STOP__", chat_panel.STOP)
+    js_b, js_v = _versioned_bytes("chat.js", js_txt)
+    return css_b, css_v, js_b, js_v
+
+
+def studio_assets() -> tuple[bytes, str, bytes, str]:
+    from . import paths
+    css_b, css_v = _versioned_bytes("studio.css", compress_css(paths.read_resource_text("studio.css")))
+    js_b, js_v = _versioned_bytes("studio.js", paths.read_resource_text("studio.js"))
+    return css_b, css_v, js_b, js_v
+
+
 def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner="",
           chat=None):
     """`chat` = None (no panel) or {"token", "read_only", "ai_name", ...page context} for the Ask AI side panel."""
     status = status or {}
-    chat_html = chat_css = chat_js = ask = ""
+    _, app_css_v = base_css_asset()
+    styles = f'<link rel="stylesheet" href="/assets/app.css?v={app_css_v}">'
+    chat_html = chat_tag = ask = ""
     if chat is not None:
         from . import chat_panel
-        chat_html, chat_css, chat_js = chat_panel.render(active or "", chat)
+        chat_html, _, _ = chat_panel.render(active or "", chat)
+        _, chat_css_v, _, chat_js_v = chat_assets()
+        styles += f'<link rel="stylesheet" href="/assets/chat.css?v={chat_css_v}">'
         extra_head = (f'<meta name="jh-token" content="{e(chat.get("token", ""))}">' + chat_panel.PREPAINT + extra_head)
         ask = ('<button class="btn" data-askai aria-controls="jhchat-panel" aria-expanded="false" '
                'title="Ask your AI (Ctrl+/)">Ask AI <span class="kbd">Ctrl /</span></button>')
-        chat_js = chat_panel.CLIENTLOG + chat_js
-    chat_tag = f"<script>{chat_js}</script>" if chat_js else ""
+        chat_tag = f'<script src="/assets/chat.js?v={chat_js_v}" defer></script>'
     counts = counts or {}
     nav = ""
     for key, href, label, ic in NAV:
@@ -230,27 +298,29 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
         current = key == ("stories" if title == "Story bank" else active)
         nav += f'<a href="{href}" class="{"on" if current else ""}">{ICONS[ic]}{label}{badge}</a>'
     roles = f'<span class="jh-total">{e(counts["jobs"])}</span>' if counts.get("jobs") is not None else ""
+    ready_badge = (f'<span class="count warn" title="forms ready for you to submit">{e(counts["prepared"])}</span>'
+                   if counts.get("prepared") else "")
     crumbs = crumbs or [title]
     cr = '<span class="sl">/</span>'.join(
-        [f'<span>JobHunt</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
+        [f'<span>Legwork</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
     sd = status.get("dot", "var(--green-700)")
     foot = (f'<div class="row"><span style="display:flex;align-items:center;gap:8px"><span class="dot" style="background:{sd}"></span>'
             f'{e(status.get("label", "All systems normal"))}</span></div>'
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · JobHunt</title>
-{studio_theme.HEAD}{FONTS}<style>{CSS}{studio_theme.CSS}{chat_css}</style>{extra_head}</head><body>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Legwork</title>{FAVICON}
+{studio_theme.HEAD}{FONTS}{styles}{extra_head}</head><body>
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
-<a class="jh-brand" href="/#today">{MARK}JobHunt</a>
+<a class="jh-brand" href="/#today">{MARK}Legwork</a>
 <nav class="jh-tabs" aria-label="Workspace">
-<a href="/#today">Today</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
+<a href="/#today">Today{ready_badge}</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
 <details id="jh-more"><summary>More <span class="dot" style="background:{e(sd)}" title="{e(status.get('label', 'All systems normal'))}"></span></summary>
 <div class="jh-menu">{nav}<div class="right">{top_right}</div><div class="sidefoot">{foot}</div></div></details></nav>
 <div class="jh-actions"><select id="jh-theme" aria-label="Colour theme" title="Colour theme">
 <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>{ask}</div>
 </div></header>
 <main class="content">{f'<div class="crumbs">{cr}</div>' if len(crumbs) > 1 else ''}{banner}{body}</main></div>{chat_html}</div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 function toast(m){{const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}}
 document.querySelectorAll('[data-run]').forEach(b=>b.addEventListener('click',async()=>{{
@@ -272,7 +342,7 @@ function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.data
  let n=0;const t=setInterval(async()=>{{n++;if(n>300){{clearInterval(t);return}}
   const s=await fetch('/trust',{{cache:'no-store'}}).then(r=>r.json()).catch(()=>({{}}));
   if(s.trusted===true){{clearInterval(t);
-   bn.className='trustbn ok';bn.innerHTML='<div class="tx"><b class="big">&#10003; Thanks &mdash; Claude can now work in your JobHunt folder.</b>'+
+   bn.className='trustbn ok';bn.innerHTML='<div class="tx"><b class="big">&#10003; Thanks &mdash; Claude can now work in your Legwork folder.</b>'+
    '<div style="margin-top:6px"><b>Please close the Claude window now</b> (type <code>/exit</code>, or click its X). '+
    'You won&rsquo;t need to do this again. Your queued Apply and sweeps are starting &mdash; watch them on the Automations page.</div></div>'+
    '<button class="btn xs icon ghost" title="Done">&times;</button>';

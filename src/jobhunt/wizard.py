@@ -124,7 +124,7 @@ def build_prefs(*, name, email="", monitored_email="", phone="", town, nearby=()
     p = copy.deepcopy(base)
     target = int(target or round(int(floor) * 1.1 / 1000) * 1000)
     strong = int(strong or round(int(floor) * 1.3 / 1000) * 1000)
-    p["_note"] = "Your JobHunt preferences. Edit freely; see docs/CONFIG.md for every field."
+    p["_note"] = "Your Legwork preferences. Edit freely; see docs/CONFIG.md for every field."
     p["candidate"] = {"name": name, "apply_email": email, "monitored_email": monitored_email or email, "phone": phone,
                       "linkedin": "", "base_location": town, "available_from": "", "last_salary": None,
                       "has_vehicle": None, "driving_licence": ""}
@@ -169,7 +169,7 @@ def run(args) -> int:
         print(f"{dest} already exists - use --force to overwrite (your old file is backed up).")
         return 1
     if interactive:
-        print("JobHunt setup - press Enter to accept a [default]. Everything stays on this computer.\n")
+        print("Legwork setup - press Enter to accept a [default]. Everything stays on this computer.\n")
     name = _ask("Your name", args.name or "", interactive) or "Your Name"
     email = _ask("Email for applications (optional)", args.email or "", interactive)
     monitored = _ask("Inbox your AI assistant should watch for replies (optional)", args.monitored_email or email,
@@ -179,6 +179,7 @@ def run(args) -> int:
     nearby = _ask("Nearby towns you would commute to (comma separated)", ", ".join(_split(args.nearby)), interactive)
     radius = _ask("Local search radius in miles", args.radius, interactive, int)
     remote_ok = _ask_bool("Open to remote roles?", not args.no_remote, interactive)
+    hybrid_ok = _ask_bool("Open to hybrid roles?", not getattr(args, "no_hybrid", False), interactive)
     floor = _ask("Lowest salary you would accept (GBP/year)", args.floor, interactive, int)
     target = _ask("Target salary", args.target or round(floor * 1.1 / 1000) * 1000, interactive, int)
     main_family = _ask_family("\nMain track - the kind of role you most want:", args.main_family, interactive)
@@ -204,9 +205,9 @@ def run(args) -> int:
         print("  Open that file and replace every TODO with your real wording. Nothing was invented.")
 
     prefs = build_prefs(name=name, email=email, monitored_email=monitored, phone=phone, town=town, nearby=nearby,
-                        radius=radius, remote_ok=remote_ok, floor=floor, target=target, main_family=main_family,
-                        stopgap_family=stop_family, main_titles=main_titles, stopgap_titles=stop_titles,
-                        skills=args.skills or imported_skills or (), excludes=excludes)
+                        radius=radius, remote_ok=remote_ok, hybrid_ok=hybrid_ok, floor=floor, target=target,
+                        main_family=main_family, stopgap_family=stop_family, main_titles=main_titles,
+                        stopgap_titles=stop_titles, skills=args.skills or imported_skills or (), excludes=excludes)
     if dest.exists():
         dest.replace(dest.with_suffix(".json.bak"))
     dest.write_text(json.dumps(prefs, indent=1, ensure_ascii=False), encoding="utf-8")

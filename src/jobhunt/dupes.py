@@ -206,8 +206,11 @@ def _merge(conn, canon, rest):
 
 def also_on(job, labels: dict) -> list[str]:
     """Display labels of the other sources this role was seen on, for the 'also on' chips."""
+    raw = job.get("also_json")
+    if not raw or raw == "[]":
+        return []
     try:
-        alts = json.loads(job.get("also_json") or "[]")
+        alts = json.loads(raw)
     except ValueError:
         return []
     own = str(job.get("source") or "").lower()

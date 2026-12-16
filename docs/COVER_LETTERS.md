@@ -1,6 +1,6 @@
 # Cover letters
 
-JobHunt writes a cover letter for any role on your board with **your own AI**, then checks it before you
+Legwork writes a cover letter for any role on your board with **your own AI**, then checks it before you
 see it. It never invents experience, and it never sends anything: you read it, edit it, and attach or paste
 it yourself.
 
@@ -68,7 +68,7 @@ salutation the advert doesn't contain is replaced with "Dear Hiring Manager,".
 
 ## No AI?
 
-With no AI tool, or `--provider template`, JobHunt assembles a structured letter. It uses your real CV bullets
+With no AI tool, or `--provider template`, Legwork assembles a structured letter. It uses your real CV bullets
 that best match the advert and the skills the advert read found. It's clearly labelled **"template – edit before
 sending"**. If the AI fails part-way, the template is used and the note says why.
 
@@ -81,9 +81,9 @@ The drafter and reviewer receive:
 - the advert;
 - the advert read's haves and gaps.
 
-They go to the provider set in `cover.provider`, otherwise `review.provider`, otherwise your hand-off AI. Pick
+They go to the AI selected for `cover_letters` in `jobhunt ai` (the setup default unless overridden). Pick
 Ollama to keep everything on your computer. Smaller local models write plainer letters, and the built-in checks
-still apply.
+still apply. Older `cover.provider` and `review.provider` preferences remain read-only migration fallbacks.
 
 ## Sounding like you
 

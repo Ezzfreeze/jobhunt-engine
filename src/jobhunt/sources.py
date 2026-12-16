@@ -4,7 +4,7 @@
 Each fetch_<name>(prefs, cfg) returns a list of *normalized* job dicts
 (see score.py). Enable a source and add its key in ~/.jobhunt/profile/preferences.json.
 
-  Adzuna  -> free key: https://developer.adzuna.com/   (aggregates UK boards)
+  Adzuna  -> key: https://developer.adzuna.com/   (aggregates UK boards; limited free/trial tier, heavier use may need a paid plan)
   Reed    -> free key: https://www.reed.co.uk/developers
 """
 import json, os, urllib.request, urllib.parse, base64, datetime
@@ -70,11 +70,18 @@ def configured_key_values(prefs=None):
             v = (os.environ.get(env) or "").strip()
             if len(v) >= 6:
                 out.add(v)
+    try:   # the IMAP app password lives only in the environment; hide it the same way as the API keys
+        from . import imap_alerts
+        pwd = imap_alerts.password_from_env()
+        if len(pwd) >= 6:
+            out.add(pwd)
+    except Exception:
+        pass
     return out
 
 
 def _get_json(url, headers=None, timeout=25):
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "JobHunt/1.0"})
+    req = urllib.request.Request(url, headers=headers or {"User-Agent": "Legwork/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
@@ -157,7 +164,7 @@ def fetch_adzuna(prefs, cfg):
         }
         if where:
             params["where"] = where
-            params["distance"] = str(prefs["location"].get("commute_minutes_max", 40))
+            params["distance"] = str(prefs["location"].get("search_radius_miles", 25))
         url = f"https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?" + urllib.parse.urlencode(params)
         try:
             data = _get_json(url)
@@ -199,7 +206,7 @@ def fetch_reed(prefs, cfg):
         return []
     floor = prefs["salary"]["floor"]
     auth = base64.b64encode(f"{api_key}:".encode()).decode()
-    headers = {"Authorization": f"Basic {auth}", "User-Agent": "JobHunt/1.0"}
+    headers = {"Authorization": f"Basic {auth}", "User-Agent": "Legwork/1.0"}
     out, seen = [], set()
 
     from . import apibudget

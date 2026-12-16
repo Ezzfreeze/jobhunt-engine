@@ -1,4 +1,4 @@
-# JobHunt design system (derived from Geist, dark only for now)
+# Legwork design system (derived from Geist, dark only for now)
 Desktop-first (min 1280px). Phone layout later — keep layout in CSS grid so it can collapse.
 
 ## Fonts

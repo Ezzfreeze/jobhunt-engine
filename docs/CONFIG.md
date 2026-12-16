@@ -2,7 +2,7 @@
 
 All your settings live in **`~/.jobhunt/profile/preferences.json`**. `jobhunt init` writes it, and you can edit it in any text editor. Run `jobhunt where` to see the exact path, and set the `JOBHUNT_HOME` environment variable to keep everything in a different folder.
 
-After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, JobHunt uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
+After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, Legwork uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
 
 ## `candidate`
 
@@ -39,10 +39,30 @@ Hourly and day rates are converted to annual figures (37.5 h × 52 weeks; about 
 | `search_county` | Optional; appended to the search location (e.g. `"England"`) |
 | `search_radius_miles` | Radius for local searches |
 | `remote_ok`, `hybrid_ok` | Whether you'll consider these work styles |
-| `relocate` | Informational. JobHunt assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
+| `relocate` | Informational. Legwork assumes you won't relocate: **on-site roles outside `commutable` are dropped**, and hybrid roles there are capped below the board bar |
+| `commute_check` | Default `true`. Reads the office days an advert names ("2 days a week in Birmingham") and skips roles whose office days are out of reach **before any AI read is spent**; on the board they are capped at 25 with the flag `office days too far`. Set `false` to switch the whole check off. See [Commute check](#commute-check) |
 | `country_indeed` | Indeed country for JobSpy (default `"UK"`) |
 | `remote_search_location` | Location used for remote searches (default `"United Kingdom"`) |
 | `commute_minutes_max` | Informational |
+
+### Commute check
+
+Hybrid adverts often name their office days in the text: "2 days a week in Birmingham", "hybrid (3 days office)", "office-based in Leeds". Those roles pass a title/keyword pre-filter, so they used to be fetched and sent to your AI even though you could never attend them. The commute check reads those office days and classifies each open role:
+
+| Verdict | Meaning |
+|---|---|
+| `remote` | The advert is remote-only (or the location says remote): no office days to attend |
+| `local` | The office place (or the location) matches `commutable` / `search_town` |
+| `reachable` | Office days in a named place that is **not** on your list - maybe reachable by train, so it is not skipped |
+| `occasional` | Remote/hybrid with rare travel (about one day a month at most), or "occasional travel" wording |
+| `too_far` | At least one office day a week somewhere you cannot reach |
+| `unknown` | The advert does not say clearly enough - the check never guesses |
+
+- **Before the AI read:** `too_far` roles are dropped from the candidate list, so no fetch and no AI read is spent on them. The run note says `N skipped: office days too far`.
+- **On the board:** they stay visible but the pre-score is capped at 25 and the flag `office days too far (2 days/week in Birmingham)` is added. Nothing is ever excluded - a deliberate search still finds them.
+- **Where to look:** the **Commute** page (`/commute`, under **More**) shows the counts, the too-far and occasional roles with the reason the check parsed, and how to switch it off. `jobhunt commute [--job ID]` prints the same verdicts in the terminal.
+- `remote_ok: false` makes remote-only roles `too_far`; `hybrid_ok: false` does the same for hybrid; `relocate: true` ignores distance entirely.
+- Switch it all off with `"location": {"commute_check": false}`.
 
 ## `tracks`
 
@@ -107,11 +127,41 @@ Installed job boards themselves live in `~/.jobhunt/portals/` with their own reg
 
 ## `sources`
 
-Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
+Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. Reed's API key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
 
 **Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `jobhunt doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
 
 **Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) Adzuna's top-priority searches may page to pages 2-3. `jobhunt doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
+
+---
+
+## `alerts`: job-alert emails over IMAP
+
+Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email you alerts you can read straight from your mailbox — **no AI and no API key**, and it works with any provider that speaks IMAP. Legwork logs in, reads **one folder, read-only**, and treats the job links it finds there as a source.
+
+```json
+"alerts": {
+  "enabled": false,
+  "imap_host": "imap.gmail.com",
+  "imap_user": "you@example.com",
+  "folder": "Legwork/Alerts",
+  "since_days": 3
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `enabled` | off until you switch it on |
+| `imap_host` | e.g. `imap.gmail.com`, `outlook.office365.com`, `imap.fastmail.com` |
+| `imap_user` | the mailbox address you log in with |
+| `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`Legwork/Alerts`) |
+| `since_days` | only emails newer than this many days are read (default 3) |
+
+**The password never lives in this file.** Create an app password with your provider and put it in the environment variable `JOBHUNT_IMAP_PASSWORD` (Windows: `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `jobhunt doctor` never prints it.
+
+**What it does, and does not, touch.** It logs in, opens `folder` read-only, searches `SINCE` your `since_days` date, fetches each message with `BODY.PEEK` so nothing is marked as read, and logs out. No other folder is opened and nothing is deleted, flagged, moved or sent. It parses the job links out of the HTML/text with a generic parser (title from the link text, tracking parameters stripped from the URL) and skips anything it cannot read confidently.
+
+Read it now with `jobhunt alerts imap` (`--dry-run` shows what would be imported and writes nothing). `jobhunt run` runs it automatically after the harvest when it is on and the password is set. Each run writes `data/seed_imap_<date>.json` and logs an `imap_alerts` row on the Automations page.
 
 ---
 
@@ -148,6 +198,14 @@ Default look for generated CVs. Leave it out to keep the original classic PDF.
 
 Designs you save in CV Studio are templates named `my-...`; use them like any other, with palette `"custom"` for the design's own colours. See [CV_STUDIO.md](CV_STUDIO.md).
 
+## `ai` (optional): task-based AI routing
+
+The AI selected during `jobhunt setup` is saved as `ai.default` and used for every AI task unless an individual task override is set in `ai.tasks`. Inspect or edit routing with `jobhunt ai` and `jobhunt ai set <task|default> <spec>`; dashboard changes are on Profile → AI & models and are previewed and snapshotted.
+
+Provider specs are `claude`, `codex`, `gemini`, `antigravity`, `ollama[:model]`, `rules` / `template` (no AI), or an OpenAI-compatible object with `provider`, `model`, `base_url` and optional `api_key_env`. Task keys: `reads`, `browser_reads`, `cover_letters`, `interview_prep`, `cv_design`, `insights_wording`, `chat` and `handoffs`.
+
+Existing `ai.worker`, `review.provider` and `cover_letter.provider` settings remain read-only legacy fallbacks and are not automatically rewritten.
+
 ## `review` (optional): automatic advert reading
 
 After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
@@ -181,7 +239,7 @@ The **New strong matches today** card on the **Today** page. See [GUIDE.md](GUID
 
 ## `apply_queue` (optional): prepare queued roles
 
-When you star a role (**Queue to apply**), JobHunt prepares its CV, cover letter and grounded draft answers. See [GUIDE.md](GUIDE.md#day-2-choose-what-to-apply-for).
+When you star a role (**Queue to apply**), Legwork prepares its CV, cover letter and grounded draft answers. See [GUIDE.md](GUIDE.md#day-2-choose-what-to-apply-for).
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -193,7 +251,7 @@ See [COVER_LETTERS.md](COVER_LETTERS.md).
 
 | Field | Default | Meaning |
 |---|---|---|
-| `provider` | (`review.provider`, else your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
+| `provider` | legacy, replaced by `ai.tasks.cover_letters` / `ai.default` | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `template` (no AI) |
 | `model` | | Model name for the provider |
 | `tone` | `warm` | `warm`, `direct` or `formal` |
 | `length` | `standard` | `short` (150-250 words), `standard` (250-400) or `long` (380-550) |

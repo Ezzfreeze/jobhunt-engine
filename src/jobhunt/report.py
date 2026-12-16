@@ -80,29 +80,52 @@ def render_apply(jid, st):
 
 # ----------------------------------------------------------------- Markdown
 def build_markdown(scored, prefs, date_str):
+    from . import score as scoremod
+    scored = scoremod.decorate_jobs(scored, prefs=prefs)
     listed = [j for j in scored if not j["excluded"] and j["score"] >= prefs["report"]["min_score_to_list"]]
+    try:
+        from . import db as dbmod, track_record
+        conn = dbmod.init_db()
+        track_record.load_model(conn, prefs=prefs)
+        reads = None
+        try:
+            from . import advert_read
+            states = advert_read.read_states(conn, [j.get("job_id") for j in listed])
+            reads = {j.get("job_id"): (state if state != "read" or scoremod.advert_is_read(j) else "pending")
+                     for j in listed for state in [states.get(j.get("job_id"), "pending")]}
+        except Exception:
+            pass
+        listed = scoremod.decorate_jobs(listed, prefs=prefs, conn=conn, reads=reads)
+    except Exception:
+        pass
+    listed = scoremod.sort_by_likelihood(listed)
     top = listed[: prefs["report"]["top_n"]]
     rest = listed[prefs["report"]["top_n"]:]
-    lines = [f"# JobHunt — Top {len(top)} for {date_str}", ""]
+    lines = [f"# Legwork — Top {len(top)} for {date_str}", ""]
     lines.append(f"_Mission: £{prefs['salary']['target']:,}+ target, £{prefs['salary']['floor']:,} floor · "
                  f"remote/hybrid preferred · {len(listed)} roles cleared the bar today._")
     lines.append("")
     for i, j in enumerate(top, 1):
         bd = j["breakdown"]
+        factors = scoremod.ranking_factors(j)
+        is_read = bool(j.get("is_read")) if j.get("is_read") is not None else scoremod.advert_is_read(j)
+        label = scoremod.likelihood_label(scoremod.likelihood_of(j), is_read)
         flags = (" · ⚑ " + ", ".join(j["flags"])) if j["flags"] else ""
-        lines.append(f"### {i}. [{j['score']}] {j.get('title')} — {j.get('company') or 'company n/a'}")
+        lines.append(f"### {i}. {label} — {j.get('title')} — {j.get('company') or 'company n/a'}")
         lines.append(f"- **Track:** {_track_label(j)} · **Work:** {j['workstyle']} · "
                      f"**Pay:** {_money(j)} · **Location:** {j.get('location') or '—'}{flags}")
         lines.append(f"- **Why:** {'; '.join(j['reasons'][:3])}")
-        lines.append(f"- **Score:** fit {bd['fit']}/60 · money {bd['money']}/15 · location {bd['location']}/15 · "
-                     f"speed {bd['speed']}/5 · track +{bd['track_bonus']}")
+        lines.append(f"- **Ranking factors:** fit {factors['fit']}/60 · money {factors['money']}/15 · location {factors['location']}/15 · "
+                     f"speed {factors['speed']}/5 · track +{factors['track_bonus']} · freshness {factors['fresh']}")
         if j.get("url"):
             lines.append(f"- **Apply:** {j['url']}")
         lines.append("")
     if rest:
         lines.append(f"## Watchlist ({len(rest)} more)")
         for j in rest:
-            lines.append(f"- [{j['score']}] {j.get('title')} — {j.get('company') or 'n/a'} · "
+            is_read = bool(j.get("is_read")) if j.get("is_read") is not None else scoremod.advert_is_read(j)
+            label = scoremod.likelihood_label(scoremod.likelihood_of(j), is_read)
+            lines.append(f"- {label} — {j.get('title')} — {j.get('company') or 'n/a'} · "
                          f"{j['workstyle']} · {_money(j)} · {j.get('location') or '—'}"
                          + (f" · {j['url']}" if j.get('url') else ""))
     return "\n".join(lines)
@@ -163,7 +186,7 @@ h2.sec{font-size:16px;margin:18px 0 10px}
 .card{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:15px 16px;margin:0 0 11px;box-shadow:var(--shadow)}
 .ring{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;
-  background:conic-gradient(var(--rc) var(--deg),var(--ring-track) 0)}
+  background:var(--ring-track)}
 .ring span{width:42px;height:42px;border-radius:50%;background:var(--card);display:grid;place-items:center;
   font-weight:700;font-size:16px;color:var(--ink)}
 .body{flex:1;min-width:0}
@@ -255,7 +278,7 @@ _APP_JS = r"""
     .then(function(r){return r.json();})
     .then(function(d){btn.textContent='✓ queued';btn.classList.add('queued');setTimeout(refreshState,600);})
     .catch(function(){btn.textContent=old;btn.disabled=false;
-      alert('Could not queue — is the JobHunt app running? (jobhunt serve)');});
+      alert('Could not queue — is the Legwork app running? (jobhunt serve)');});
   }
   document.addEventListener('click',function(e){
     var b=e.target.closest('.draftcv,.applybtn');if(!b)return;
@@ -267,9 +290,9 @@ _APP_JS = r"""
     fetch('/state',{cache:'no-store'}).then(function(r){return r.json();}).then(function(m){
       // board changed (jobs expired/removed or newly added) -> reload so dead cards disappear
       var onPage=[].map.call(document.querySelectorAll('.cvslot[data-job]'),function(e){return e.getAttribute('data-job');});
-      var live=Object.keys(m);
-      if(onPage.length!==live.length||onPage.some(function(j){return !(j in m);})){location.reload();return;}
-      Object.keys(m).forEach(function(jid){
+      var live=Object.keys(m).filter(function(j){return m[j]&&m[j].cvslot;});
+      if(onPage.length!==live.length||onPage.some(function(j){return live.indexOf(j)<0;})){location.reload();return;}
+      live.forEach(function(jid){
         var s=document.querySelector('.cvslot[data-job="'+jid+'"]'); if(s)s.innerHTML=m[jid].cvslot;
         var a=document.querySelector('.applyslot[data-job="'+jid+'"]'); if(a)a.innerHTML=m[jid].apply;
       });
@@ -310,8 +333,24 @@ def render_applications(apps):
 
 
 def build_html(scored, prefs, date_str, app_mode=False, state=None, applications=None):
+    from . import score as scoremod
+    scored = scoremod.decorate_jobs(scored, prefs=prefs)
     listed = [j for j in scored if not j["excluded"] and j["score"] >= prefs["report"]["min_score_to_list"]
               and (j.get("status") or "new") not in HIDDEN_STATUS]
+    try:
+        from . import db as dbmod, track_record
+        conn = dbmod.init_db()
+        track_record.load_model(conn, prefs=prefs)
+        reads = None
+        try:
+            from . import advert_read
+            reads = advert_read.read_states(conn, [j.get("job_id") for j in listed])
+        except Exception:
+            pass
+        listed = scoremod.decorate_jobs(listed, prefs=prefs, conn=conn, reads=reads)
+    except Exception:
+        pass
+    listed = scoremod.sort_by_likelihood(listed)
     dream = sum(1 for j in listed if j["track"] == "dream")
     stop = len(listed) - dream
     topn = prefs["report"]["top_n"]
@@ -320,14 +359,16 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
         return "var(--dream)" if track == "dream" else "var(--stop)"
 
     def card(i, j):
-        bd = j.get("breakdown") or {}
-        bd = {k: bd.get(k, 0) for k in ("fit", "money", "location", "speed", "track_bonus")} | {"likelihood": bd.get("likelihood")}
+        factors = scoremod.ranking_factors(j)
+        bd = {k: factors.get(k, 0) for k in ("fit", "money", "location", "speed", "track_bonus")} | {"likelihood": scoremod.likelihood_of(j)}
         track = j["track"]
-        deg = f"{min(100, j['score']) * 3.6:.0f}deg"
-        like = bd.get('likelihood')
+        like = scoremod.likelihood_of(j)
+        is_read = bool(j.get("is_read")) if j.get("is_read") is not None else scoremod.advert_is_read(j)
+        like_label = scoremod.likelihood_label(like, is_read)
         tags = []
         if like is not None:
-            tags.append(f'<span class="tag like">\U0001F3AF {like}% likely</span>')
+            tip = "Likelihood estimate — advert not read yet" if not is_read else "Likelihood from the full advert read"
+            tags.append(f'<span class="tag like" title="{html.escape(tip)}">\U0001F3AF {html.escape(like_label)}</span>')
         tags += [f'<span class="tag {track}">{_track_label(j)}</span>',
                  f'<span class="tag">{html.escape(j["workstyle"])}</span>',
                  f'<span class="tag pay">{html.escape(_money(j))}</span>']
@@ -357,13 +398,13 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
       <article class="card" data-job="{jid}" data-track="{track}" data-workstyle="{html.escape(j['workstyle'])}"
         data-local="{1 if _is_local(j, prefs) else 0}" data-pay="{_pay_num(j)}"
         data-contract="{1 if _is_contract(j) else 0}" data-fresh="{is_fresh}" data-search="{search_blob}">
-        <div class="ring" style="--rc:{ring_color(track)};--deg:{deg}"><span>{j['score']}</span></div>
+        <div class="ring" style="--rc:{ring_color(track)}"><span title="{html.escape('Likelihood based on the read advert' if is_read else 'Estimated likelihood — advert not read yet')}">{html.escape(scoremod.likelihood_label(like, is_read, compact=True))}</span></div>
         <div class="body">
           <div class="rowtop"><span class="rank">#{i}</span><h3>{html.escape(str(j.get('title') or 'Role'))}</h3></div>
           <div class="co">{html.escape(str(j.get('company') or 'Company n/a'))} &middot; {html.escape(str(j.get('location') or '—'))}</div>
           <div class="tags">{''.join(tags)}</div>
           <p class="why">{html.escape('; '.join(j['reasons'][:3]))}</p>
-          <div class="bars"><span><b>fit</b> {bd['fit']}/60</span><span><b>pay</b> {bd['money']}/15</span>
+          <div class="bars" title="Ranking factors, not a separate score"><b>Ranking factors:</b> <span><b>fit</b> {bd['fit']}/60</span><span><b>pay</b> {bd['money']}/15</span>
             <span><b>loc</b> {bd['location']}/15</span><span><b>speed</b> {bd['speed']}/5</span><span><b>track</b> +{bd['track_bonus']}</span></div>
           <div class="actions">
             <a class="apply" href="{html.escape(url)}" target="_blank" rel="noopener">View &amp; apply &rarr;</a>
@@ -386,12 +427,13 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JobHunt {html.escape(date_str)}</title>
+<title>Legwork {html.escape(date_str)}</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>{_CSS}</style></head>
 <body><div class="wrap">
 {'<nav class="tabs"><a class="on" href="/">Jobs board</a><a href="/stats">Stats</a></nav>' if app_mode else ''}
 <header>
-  <div class="eyebrow">JobHunt · daily shortlist</div>
+  <div class="eyebrow">Legwork · daily shortlist</div>
   <h1>Top roles for {html.escape(date_str)}</h1>
   <p class="lead">Mission: £{prefs['salary']['target']:,}+ target · £{prefs['salary']['floor']:,} floor · remote/hybrid preferred · dream track weighted.</p>
   <div class="stats">

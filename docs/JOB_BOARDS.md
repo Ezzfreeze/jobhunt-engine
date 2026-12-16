@@ -1,8 +1,8 @@
 # Job boards from community-portals
 
-JobHunt can harvest from the job boards in **[community-portals](https://github.com/ai-job-search-dev/community-portals)**, the community collection built for **[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search)** by its maintainers and contributors (MIT). Each board there is one folder, `portals/<country>/<board>-search/`, maintained by the people who use it. JobHunt runs those folders unchanged, so any board added there works here too, and any board we contribute there works for both projects.
+Legwork can harvest from the job boards in **[community-portals](https://github.com/ai-job-search-dev/community-portals)**, the community collection built for **[AI Job Search](https://github.com/ai-job-search-dev/ai-job-search)** by its maintainers and contributors (MIT). Each board there is one folder, `portals/<country>/<board>-search/`, maintained by the people who use it. Legwork runs those folders unchanged, so any board added there works here too, and any board we contribute there works for both projects.
 
-Credit where it's due: the board collection, its CLI contract and its safety rules are theirs. JobHunt adds the installer, the scheduling, the run log and the scoring.
+Credit where it's due: the board collection, its CLI contract and its safety rules are theirs. Legwork adds the installer, the scheduling, the run log and the scoring.
 
 ## Quick start
 
@@ -47,16 +47,16 @@ jobhunt sources add-portal ~/code/community-portals/portals/gb/nhsjobs-search
   - A `"remote"` search passes `remote_search_location` (and the board's remote filter where it documents one, e.g. NHS Jobs `--pattern remote-working`).
   - A local search also passes `--distance` (your `search_radius_miles`) when the board documents it.
   - Searches run main-track titles first, with at most `harvest.portal_query_cap` (default 6) per board per run.
-  - Adzuna/Reed API keys can come from environment variables (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `REED_API_KEY`) instead of `preferences.json`; see `docs/CONFIG.md` (`sources`) for the call budget.
-  - JobHunt only passes flags a board documents in its SKILL.md (`--location`, `--jobage`, `--limit`), because the contract treats an unknown flag as an error.
+  - Adzuna/Reed API keys can come from environment variables (`ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `REED_API_KEY`) instead of `preferences.json`; see `docs/CONFIG.md` (`sources`) for the call budget. Reed's key is free; Adzuna's is a limited free/trial tier and heavier use may need a paid plan (https://developer.adzuna.com/).
+  - Legwork only passes flags a board documents in its SKILL.md (`--location`, `--jobage`, `--limit`), because the contract treats an unknown flag as an error.
 - **Results** become jobs with source `portal:<board>`, and are scored and stored like any other role.
-- **Advert reading:** when you, your AI or the dashboard opens a portal job with no advert text, JobHunt runs the board's own `detail` command once and keeps the text, so likelihood scoring can read it.
+- **Advert reading:** when you, your AI or the dashboard opens a portal job with no advert text, Legwork runs the board's own `detail` command once and keeps the text, so likelihood scoring can read it.
 - **Automations page:** every installed board is its own row, with health, a run log (roles found per harvest), Run now, Pause and cadence. A board that breaks is logged and skipped; the others carry on.
 - **`jobhunt doctor`** shows the Bun version, each board's safety-check result, and its last run.
 
 ## Safety model
 
-Boards are TypeScript written by the community, so JobHunt is careful about what it installs and runs.
+Boards are TypeScript written by the community, so Legwork is careful about what it installs and runs.
 
 1. **community-portals' own guards run before anything is installed** (ported from their `tools/security_guards.py`). A board is refused if:
    - it has install-time lifecycle scripts (`preinstall`, `install`, `postinstall`, `prepare`, …);
@@ -66,10 +66,10 @@ Boards are TypeScript written by the community, so JobHunt is careful about what
 2. **Archive hygiene:** no symlinks, no paths that escape the folder, and a sane size and file count.
 3. **Install with `bun install --ignore-scripts`.** Most boards have zero runtime dependencies anyway.
 4. **Pinned versions:** GitHub installs record the exact commit. `update` shows which files changed before you rely on them.
-5. **Terms first:** many boards ship `enabled: false`, because their site's terms restrict automated access, or they need a key, or they're personal-use only. JobHunt keeps every such board **off** until you've read its quoted terms and passed `--accept-terms`. If an update changes the terms, you're asked again.
+5. **Terms first:** many boards ship `enabled: false`, because their site's terms restrict automated access, or they need a key, or they're personal-use only. Legwork keeps every such board **off** until you've read its quoted terms and passed `--accept-terms`. If an update changes the terms, you're asked again.
 
-JobHunt never works around a board that blocks automated access. If the boards' maintainers ship a board disabled, that is a deliberate signal; read why before switching it on.
+Legwork never works around a board that blocks automated access. If the boards' maintainers ship a board disabled, that is a deliberate signal; read why before switching it on.
 
 ## Contributing a board
 
-Boards are contributed to community-portals, not to JobHunt. Follow their [CONTRIBUTING.md](https://github.com/ai-job-search-dev/community-portals/blob/main/CONTRIBUTING.md): one board per PR, their CLI contract, network-free tests, and you become its owner. Once merged, it's installable in JobHunt with one `add-portal` command.
+Boards are contributed to community-portals, not to Legwork. Follow their [CONTRIBUTING.md](https://github.com/ai-job-search-dev/community-portals/blob/main/CONTRIBUTING.md): one board per PR, their CLI contract, network-free tests, and you become its owner. Once merged, it's installable in Legwork with one `add-portal` command.

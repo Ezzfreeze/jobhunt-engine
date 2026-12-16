@@ -1,7 +1,24 @@
-.tpl-modern .cv-head .ident{ border-left: 4pt solid var(--accent); padding-left: 10pt; }
-.tpl-modern .name{ font-weight: 800; letter-spacing: -0.4pt; }
-.tpl-modern .contact{ padding-left: 14pt; }
-.tpl-modern .sec-title{ border-bottom: 0; border-left: 3pt solid var(--accent); padding: 0 0 0 7pt; color: var(--ink);
-  letter-spacing: 1pt; font-size: 9.8pt; }
-.tpl-modern .role-title{ color: var(--accent); }
-.tpl-modern .bullets li::before{ border-radius: 0; width: 4pt; height: 1.4pt; top: 0.7em; }
+/* Editorial Swiss Modern — bold tracked display type, accent spine, pill-tagged skills, clean hairline rhythm */
+.tpl-modern .cv-head .ident{ border-left: 4pt solid var(--accent); padding-left: 11pt; }
+.tpl-modern .name{ font-weight: 800; font-size: 25pt; letter-spacing: -0.6pt; }
+.tpl-modern .headline{ font-size: 10.2pt; text-transform: uppercase; letter-spacing: 0.8pt; font-weight: 600;
+  color: var(--accent); margin-top: 4pt; }
+.tpl-modern .contact{ padding-left: 15pt; margin-top: 4pt; }
+.tpl-modern .sec-title{ border-bottom: 0; border-top: 0.7pt solid var(--rule); padding: 6pt 0 0;
+  color: var(--ink); letter-spacing: 1.2pt; font-size: 9.2pt; display: flex; align-items: center; gap: 6pt; }
+.tpl-modern .sec-title::before{ content: ""; width: 5.5pt; height: 5.5pt; border-radius: 1pt;
+  background: var(--accent); flex: none; }
+.tpl-modern .sec-profile .text{ font-size: 10pt; color: var(--ink); line-height: 1.54; }
+.tpl-modern .sec-skills .kv{ margin-bottom: 4.5pt; }
+.tpl-modern .sec-skills .kv .k{ display: block; font-size: 8.6pt; text-transform: uppercase; letter-spacing: 0.6pt;
+  color: var(--muted); margin-bottom: 2.5pt; }
+.tpl-modern .sec-skills .kv .k::after{ content: ""; }
+.tpl-modern .sec-skills .kv .v{ display: flex; flex-wrap: wrap; gap: 3pt 4pt; }
+.tpl-modern .sec-skills .kv .sep{ display: none; }
+.tpl-modern .sec-skills .kv .tok{ background: var(--tint); border: 0.6pt solid var(--rule); color: var(--ink);
+  border-radius: 3pt; padding: 1pt 6pt; font-size: 8.7pt; font-weight: 500; }
+.tpl-modern .role{ padding-top: 7.5pt; margin-top: 7.5pt; border-top: 0.5pt dotted var(--rule); }
+.tpl-modern .role:first-child{ padding-top: 0; margin-top: 0; border-top: 0; }
+.tpl-modern .role-title{ color: var(--accent); font-size: 10.6pt; }
+.tpl-modern .role-dates{ font-style: normal; font-weight: 600; color: var(--muted); font-size: 8.5pt; }
+.tpl-modern .bullets li::before{ border-radius: 0; width: 4.5pt; height: 1.5pt; top: 0.68em; background: var(--accent); }

@@ -1,6 +1,6 @@
 # Bug reports
 
-When something breaks, JobHunt can write the bug report for you. It gathers what a maintainer needs, hides anything personal, and shows you every word. **You** open the GitHub issue and press Submit. JobHunt never posts anything, holds no GitHub token and makes no network call to build a report.
+When something breaks, Legwork can write the bug report for you. It gathers what a maintainer needs, hides anything personal, and shows you every word. **You** open the GitHub issue and press Submit. Legwork never posts anything, holds no GitHub token and makes no network call to build a report.
 
 ![A redacted bug report, ready to review](screenshots/chat_bug_report.png)
 
@@ -15,7 +15,7 @@ When something breaks, JobHunt can write the bug report for you. It gathers what
 | Included | Never included |
 |---|---|
 | What you typed (summary, steps, expected, what happened) | Advert text, your CV or `cv_content.json`, `notes.md` |
-| JobHunt / Python / OS version, install type, which AI and mode | Preference **values** (only whether a setting is set and list lengths) |
+| Legwork / Python / OS version, install type, which AI and mode | Preference **values** (only whether a setting is set and list lengths) |
 | Up to 10 recent errors from the local log (deduplicated, newest first) | Email snippets, prompts, your chat transcript |
 | The last 5 failed automation runs (notes shortened) | URL query strings |
 | `jobhunt doctor` results (offline) | |
@@ -23,13 +23,13 @@ When something breaks, JobHunt can write the bug report for you. It gathers what
 
 Before you see it, the report is redacted: your name (and variants like `alex.morgan`), email addresses, phone numbers, postcodes, street addresses, NI numbers, employers and schools from your CV, company names from your jobs, your town, your computer's user name and host name, file paths, API keys and tokens, IP addresses and session ids. Chips on the card show how many of each were hidden.
 
-Every time you edit the report, JobHunt scans it again for anything personal, including spaced-out or dotted versions of your name. **Copy**, **Save** and **Open GitHub issue** stay disabled until the scan is clean. Select any text and press **Hide selected text** to hide more.
+Every time you edit the report, Legwork scans it again for anything personal, including spaced-out or dotted versions of your name. **Copy**, **Save** and **Open GitHub issue** stay disabled until the scan is clean. Select any text and press **Hide selected text** to hide more.
 
 ## Filing it
 
 **Open GitHub issue** opens a prefilled issue form on [Ezzfreeze/jobhunt-engine](https://github.com/Ezzfreeze/jobhunt-engine/issues/new?template=bug_report.yml) in your browser. Check it, then press Submit. If the report is too long for a link, the full text is copied to your clipboard and the form's *Error log* box tells you to paste it.
 
-A copy is always saved in your JobHunt home: `data/bug_reports/<id>.md` and `.json`.
+A copy is always saved in your Legwork home: `data/bug_reports/<id>.md` and `.json`.
 
 ## The local error log
 
@@ -46,7 +46,7 @@ Each line follows schema `jobhunt-err/1`:
 ```
 
 - `component`: `app`, `chat`, `dispatch`, `automation`, `cv`, `ai_runner`, `mcp`, `cli` or `client` (the browser).
-- `fingerprint`: groups repeats of the same failure (exception type, where, top JobHunt frames). The same fingerprint is written at most once a minute per process; `suppressed` counts the skipped ones.
+- `fingerprint`: groups repeats of the same failure (exception type, where, top Legwork frames). The same fingerprint is written at most once a minute per process; `suppressed` counts the skipped ones.
 - `frames`: the last 12 stack frames, relative to the package; anything outside it is `<external>`.
 
 If a dashboard page fails, the error page shows its `E-` id; `jobhunt bug-report --error-id E-…` puts that error first.

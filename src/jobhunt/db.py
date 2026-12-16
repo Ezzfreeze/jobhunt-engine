@@ -1,8 +1,81 @@
 #!/usr/bin/env python3
 """JobHunt SQLite store (stdlib only). Tables: jobs, applications, email_events."""
-import sqlite3, os, json, datetime
+import sqlite3, os, json, datetime, threading, time
 
 from . import paths
+
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY: dict[tuple[str, str], tuple[int, int, int]] = {}
+_RACY_NS = 50_000_000
+
+
+def _conn_file(c, path=None) -> str:
+    if path:
+        return os.path.abspath(str(path))
+    try:
+        for row in c.execute("PRAGMA database_list"):
+            if row[1] == "main":
+                return os.path.abspath(row[2]) if row[2] else ""
+    except Exception:
+        return ""
+    return ""
+
+
+def schema_ready(c, tag: str, path=None) -> bool:
+    """True when DDL for ``tag`` has already been applied to this file-backed DB at its current schema_version."""
+    abs_path = _conn_file(c, path)
+    if not abs_path:
+        return False
+    try:
+        st = os.stat(abs_path)
+        sv = c.execute("PRAGMA schema_version").fetchone()[0]
+    except Exception:
+        return False
+    sig = (st.st_ino, st.st_ctime_ns, sv)
+    with _SCHEMA_LOCK:
+        return _SCHEMA_READY.get((tag, abs_path)) == sig
+
+
+def mark_schema_ready(c, tag: str, path=None) -> None:
+    """Record that DDL for ``tag`` has completed on this file-backed DB."""
+    abs_path = _conn_file(c, path)
+    if not abs_path:
+        return
+    try:
+        st = os.stat(abs_path)
+        sv = c.execute("PRAGMA schema_version").fetchone()[0]
+    except Exception:
+        return
+    with _SCHEMA_LOCK:
+        _SCHEMA_READY[(tag, abs_path)] = (st.st_ino, st.st_ctime_ns, sv)
+
+
+def invalidate_schema_cache() -> None:
+    with _SCHEMA_LOCK:
+        _SCHEMA_READY.clear()
+
+
+def db_stat_sig(c, path=None):
+    """Return (abs_path, (mtime_ns, size, ino, wal_sig, data_version), is_racy) for file-backed DBs, else None."""
+    abs_path = _conn_file(c, path)
+    if not abs_path:
+        return None
+    try:
+        st = os.stat(abs_path)
+        now_ns = time.time_ns()
+        racy = 0 <= (now_ns - st.st_mtime_ns) < _RACY_NS
+        wal_sig = None
+        try:
+            wst = os.stat(abs_path + "-wal")
+            wal_sig = (wst.st_mtime_ns, wst.st_size)
+            if 0 <= (now_ns - wst.st_mtime_ns) < _RACY_NS:
+                racy = True
+        except OSError:
+            pass
+        dv = c.execute("PRAGMA data_version").fetchone()[0]
+        return abs_path, (st.st_mtime_ns, st.st_size, st.st_ino, wal_sig, dv), racy
+    except Exception:
+        return None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -58,18 +131,23 @@ def connect(path=None):
 
 
 def ensure_columns(c):
-    """Add columns introduced after the first release (existing databases migrate in place)."""
+    """Add columns and indexes introduced after the first release (existing databases migrate in place)."""
     have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
     for col, typ in (("duplicate_of", "TEXT"), ("also_json", "TEXT")):
         if col not in have:
             c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_jobs_board ON jobs(status, excluded, duplicate_of, score)")
 
 
 def init_db(conn=None):
-    c = conn or connect()
+    known_path = str(paths.db_path()) if conn is None else None
+    c = conn or connect(known_path)
+    if schema_ready(c, "db", known_path):
+        return c
     c.executescript(SCHEMA)
     ensure_columns(c)
     c.commit()
+    mark_schema_ready(c, "db", known_path)
     return c
 
 
@@ -121,8 +199,17 @@ def log_application(conn, job, method="", cv_variant="", cover_letter_path="", n
         VALUES (?,?,?,?,?,?,?,?,?,?,?)
     """, (job.get("job_id"), job.get("title"), job.get("company"), job.get("url"),
           ts, method, cv_variant, cover_letter_path, stage, notes, ts))
-    conn.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job.get("job_id"),))
+    if stage == "applied":
+        conn.execute("UPDATE jobs SET status='applied' WHERE job_id=?", (job.get("job_id"),))
     conn.commit()
+    if stage == "applied":
+        try:
+            from . import track_record
+            from . import score
+            track_record.record_application_snapshot(conn, cur.lastrowid, job, method=method, prefs=score.load_prefs())
+            conn.commit()
+        except Exception:
+            pass  # historical snapshot is best-effort; logging an application must never fail
     return cur.lastrowid
 
 

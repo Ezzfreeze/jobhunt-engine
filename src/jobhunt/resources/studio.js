@@ -14,7 +14,7 @@
   const rows = [...table.querySelectorAll('tr[data-job]')],
     filters = open.querySelector('.ph'),
     modes = ['today', 'discover', 'pipeline'],
-    stages = ['Saved', 'Applied', 'Interview', 'Offer'];
+    stages = ['Saved · to submit', 'Applied', 'Interview', 'Offer'];
   let selected = roles.findIndex(j => j.id === new URLSearchParams(location.search).get('job')),
     compact = false,
     dragging = null;
@@ -99,13 +99,14 @@
     const b = button('', () => pick(i), 'choose');
     const text = el('span', 'jh-info');
     text.append(el('b', '', j.title || 'Role'), el('span', 'jh-meta', [j.company, j.workstyle, j.pay].filter(Boolean).join(' · ')));
-    const score = el('span', 'score-badge', j.score + ' pts');
-    score.title = rows[i].cells[0].title;
+    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
+    const score = el('span', 'score-badge', likelihood);
+    score.title = j.is_read ? 'Likelihood from the full advert read' : 'Estimated likelihood — advert not read yet';
     b.append(mark(j), text, score);
-    if (!isRead(i)) {      // title-only score: say so, like the table's chip
+    if (!isRead(i)) {      // keyword matches are estimates until a person or AI reads the advert
       const chip = rows[i].querySelector('.tg.unread');
-      const u = el('span', 'jh-unread', chip ? chip.textContent : 'not read yet');
-      u.title = chip ? chip.title : "Score is from the title only - the full advert hasn't been read yet";
+      const u = el('span', 'jh-unread', 'not read yet');
+      u.title = chip ? chip.title : "Estimated from keywords — the advert hasn't been read yet";
       text.append(u)
     }
     wrap.append(b);
@@ -130,8 +131,10 @@
     $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
     if (first) $('greeting').textContent += ', ' + first + '.';
     const live = roles.filter((j, i) => rows[i].isConnected);
-    // read adverts first: a title-only score is a guess until the advert has been read
-    const matches = [...live.filter(j => isRead(roles.indexOf(j))), ...live.filter(j => !isRead(roles.indexOf(j)))];
+    // Same bands as score.likelihood_sort_key: strong reads, then unread estimates, then weak reads.
+    const band = j => j.is_read ? ((j.likelihood ?? -1) >= 40 ? 0 : 2) : 1;
+    const matches = [...live].sort((a, b) => band(a) - band(b) || (b.likelihood ?? -1) - (a.likelihood ?? -1) ||
+      Number(rows[roles.indexOf(b)].dataset.rank || 0) - Number(rows[roles.indexOf(a)].dataset.rank || 0));
     const badge = document.querySelector('.jh-total');
     if (badge) badge.textContent = matches.length;
     $('jh-summary').textContent = `${matches.length} open roles · ${matches.filter(j=>j.saved).length} saved`;
@@ -140,6 +143,19 @@
     if (!matches.length) top.append(link('Check your job sources →', '/automations'));
     const tasks = $('next-actions');
     tasks.replaceChildren();
+    const ready = document.querySelector('#ready-submit .rs-item');
+    if (ready) tasks.append(link('Review filled form · ' + (ready.querySelector('strong')?.textContent || 'Ready to submit') + ' →', '#today'));
+    // One line for recent email confirmations, naming the companies (not one bare line per application).
+    const since = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    const confirmed = records.filter(a => a.stage === 'applied' && a.confirmation_at && a.confirmation_at.slice(0, 10) >= since);
+    if (confirmed.length) {
+      const names = [...new Set(confirmed.map(a => a.company || a.title || 'Role'))];
+      const shown = names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
+      const line = link('Applied · ' + shown + ' (confirmed by email) →', '#pipeline');
+      line.title = confirmed.map(a => (a.company || a.title) + ' - ' + (a.confirmation_source || 'email') + ' ' +
+                                     a.confirmation_at.slice(0, 10)).join(' · ');
+      tasks.append(line);
+    }
     for (const a of records.filter(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id).slice(0, 2)) tasks.append(link('Prepare for ' + a.stage + ' · ' + (a.company || a.title) + ' →', '/prep/' + a.app_id));
     if (records.some(a => ['interview', 'screening', 'assessment'].includes(a.stage) && a.app_id)) tasks.append(link('All interview prep →', '/prep'));
     tasks.append(link('Review your saved roles →', '#pipeline'), link('Design your CV →', '/cv-studio'));
@@ -168,7 +184,13 @@
     head.append(mark(j), save(j));
     const info = el('p', '', [j.company, j.location, j.workstyle, j.pay].filter(Boolean).join(' · '));
     const fit = el('div', 'jh-fit');
-    fit.append(el('strong', '', j.score + ' pts'), el('span', '', j.why || row.cells[0].title));
+    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
+    const headline = el('strong', '', likelihood);
+    if (!j.is_read) headline.title = 'Estimated likelihood — advert not read yet';
+    else headline.title = 'Likelihood based on the read advert' + (j.track_record_adjusted != null ? ' and your track record' : '');
+    const factors = j.ranking_factors || {};
+    const factorText = `Ranking factors: fit ${factors.fit || 0} · pay ${factors.money || 0} · location ${factors.location || 0} · speed ${factors.speed || 0} · track ${factors.track_bonus || 0} · freshness ${factors.fresh || 0}`;
+    fit.append(headline, el('span', '', [j.why, factorText].filter(Boolean).join(' · ')));
     r.append(head, el('h2', '', j.title), info, fit);
     const actions = el('div', 'jh-tools');
     for (const [selector, label] of [
@@ -196,8 +218,18 @@
       };
       actions.append(action)
     }
-    r.append(actions, el('h3', '', 'Role overview'), el('p', 'jh-copy', j.description || 'Open the advert for the full description.'));
-    if (row.cells[2].innerText.trim() !== '—') r.append(el('p', '', `Estimated interview chance: ${row.cells[2].textContent}`))
+    const descEl = el('p', 'jh-copy', j.description !== undefined ? (j.description || 'Open the advert for the full description.') : j.has_desc ? 'Loading role overview…' : 'Open the advert for the full description.');
+    r.append(actions, el('h3', '', 'Role overview'), descEl);
+    if (j.description === undefined && j.has_desc && j.id) {
+      fetch('/job-desc/' + encodeURIComponent(j.id), {
+        cache: 'no-store'
+      }).then(res => res.ok ? res.json() : null).then(d => {
+        j.description = (d && d.description) || '';
+        if (r.dataset.selected === j.id && descEl.isConnected) descEl.textContent = j.description || 'Open the advert for the full description.'
+      }).catch(() => {
+        if (r.dataset.selected === j.id && descEl.isConnected) descEl.textContent = 'Open the advert for the full description.'
+      })
+    }
   }
 
   function transitions(j) {
@@ -228,11 +260,11 @@
     if (j.app_id) body.append(link('Interview prep →', '/prep/' + j.app_id));
     for (const next of transitions(j)) {
       if (target && next !== target) continue;
-      const b = button('Record ' + next, async () => {
+      const b = button(next === 'applied' ? 'I submitted it' : 'Record ' + next, async () => {
         if (!confirm(next === 'applied' ? 'Confirm you have already submitted this application. This only updates your records.' : 'Record ' + next + ' for ' + j.company + '? This advances the application.')) return;
         if (await post({
             action: 'pipeline_stage',
-            job_id: j.id,
+            job_id: j.job_id || j.id,
             app_id: j.app_id,
             stage: next,
             from_stage: j.stage
@@ -259,6 +291,7 @@
       if (['closed', 'rejected', 'skipped', 'withdrawn', 'hired'].includes(j.stage)) continue;
       groups[j.stage === 'offer' ? 3 : j.stage === 'interview' ? 2 : ['prepared', 'saved'].includes(j.stage) ? 0 : 1].push(j)
     }
+    groups.forEach(group => group.sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) || (b._ranking_score ?? 0) - (a._ranking_score ?? 0)));
     groups.forEach((group, i) => {
       const lane = el('div', 'jh-lane');
       const heading = el('div', 'jh-line');
@@ -269,7 +302,20 @@
       totals.append(chip);
       for (const j of group) {
         const b = button('', () => manage(j), 'jh-card');
-        b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title), el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        b.append(mark(j), el('span', 'jh-meta', j.company), el('b', '', j.title));
+        if (j.likelihood_label) {
+          const likelihood = el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay, j.likelihood_label].filter(Boolean).join(' · '));
+          if (!j.is_read) likelihood.title = 'Estimated likelihood — advert not read yet';
+          b.append(likelihood);
+        } else {
+          b.append(el('span', 'jh-meta', [j.stage, j.applied_at?.slice(0, 10), j.pay].filter(Boolean).join(' · ')));
+        }
+        if (j.stage === 'prepared') b.append(el('span', 'jh-meta', 'Waiting for you to submit - Legwork marks it applied when the confirmation email arrives'));
+        if (j.stage === 'applied' && j.confirmation_at) {
+          const evidence = el('span', 'jh-meta', 'Applied · confirmed by email ' + j.confirmation_at.slice(0, 10));
+          evidence.title = (j.confirmation_source || 'email') + ' message ' + (j.confirmation_ref || '');
+          b.append(evidence)
+        }
         b.draggable = !!transitions(j).length;
         b.ondragstart = e => {
           dragging = j;
@@ -298,7 +344,7 @@
   function route() {
     const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
     for (const m of modes) $('jh-' + m).hidden = m !== mode;
-    document.title = mode[0].toUpperCase() + mode.slice(1) + ' · JobHunt';
+    document.title = mode[0].toUpperCase() + mode.slice(1) + ' · Legwork';
     classic.hidden = mode === 'today' || (mode === 'discover' && !compact);
     open.hidden = mode !== 'discover';
     apps.hidden = mode !== 'pipeline';
@@ -356,15 +402,90 @@
       $('job-reader').querySelector('button[aria-pressed]')?.click()
     }
   });
+  let _rpTimer = null;
+  function _fmtEta(s) {
+    if (s == null || !isFinite(s) || s <= 0) return '';
+    if (s < 60) return `~${Math.round(s)}s left`;
+    const m = Math.floor(s / 60), r = Math.round(s % 60);
+    return r ? `~${m}m ${r}s left` : `~${m}m left`;
+  }
+  function _renderReadProgress(st) {
+    const box = $('dg-progress'), btn = document.querySelector('[data-read-all]');
+    if (!box || !st) return;
+    if (!st.running && st.phase === 'idle') { box.hidden = true; return; }
+    box.hidden = false;
+    const pct = Math.max(0, Math.min(100, Number(st.pct || 0)));
+    const total = Number(st.total || 0), done = Number(st.done || 0);
+    const eta = _fmtEta(st.eta_s), el = st.elapsed_s ? `${st.elapsed_s}s` : '';
+    let title = '';
+    if (st.running) {
+      if (st.phase === 'fetching') title = total ? `Fetching adverts: ${done} of ${total}` : 'Checking unread adverts…';
+      else if (st.phase === 'reading') title = total ? `Reading adverts: ${done} of ${total}` : 'Reading adverts…';
+      else if (st.phase === 'saving') title = 'Updating scores and board…';
+      else title = 'Reading unread adverts…';
+      if (eta) title += ` · ${eta}`;
+      else if (el) title += ` · ${el} elapsed`;
+      if (btn) { btn.disabled = true; btn.textContent = total ? `Reading ${done}/${total} (${pct}%)` : 'Reading…'; }
+    } else if (st.phase === 'error') {
+      title = 'Advert reading stopped with an error';
+      if (btn) { btn.disabled = false; btn.textContent = 'Retry read unread'; }
+    } else {
+      const bits = [`${st.read || 0} read`];
+      if (st.needs_browser) bits.push(`${st.needs_browser} need browser`);
+      if (st.ai_errors) bits.push(`${st.ai_errors} AI error${st.ai_errors === 1 ? '' : 's'}`);
+      if (st.over_cap) bits.push(`${st.over_cap} over daily cap`);
+      title = `Finished: ${bits.join(' · ')}`;
+      if (btn) { btn.disabled = false; btn.textContent = 'Read all unread'; }
+    }
+    const subBits = [];
+    if (st.running && st.current) subBits.push(st.current);
+    if (st.provider) subBits.push(`via ${st.provider}`);
+    const stalled = st.running && Number(st.elapsed_s || 0) >= 45 && done === 0;
+    const errText = st.last_error ? st.last_error.replace(/\s+/g, ' ').slice(0, 110) : '';
+    const acts = [];
+    if (st.ai_errors || st.phase === 'error' || stalled) {
+      acts.push('<a href="/automations#ai-models">Switch AI model →</a>');
+    }
+    if (!st.running && (st.needs_browser || st.browser_backlog)) {
+      acts.push('<a href="/automations">Open Automations →</a>');
+    }
+    if (!st.running && st.phase === 'done') {
+      acts.push('<button type="button" data-dg-reload>Refresh matches</button>');
+    }
+    const leftNote = errText
+      ? `<span class="dg-prog-err">${esc(errText)}</span>`
+      : stalled
+        ? '<span class="dg-prog-err">Taking a while — provider may be slow or out of quota.</span>'
+        : `<span>${esc(subBits.join(' · ') || (st.note ? st.note.slice(0, 120) : ''))}</span>`;
+    box.innerHTML =
+      `<div class="dg-prog-top"><b>${esc(title)}</b><span class="dg-prog-pct">${pct}%</span></div>` +
+      `<div class="dg-bar"><div class="dg-bar-fill" style="width:${pct}%"></div></div>` +
+      `<div class="dg-prog-sub">${leftNote}<span class="dg-prog-act">${acts.join('')}</span></div>`;
+  }
+  async function _pollReadProgress(once) {
+    if (_rpTimer) { clearTimeout(_rpTimer); _rpTimer = null; }
+    try {
+      const r = await fetch('/read-progress', {cache: 'no-store'});
+      if (!r.ok) return;
+      const st = await r.json();
+      _renderReadProgress(st);
+      if (st.running) _rpTimer = setTimeout(() => _pollReadProgress(false), 2000);
+    } catch (_) {}
+  }
+  document.addEventListener('click', ev => {
+    if (ev.target instanceof Element && ev.target.closest('[data-dg-reload]')) location.reload();
+  });
   document.addEventListener('click', async ev => {   // 'Read all unread' on the morning digest card
     const b = ev.target instanceof Element && ev.target.closest('[data-read-all]');
     if (!b) return;
     ev.preventDefault();
     if (await post({action: 'read_all'}, b)) {
-      b.textContent = 'Reading… (blocked ones go to Claude in Chrome)';
-      toast('Reading all unread adverts - the blocked ones are handed to Claude in Chrome in batches');
+      b.textContent = 'Reading…';
+      _renderReadProgress({running: true, phase: 'fetching', total: 0, done: 0, pct: 0, elapsed_s: 0});
+      _pollReadProgress(false);
     } else b.disabled = false
   });
+  _pollReadProgress(true);
   document.addEventListener('click', ev => {   // the morning digest card opens the role in Discover
     const a = ev.target instanceof Element && ev.target.closest('[data-digest-job]');
     const i = a ? roles.findIndex(j => j.id === a.dataset.digestJob) : -1;

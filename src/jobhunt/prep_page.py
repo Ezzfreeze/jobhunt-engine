@@ -175,7 +175,7 @@ def _after_card(p: dict) -> str:
     mail = ""
     if ty.get("body"):
         mail = (f'<div class="pp-mail" id="ty-body">Subject: {e(ty.get("subject", ""))}\n\n{e(ty["body"])}</div>'
-                f'<div class="pp-acts"><span class="note">A draft - JobHunt never sends email.</span>'
+                f'<div class="pp-acts"><span class="note">A draft - Legwork never sends email.</span>'
                 f'<button class="btn sm" data-copy-ty>Copy</button>'
                 f'<a class="btn sm" href="{e(ty.get("mailto", "#"))}" data-mailto>Open in my mail app</a></div>')
     return (f'<section class="panel pp-noprint" id="after"><div class="ph"><h2>How did it go?</h2>'
@@ -532,9 +532,11 @@ function list(){const nav=$('pr-list');nav.replaceChildren();PR.questions.forEac
  sc.className='sc'+(at?(at.score<=2?' w':at.score>=4?' g':''):'');sc.textContent=at?at.score+'/5':'—';
  const tx=document.createElement('span');tx.textContent=q;a.append(sc,tx);
  a.addEventListener('click',ev=>{ev.preventDefault();show(i)});nav.append(a)})}
-function show(i){qi=Math.max(0,Math.min(PR.questions.length-1,i));$('pr-q').textContent=PR.questions[qi];
+const drafts={};
+function show(i){if($('pr-a')&&typeof qi==='number')drafts[String(qi)]=$('pr-a').value;
+ qi=Math.max(0,Math.min(PR.questions.length-1,i));$('pr-q').textContent=PR.questions[qi];
  $('pr-n').textContent='Question '+(qi+1)+' of '+PR.questions.length;const at=PR.attempts[String(qi)];
- $('pr-a').value=at?at.answer:'';const fb=$('pr-fb');fb.replaceChildren();fb.hidden=!at;if(at)fb.append(fbHtml(at));
+ $('pr-a').value=Object.prototype.hasOwnProperty.call(drafts,String(qi))?drafts[String(qi)]:(at?at.answer:'');const fb=$('pr-fb');fb.replaceChildren();fb.hidden=!at;if(at)fb.append(fbHtml(at));
  history.replaceState(null,'','?q='+qi);resetTimer();list()}
 function resetTimer(){clearInterval(tick);tick=null;t0=null;$('pr-timer').textContent='0:00'}
 function startTimer(){if(!$('pr-usetimer').checked||tick)return;t0=Date.now();tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);
@@ -641,11 +643,24 @@ def stories_page() -> tuple[str, str]:
 
 
 STORIES_JS = r"""
-async function sact(action,payload){const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
- body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}return j}
+async function sact(action,payload){try{const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-JobHunt':'1'},
+ body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'HTTP '+r.status}}
+ if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}catch(e){return {ok:false,error:'Connection lost — refresh to check if drafts finished'}}}
 const say=t=>{if(window.toast)toast(t);else alert(t)};
-document.querySelectorAll('[data-st-build]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Drafting…';
- const r=await sact('stories_build');if(r.ok)location.reload();else{say(r.error||'Could not draft');b.disabled=false;b.textContent='Draft stories with my AI'}}));
+document.querySelectorAll('[data-st-build]').forEach(b=>b.addEventListener('click',async()=>{
+ const orig=b.textContent;b.disabled=true;const t0=Date.now();
+ let tick=setInterval(()=>{b.textContent=`Drafting… (${Math.max(1,Math.round((Date.now()-t0)/1000))}s)`},1000);
+ b.textContent='Drafting…';
+ const done=(ok,msg)=>{clearInterval(tick);if(ok){if(msg)say(msg);setTimeout(()=>location.reload(),350)}else{say(msg||'Could not draft');b.disabled=false;b.textContent=orig}};
+ const r=await sact('stories_build',{background:true});
+ if(!r.ok){done(false,r.error);return}
+ if(!r.job){done(true,r.drafted?`Drafted ${r.drafted} stories`:'');return}
+ for(;;){await new Promise(z=>setTimeout(z,1000));
+  let j;try{j=await fetch('/profile/job/'+encodeURIComponent(r.job),{cache:'no-store'}).then(x=>x.json())}catch(e){done(false,'Lost connection while drafting — refresh to check drafts');return}
+  if(j.state==='running'){const s=Math.max(1,Math.round((Date.now()-t0)/1000));b.textContent=(j.step||'Drafting…')+` (${s}s)`;continue}
+  if(j.state==='done'){const res=j.result||{};done(true,`Drafted ${res.drafted||0} stories (${res.method||'ready'})`);return}
+  done(false,j.error||'Could not draft stories');return}
+}));
 document.querySelectorAll('[data-accept]').forEach(b=>b.addEventListener('click',async()=>{
  const ids=[...document.querySelectorAll('[data-draft-pick]:checked')].map(x=>x.dataset.draftPick);
  const r=await sact('stories_accept',{ids});if(r.ok)location.reload();else say(r.error||'Not added')}));
@@ -733,6 +748,20 @@ def handle_action(data: dict) -> tuple[int, dict]:
 
 def _stories_action(act, data) -> tuple[int, dict]:
     if act == "stories_build":
+        if data.get("background"):
+            from . import profile
+            who, prov = ip.pick_provider()
+
+            def work(step):
+                step(f"Drafting with {who}…" if prov is not None else "Drafting from CV facts…")
+                res = stories.build(provider=prov, log=lambda *a, **k: None)
+                if res.get("error"):
+                    raise ValueError(res["error"])
+                step("Saving grounded drafts…")
+                stories.save_drafts(res["stories"])
+                return {"drafted": len(res["stories"]), "flagged": res["flagged"], "method": res.get("method", "rules")}
+
+            return 200, {"ok": True, "job": profile.job_start("stories_build", work)}
         _, prov = ip.pick_provider()
         res = stories.build(provider=prov, log=lambda *a, **k: None)
         if res.get("error"):

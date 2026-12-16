@@ -41,7 +41,7 @@ from . import paths
 
 DEFAULTS = {
     "auto": True,            # read automatically at the end of every run/harvest
-    "provider": None,        # None = the same AI as hand-offs (ai.worker / first found); "rules" = no AI
+    "provider": None,        # Legacy review.provider is preserved; task routing now lives in preferences.ai
     "model": None,
     "pre_bar_offset": 10,    # candidates: quick score >= board bar - this
     "daily_cap": 40,         # AI reads per day (rules reads are free and uncapped)
@@ -93,9 +93,10 @@ def now():
 
 
 # ------------------------------------------------------------------ storage
-def conn():
+def ensure_tables(c, path=None):
     from . import db
-    c = db.init_db()
+    if db.schema_ready(c, "advert_read", path):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS adverts (
         job_id TEXT PRIMARY KEY, text TEXT, origin TEXT, status TEXT, note TEXT,
         chars INTEGER, fetched_at TEXT)""")          # status: ok | thin | needs_browser | blocked | failed
@@ -107,47 +108,65 @@ def conn():
     c.execute("""CREATE TABLE IF NOT EXISTS reviews (
         job_id TEXT PRIMARY KEY, likelihood INTEGER, reason TEXT,
         haves_json TEXT, gaps_json TEXT, reviewed TEXT)""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_advert_reads_job_at ON advert_reads(job_id, read_at)")
     c.commit()
+    db.mark_schema_ready(c, "advert_read", path)
     return c
+
+
+def conn():
+    from . import db
+    dbp = str(paths.db_path())
+    c = db.init_db()
+    return ensure_tables(c, dbp)
 
 
 def _reviewed_ids(c) -> set:
     ids = {r[0] for r in c.execute("SELECT job_id FROM reviews")}
-    for r in c.execute("SELECT job_id, reasons_json FROM jobs"):   # older reads kept only in reasons
-        if "read full advert" in (r[1] or ""):
-            ids.add(r[0])
+    for r in c.execute("SELECT job_id FROM jobs WHERE reasons_json LIKE '%read full advert%'"):
+        ids.add(r[0])
     return ids
 
 
 def read_states(c=None, job_ids=None) -> dict:
     """{job_id: 'read' | 'needs_browser' | 'failed' | 'pending'} for the board chips."""
+    own = c is None
     c = c or conn()
     try:
-        conn_ok = c.execute("SELECT 1 FROM sqlite_master WHERE name='adverts'").fetchone()
-    except Exception:
-        conn_ok = None
-    reviewed = _reviewed_ids(c)
-    adv = {}
-    if conn_ok:
-        adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
-    ids = job_ids if job_ids is not None else [r[0] for r in c.execute("SELECT job_id FROM jobs")]
-    out = {}
-    for j in ids:
-        if j in reviewed:
-            out[j] = "read"
-        elif adv.get(j) in ("needs_browser", "blocked"):
-            out[j] = "needs_browser"
-        elif adv.get(j) == "failed":
-            out[j] = "failed"
-        else:
-            out[j] = "pending"
-    return out
+        try:
+            conn_ok = c.execute("SELECT 1 FROM sqlite_master WHERE name='adverts'").fetchone()
+        except Exception:
+            conn_ok = None
+        reviewed = _reviewed_ids(c)
+        adv = {}
+        if conn_ok:
+            adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
+        ids = job_ids if job_ids is not None else [r[0] for r in c.execute("SELECT job_id FROM jobs")]
+        out = {}
+        for j in ids:
+            if j in reviewed:
+                out[j] = "read"
+            elif adv.get(j) in ("needs_browser", "blocked"):
+                out[j] = "needs_browser"
+            elif adv.get(j) == "failed":
+                out[j] = "failed"
+            else:
+                out[j] = "pending"
+        return out
+    finally:
+        if own:
+            c.close()
 
 
 # ------------------------------------------------------------------ candidates
-def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
-    """Jobs worth reading: past the hard filters, quick score >= pre-bar, not yet reviewed,
-    not read/attempted recently. Highest quick score first, then newest."""
+def candidates(c, prefs, limit=None, job_id=None, skipped=None) -> list[dict]:
+    """Jobs worth reading: above the existing pre-bar, not yet reviewed, nor recently attempted.
+    Prioritise displayed likelihood (estimates are capped) and use ranking points only for ties.
+
+    The commute check (commute.py) drops roles whose advert names regular office days in a place
+    the person can't reach - no AI read is ever spent on them. `skipped`, when given, is filled
+    with {"too_far": n, "examples": [str, ...]} so the run note can report them."""
+    from . import score
     rc = cfg(prefs)
     bar = prefs["report"]["min_score_to_list"]
     pre_bar = bar - int(rc["pre_bar_offset"])
@@ -170,65 +189,113 @@ def candidates(c, prefs, limit=None, job_id=None) -> list[dict]:
     out = []
     for r in rows:
         j = dict(r)
+        try:
+            j["breakdown"] = json.loads(j.get("breakdown_json") or "{}")
+        except (TypeError, ValueError):
+            j["breakdown"] = {}
+        j["_ranking_score"] = j.get("score")
+        j["likelihood"] = min(score.UNREAD_CAP, score.likelihood_of(j) or 0)
+        j["score"] = j["_ranking_score"]
         if not job_id:
             if j["job_id"] in reviewed or j["job_id"] in recent:
                 continue
             if floor and j.get("salary_max") and int(j["salary_max"]) < floor:
                 continue   # the whole range is below the floor: a hard filter, not worth a read
+        if not job_id and _too_far_to_commute(j, prefs, skipped):
+            continue       # office days in a place they can't reach: no read, no board clutter
         out.append(j)
-        if limit and len(out) >= limit:
-            break
-    return out
+    out.sort(key=score.likelihood_sort_key)
+    return out[:limit] if limit else out
 
 
-def needs_browser_list(limit: int | None = None, prefs=None) -> list[dict]:
-    """Open roles whose advert blocked a plain fetch and nobody has read yet - for the browser read sweep.
-    Best pre-score first, newest first among equals. limit None = review.browser_batch; 0 = all."""
+def _too_far_to_commute(job, prefs, skipped=None) -> bool:
+    """True when the commute check says the advert's office days are out of reach."""
+    try:
+        from . import commute
+        if not commute.enabled(prefs):
+            return False
+        office_text = " ".join(str(job.get(k) or "") for k in ("title", "description"))
+        res = commute.classify(job, prefs, office_text=office_text)
+    except Exception:   # a parsing problem must never stop a read
+        return False
+    if res.get("verdict") != "too_far":
+        return False
+    if skipped is not None:
+        skipped["too_far"] = int(skipped.get("too_far") or 0) + 1
+        note = commute.flag_text(res)
+        examples = skipped.setdefault("examples", [])
+        if note not in examples and len(examples) < 3:
+            examples.append(note)
+    return True
+
+
+def needs_browser_list(limit: int | None = None, prefs=None, c=None) -> list[dict]:
+    """Unread roles blocked by a plain fetch, best likelihood first and newest on ties.
+    limit None = review.browser_batch; 0 = all.
+    `c` can be given (like coverage()) so callers and tests can pass their own connection."""
     from . import score
     prefs = prefs or score.load_prefs()
-    c = conn()
+    c = c or conn()
     reviewed = _reviewed_ids(c)
     blocked = {r[0] for r in c.execute("SELECT job_id FROM adverts WHERE status IN ('needs_browser','blocked')")}
     rc = cfg(prefs)
     if limit is None:
         limit = int(rc["browser_batch"])
     pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id, title, company, url, score, source FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
+    rows = c.execute("SELECT * FROM jobs "
+                     "WHERE excluded=0 AND duplicate_of IS NULL AND score>=? "
                      "AND coalesce(status,'new') NOT IN (%s) ORDER BY score DESC, coalesce(first_seen,'') DESC"
                      % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
     out = [dict(r) for r in rows if r["job_id"] in blocked and r["job_id"] not in reviewed]
+    out = [j for j in out if not _too_far_to_commute(j, prefs)]   # unreachable office days: never read
+    for job in out:
+        try:
+            job["breakdown"] = json.loads(job.get("breakdown_json") or "{}")
+        except (TypeError, ValueError):
+            job["breakdown"] = {}
+        job["_ranking_score"] = job.get("score")
+        job["likelihood"] = min(score.UNREAD_CAP, score.likelihood_of(job) or 0)
+        job["score"] = job["_ranking_score"]
+    out.sort(key=score.likelihood_sort_key)
     return out[:limit] if limit else out
 
 
-def coverage(prefs=None) -> dict:
+def coverage(prefs=None, c=None) -> dict:
     """How well adverts are being read: {unread, needs_browser, read_today, failed}.
     unread = open candidate roles with no real read yet (including the browser and failed ones);
     needs_browser = of those, the ones waiting for the browser sweep; failed = fetch failed, will retry."""
     from . import score
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
-    c = conn()
-    reviewed = _reviewed_ids(c)
-    adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
-    pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
-    rows = c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
-                     % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
-    unread = nb = failed = 0
-    for r in rows:
-        jid = r[0]
-        if jid in reviewed:
-            continue
-        unread += 1
-        if adv.get(jid) in ("needs_browser", "blocked"):
-            nb += 1
-        elif adv.get(jid) == "failed":
-            failed += 1
-    today = dt.date.today().isoformat()
-    read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
-    read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
-                            "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
-                            (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
-    return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+    own = c is None
+    c = ensure_tables(c) if c is not None else conn()
+    try:
+        reviewed = _reviewed_ids(c)
+        adv = {r[0]: r[1] for r in c.execute("SELECT job_id, status FROM adverts")}
+        pre_bar = prefs["report"]["min_score_to_list"] - int(rc["pre_bar_offset"])
+        rows = c.execute("SELECT * FROM jobs WHERE excluded=0 AND duplicate_of IS NULL AND score>=? AND coalesce(status,'new') NOT IN (%s)"
+                         % ",".join("?" * len(HIDDEN_STATUS)), (pre_bar, *HIDDEN_STATUS)).fetchall()
+        unread = nb = failed = 0
+        for r in rows:
+            jid = r["job_id"]
+            if jid in reviewed:
+                continue
+            if _too_far_to_commute(dict(r), prefs):
+                continue      # counted as skipped by the reader, not as an unread role waiting for a read
+            unread += 1
+            if adv.get(jid) in ("needs_browser", "blocked"):
+                nb += 1
+            elif adv.get(jid) == "failed":
+                failed += 1
+        today = dt.date.today().isoformat()
+        read_today = c.execute("SELECT count(*) FROM advert_reads WHERE read_at>=?", (today,)).fetchone()[0]
+        read_today += c.execute("SELECT count(*) FROM reviews r WHERE reviewed>=? AND NOT EXISTS "
+                                "(SELECT 1 FROM advert_reads a WHERE a.job_id=r.job_id AND a.read_at>=?)",
+                                (today, today)).fetchone()[0]    # browser reads are recorded as plain reviews
+        return {"unread": unread, "needs_browser": nb, "read_today": read_today, "failed": failed}
+    finally:
+        if own:
+            c.close()
 
 
 def coverage_line(cov=None, prefs=None) -> str:
@@ -263,6 +330,42 @@ def stop_drain():
         pass
 
 
+_PROGRESS_LOCK = threading.Lock()
+_PROGRESS: dict = {
+    "running": False, "phase": "idle", "total": 0, "done": 0, "read": 0,
+    "needs_browser": 0, "failed": 0, "ai_errors": 0, "over_cap": 0,
+    "provider": "", "current": "", "last_error": "", "note": "",
+    "browser_backlog": 0, "browser_queued": False,
+    "started_at": None, "finished_at": None,
+}
+
+
+def _progress_update(**kw) -> None:
+    with _PROGRESS_LOCK:
+        _PROGRESS.update(kw)
+
+
+def progress() -> dict:
+    """Thread-safe snapshot of the current/last advert-reading run for the dashboard progress bar."""
+    with _PROGRESS_LOCK:
+        st = dict(_PROGRESS)
+    total = int(st.get("total") or 0)
+    done = int(st.get("done") or 0)
+    pct = int(round(100 * done / total)) if total > 0 else (100 if st.get("phase") == "done" else 0)
+    st["pct"] = max(0, min(100, pct))
+    started = st.get("started_at")
+    now_m = time.monotonic()
+    elapsed = (now_m - started) if (started and st.get("running")) else ((st["finished_at"] - started) if (started and st.get("finished_at")) else 0.0)
+    st["elapsed_s"] = max(0, int(round(elapsed)))
+    if st.get("running") and done > 0 and total > done and elapsed > 0:
+        st["eta_s"] = max(1, int(round(elapsed * (total - done) / done)))
+    else:
+        st["eta_s"] = None
+    st.pop("started_at", None)
+    st.pop("finished_at", None)
+    return st
+
+
 def read_all_now(log=lambda *a, **k: None) -> dict:
     """Dashboard 'Read all unread': read everything a plain fetch can get now (within review.daily_cap), then
     hand the blocked ones to Claude in Chrome sweep after sweep - no daily sweep limit, because the person
@@ -275,6 +378,7 @@ def read_all_now(log=lambda *a, **k: None) -> dict:
     queued = bool(backlog) and queue_browser_reads(backlog)
     if not backlog:
         stop_drain()
+    _progress_update(browser_backlog=backlog, browser_queued=queued)
     return {"ok": True, "browser_backlog": backlog, "browser_queued": queued, "read": res}
 
 
@@ -286,7 +390,7 @@ def queue_browser_reads(n: int, prefs=None) -> bool:
         return False
     try:
         from . import automation, dispatch
-        if dispatch.worker_key() != "claude":
+        if dispatch.worker_key(prefs=prefs, task="browser_read") != "claude":
             return False          # only Claude Code drives the browser; other AIs can't read these pages
         rc = cfg(prefs)
         ac = automation.conn()
@@ -332,6 +436,24 @@ def register_fetcher(name, match, fetch, first=True):
     return f
 
 
+def _page_main_text(page: str) -> str:
+    """Visible page text, preferring <main> and excluding recommendations."""
+    main = re.search(r"<main\b.*?</main>", page, re.S | re.I)
+    content = main.group(0) if main else page
+    for tag in ("aside", "nav", "footer", "header"):
+        content = re.sub(rf"<{tag}\b.*?</{tag}\s*>", " ", content, flags=re.S | re.I)
+    content = re.split(
+        r"<(?:section|div|ul|ol)\b(?=[^>]*(?:id|class|aria-label)=[\"'][^\"']*"
+        r"(?:similar|related|recommend|suggested|other[-_ ]jobs)[^\"']*[\"'])[^>]*>",
+        content, maxsplit=1, flags=re.I)[0]
+    content = re.split(r"<h[1-6]\b[^>]*>[^<]*(?:similar|related|recommended|other jobs)[^<]*</h[1-6]\s*>",
+                       content, maxsplit=1, flags=re.S | re.I)[0]
+    content = re.split(r"<(?:div|section|ul|ol)\b(?=[^>]*(?:id|class|aria-label)=[\"'][^\"']*"
+                       r"(?:similar|related|recommend|suggested|other[-_ ]jobs)[^\"']*[\"'])[^>]*>",
+                       content, maxsplit=1, flags=re.I)[0]
+    return _strip_tags(content)
+
+
 def visible_text(page: str) -> str:
     """Readable text of an advert page: JSON-LD JobPosting description if present, else <main>/<body> text."""
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', page, re.S | re.I):
@@ -346,8 +468,39 @@ def visible_text(page: str) -> str:
                 if len(desc) > 200:
                     head = " · ".join(str(it.get(k) or "") for k in ("title",) if it.get(k))
                     return (head + "\n" + desc).strip()
-    m = re.search(r"<main\b.*?</main>", page, re.S | re.I)
-    return _strip_tags(m.group(0) if m else page)
+    return _page_main_text(page)
+
+
+CLOSED_PHRASES = (
+    "this vacancy has now closed",
+    "this vacancy has now been closed",
+    "no longer accepting applications",
+    "this job is no longer available",
+    "job no longer available",
+    "position has been filled",
+    "this job has expired",
+    "applications for this role have closed",
+    "the closing date for this vacancy has passed",
+)
+
+
+def closed_evidence(text: str) -> str | None:
+    """Return the first conservative closure phrase present in the supplied advert text."""
+    normal = re.sub(r"\s+", " ", str(text or "")).strip()
+    lower = normal.lower()
+    for phrase in CLOSED_PHRASES:
+        idx = lower.find(phrase)
+        if idx >= 0:
+            return normal[idx:idx + len(phrase)]
+    return None
+
+
+def _is_search_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    parts = {p.lower() for p in urllib.parse.unquote(parsed.path).split("/") if p}
+    keys = {k.lower() for k in urllib.parse.parse_qs(parsed.query)}
+    return (not parts or bool(parts & {"search", "find", "results"})
+            or bool(keys & {"q", "query", "search", "keywords", "location", "page", "radius"}))
 
 
 def _strip_tags(s: str) -> str:
@@ -404,13 +557,21 @@ class _Http:
         try:
             status, body = self._get(url)
         except urllib.error.HTTPError as e:
+            if e.code in (404, 410) and not _is_search_url(url):
+                return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {e.code}")
             st = "needs_browser" if e.code in (403, 429, 503) else "failed"
             return Fetched(origin=f"http:{host}", status=st, note=f"HTTP {e.code}")
         except Exception as e:
             return Fetched(origin=f"http:{host}", status="failed", note=f"fetch failed: {e}"[:160])
+        if status in (404, 410) and not _is_search_url(url):
+            return Fetched(origin=f"http:{host}", status="closed", note=f"HTTP {status}")
         if CHALLENGE.search(body[:20000]) and len(_strip_tags(body)) < 2500:
             return Fetched(origin=f"http:{host}", status="needs_browser", note="bot check page - open it in your browser")
         text = visible_text(body)
+        page_text = _page_main_text(body)
+        evidence = closed_evidence(page_text)
+        if evidence:
+            return Fetched(text=page_text, origin=f"http:{host}", status="closed", note=evidence)
         if len(text) < 300:
             return Fetched(text=text, origin=f"http:{host}", status="thin", note="page had little readable text")
         return Fetched(text=text, origin=f"http:{host}", status="ok")
@@ -650,25 +811,28 @@ def rules_read(job, advert_text, prefs, profile=None) -> dict:
 
 
 def pick_provider(name=None, rc=None):
-    """(key, provider|None). 'rules' / no AI found -> (rules, None)."""
-    rc = rc or cfg()
-    key = name or rc.get("provider")
-    if key in ("rules", "none", "off"):
-        return "rules", None
-    from . import ai_runner
-    if not key:
-        try:
-            from . import dispatch
-            key = dispatch.worker_key()
-        except Exception:
-            key = None
-    if not key:
-        return "rules", None
+    """(key, provider|None), preserving the public name and test monkeypatch seam."""
+    from . import ai_routing, score
+    prefs = (rc or {}).get("_prefs")
+    if prefs is None and (rc or {}).get("provider"):
+        # a review config handed in directly wins - never fall back to the settings file on disk for it
+        prefs = {"review": {k: v for k, v in rc.items() if k in ("provider", "model", "base_url", "api_key_env")}}
+    if prefs is None:
+        prefs = score.load_prefs()
+    elif not (prefs.get("review") or {}).get("provider") and (rc or {}).get("provider"):
+        prefs = dict(prefs, review=dict(prefs.get("review") or {}, **{
+            k: v for k, v in (rc or {}).items() if k in ("provider", "model", "base_url", "api_key_env")
+        }))
+    if name == "fake":
+        from . import ai_runner
+        return "fake", ai_runner.get("fake")
+    if name:
+        spec = ai_routing.validate_spec(name)
+    else:
+        spec, _why = ai_routing.resolve("reads", prefs)
     try:
-        extra = {}
-        if key == "openai-compat":
-            extra = {"base_url": rc.get("base_url"), "api_key_env": rc.get("api_key_env")}
-        return key, ai_runner.get(key, model=rc.get("model"), **extra)
+        prov = ai_routing.provider_from_spec(spec)
+        return (ai_routing.spec_provider(spec) if prov is not None else "rules"), prov
     except Exception:
         return "rules", None
 
@@ -685,12 +849,14 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     from . import score, rescore_db, automation
     prefs = prefs or score.load_prefs()
     rc = cfg(prefs)
+    rc["_prefs"] = prefs
     if min_chars is not None:
         rc["min_chars"] = int(min_chars)
     started = now()
     c = conn()
     bar = prefs["report"]["min_score_to_list"]
-    cands = candidates(c, prefs, limit=None, job_id=job_id)
+    skipped = {}
+    cands = candidates(c, prefs, limit=None, job_id=job_id, skipped=skipped)
     key, prov = pick_provider(provider, rc)
     ai = prov is not None
     left = max(0, int(rc["daily_cap"]) - ai_reads_today(c)) if ai else None
@@ -704,93 +870,153 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     notes, feedback = notes_text(), feedback_text()
     grounding_text = profile + "\n" + notes
 
-    # 1) fetch (sequential + polite), cache every outcome
+    # 1) fetch (sequential + polite), cache every outcome; closed adverts skip the AI entirely
+    _progress_update(
+        running=True, phase="fetching", total=len(wanted), done=0, read=0,
+        needs_browser=0, failed=0, ai_errors=0, over_cap=len(over_cap),
+        provider=(key if ai else "rules"), current="", last_error="", note="",
+        browser_backlog=0, browser_queued=False,
+        started_at=time.monotonic(), finished_at=None,
+    )
     ready, needs_browser, failed = [], [], []
-    for j in wanted:
-        f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
-        _cache_put(c, j["job_id"], f)
-        if f.status == "ok" or (f.status == "thin" and len(f.text) >= 200):
-            ready.append((j, f))
-        elif f.status in ("needs_browser", "blocked"):
-            needs_browser.append((j, f))
-        else:
-            failed.append((j, f))
-    c.commit()
-
-    # 2) read (AI in 1-2 threads; rules inline)
-    def one(item):
-        j, f = item
-        if not ai:
-            return j, f, rules_read(j, f.text, prefs, profile), "auto-read:rules", None
-        try:
-            raw = prov.json(build_prompt(j, f.text, profile, notes, feedback), timeout=int(rc["timeout"]))
-            return j, f, validate(raw, grounding_text, rc), f"auto-read:{key}", None
-        except Exception as e:
-            # The AI is configured but failed: leave the role unread and try again next run. A keyword
-            # guess recorded here used to override scores (e.g. "matches 2/2 skills" -> 90%).
-            return j, f, None, "ai-error", f"{key} failed: {e}"[:160]
-
-    with ThreadPoolExecutor(max_workers=rc["max_concurrency"] if ai else 1) as ex:
-        results = list(ex.map(one, ready))
-
-    # 3) record as reviews, rescore once, measure promotions
-    rcon = c   # one connection for every write here: a second one would wait on this one's transaction
-    errors = [(j, err) for j, f, r, method, err in results if r is None]
-    ai_errors = len(errors)
-    results = [x for x in results if x[2] is not None]     # failed AI reads are not recorded: retried next run
-    pre = {j["job_id"]: j["score"] for j, *_ in results}
-    for j, f, r, method, err in results:
-        gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
-        label = method.split(":", 1)[1]
-        reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
-        rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
-                              "--haves=" + ";".join(r["haves"]), "--gaps=" + ";".join(gaps[:8])])
-        c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                  (j["job_id"], method, key if method != "auto-read:rules" else "rules", r["likelihood"], r["reason"],
-                   json.dumps(r["essential_missing"]), json.dumps(r["red_flags"]), json.dumps(r["dropped_haves"]),
-                   r["salary_found"], r["workstyle_found"], r["closing_date"], j["score"], None, now()))
-    c.commit()
-    if results:
-        _quiet(rescore_db.rescore, rcon)
-    promoted = dropped = 0
-    for j, *_ in results:
-        row = c.execute("SELECT score, excluded FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
-        post = 0 if (row is None or row["excluded"]) else row["score"]
-        c.execute("UPDATE advert_reads SET post_score=? WHERE job_id=?", (post, j["job_id"]))
-        was, now_on = pre[j["job_id"]] >= bar, post >= bar
-        promoted += 1 if now_on and not was else 0
-        dropped += 1 if was and not now_on else 0
-    c.commit()
-
-    n = len(results)
-    bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
-    if failed:
-        bits.append(f"{len(failed)} fetch failed")
-    if over_cap:
-        bits.append(f"{len(over_cap)} over today's cap of {rc['daily_cap']} (read tomorrow)")
-    if ai_errors:
-        bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
-    if limit and len(cands) > limit:
-        bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
-    if trigger in ("after run", "auto", "daily", "dashboard"):
-        # size the hand-off by the whole backlog, not only what THIS run newly found blocked (that left a
-        # backlog untouched on quiet days)
-        backlog = len(needs_browser_list(limit=0, prefs=prefs))
-        if backlog and queue_browser_reads(backlog, prefs):
-            bits.append(f"browser reads handed to Claude in Chrome ({backlog} waiting, {rc['browser_batch']} per sweep)")
-    bits.append(f"via {key if ai else 'rules (no AI)'}")
-    note = ", ".join(bits)
-    status = "warn" if (ai_errors or failed) else "ok"
+    closed = 0
     try:
-        automation.log_run(automation.conn(), "advert_read", n, promoted, note[:300], status, trigger, started, now())
-    except Exception:
-        pass
-    log(f"Advert reading: {note}")
-    return {"read": n, "promoted": promoted, "dropped": dropped, "needs_browser": len(needs_browser),
-            "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
-            "provider": key if ai else "rules", "note": note, "candidates": len(cands),
-            "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
-                      "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
+        for idx, j in enumerate(wanted, 1):
+            lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
+            _progress_update(current=lbl)
+            f = _cache_get(c, j["job_id"], rc) or fetch_advert(j, rc, http)
+            if f.status == "closed":
+                c.commit()  # tools.mark_closed writes via its own connection
+                from . import tools
+                evidence = f.note or "HTTP 404/410 on the job URL"
+                res = tools.mark_closed(j["job_id"], evidence, url=j.get("url"), source="fetch")
+                if res.get("ok"):
+                    closed += 1
+                else:
+                    failed.append((j, Fetched(origin=f.origin, status="failed", note=res.get("error", "could not record closure"))))
+                _progress_update(done=idx, needs_browser=len(needs_browser), failed=len(failed))
+                continue
+            _cache_put(c, j["job_id"], f)
+            if f.status == "ok" or (f.status == "thin" and len(f.text) >= 200):
+                ready.append((j, f))
+            elif f.status in ("needs_browser", "blocked"):
+                needs_browser.append((j, f))
+            else:
+                failed.append((j, f))
+            _progress_update(done=idx, needs_browser=len(needs_browser), failed=len(failed))
+        c.commit()
+
+        # 2) read (AI in 1-2 threads; rules inline)
+        _progress_update(phase="reading", total=len(ready), done=0, current="", started_at=time.monotonic())
+        read_done = [0]
+        read_ok = [0]
+        read_err = [0]
+
+        def one(item):
+            j, f = item
+            lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
+            _progress_update(current=lbl)
+            if not ai:
+                out = (j, f, rules_read(j, f.text, prefs, profile), "auto-read:rules", None)
+            else:
+                try:
+                    raw = prov.json(build_prompt(j, f.text, profile, notes, feedback), timeout=int(rc["timeout"]))
+                    out = (j, f, validate(raw, grounding_text, rc), f"auto-read:{key}", None)
+                except Exception as e:
+                    # The AI is configured but failed: leave the role unread and try again next run. A keyword
+                    # guess recorded here used to override scores (e.g. "matches 2/2 skills" -> 90%).
+                    out = (j, f, None, "ai-error", f"{key} failed: {e}"[:160])
+            with _PROGRESS_LOCK:
+                read_done[0] += 1
+                if out[2] is not None:
+                    read_ok[0] += 1
+                else:
+                    read_err[0] += 1
+                    _PROGRESS["last_error"] = out[4] or ""
+                _PROGRESS["done"] = read_done[0]
+                _PROGRESS["read"] = read_ok[0]
+                _PROGRESS["ai_errors"] = read_err[0]
+            return out
+
+        with ThreadPoolExecutor(max_workers=rc["max_concurrency"] if ai else 1) as ex:
+            results = list(ex.map(one, ready))
+
+        _progress_update(phase="saving", current="Updating scores & board…")
+
+        # 3) record as reviews, rescore once, measure promotions
+        rcon = c   # one connection for every write here: a second one would wait on this one's transaction
+        errors = [(j, err) for j, f, r, method, err in results if r is None]
+        ai_errors = len(errors)
+        results = [x for x in results if x[2] is not None]     # failed AI reads are not recorded: retried next run
+        pre = {j["job_id"]: j["score"] for j, *_ in results}
+        for j, f, r, method, err in results:
+            gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
+            label = method.split(":", 1)[1]
+            reason = f"auto-read ({label}): {r['reason']}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
+            rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
+                                  "--haves=" + ";".join(r["haves"]), "--gaps=" + ";".join(gaps[:8])])
+            c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (j["job_id"], method, key if method != "auto-read:rules" else "rules", r["likelihood"], r["reason"],
+                       json.dumps(r["essential_missing"]), json.dumps(r["red_flags"]), json.dumps(r["dropped_haves"]),
+                       r["salary_found"], r["workstyle_found"], r["closing_date"], j["score"], None, now()))
+        c.commit()
+        if results:
+            _quiet(rescore_db.rescore, rcon)
+        promoted = dropped = 0
+        for j, *_ in results:
+            row = c.execute("SELECT score, excluded FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
+            post = 0 if (row is None or row["excluded"]) else row["score"]
+            c.execute("UPDATE advert_reads SET post_score=? WHERE job_id=?", (post, j["job_id"]))
+            was, now_on = pre[j["job_id"]] >= bar, post >= bar
+            promoted += 1 if now_on and not was else 0
+            dropped += 1 if was and not now_on else 0
+        c.commit()
+
+        n = len(results)
+        bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser"]
+        if closed:
+            bits.append(f"{closed} closed")
+        n_skip = int(skipped.get("too_far") or 0)
+        if n_skip:
+            why = f" ({'; '.join(skipped.get('examples') or [])})" if skipped.get("examples") else ""
+            bits.append(f"{n_skip} skipped: office days too far{why}")
+        if failed:
+            bits.append(f"{len(failed)} fetch failed")
+        if over_cap:
+            bits.append(f"{len(over_cap)} over today's cap of {rc['daily_cap']} (read tomorrow)")
+        if ai_errors:
+            bits.append(f"{ai_errors} AI errors - left unread, retried next run ({errors[0][1]})")
+        if limit and len(cands) > limit:
+            bits.append(f"{len(cands) - limit} more waiting (limit {limit})")
+        if trigger in ("after run", "auto", "daily", "dashboard"):
+            # size the hand-off by the whole backlog, not only what THIS run newly found blocked (that left a
+            # backlog untouched on quiet days)
+            backlog = len(needs_browser_list(limit=0, prefs=prefs))
+            if backlog and queue_browser_reads(backlog, prefs):
+                bits.append(f"browser reads handed to Claude in Chrome ({backlog} waiting, {rc['browser_batch']} per sweep)")
+        bits.append(f"via {key if ai else 'rules (no AI)'}")
+        note = ", ".join(bits)
+        status = "warn" if (ai_errors or failed) else "ok"
+        try:
+            automation.log_run(automation.conn(), "advert_read", n, promoted, note[:300], status, trigger, started, now())
+        except Exception:
+            pass
+        _progress_update(
+            running=False, phase="done", done=len(ready), total=len(ready), read=n,
+            needs_browser=len(needs_browser), failed=len(failed), ai_errors=ai_errors,
+            last_error=(errors[0][1] if errors else ""), over_cap=len(over_cap),
+            current="", note=note, finished_at=time.monotonic(),
+        )
+        log(f"Advert reading: {note}")
+        return {"read": n, "promoted": promoted, "dropped": dropped, "closed": closed, "needs_browser": len(needs_browser),
+                "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
+                "provider": key if ai else "rules", "note": note, "candidates": len(cands),
+                "skipped_too_far": n_skip,
+                "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
+                          "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
+    except Exception as e:
+        _progress_update(running=False, phase="error", last_error=str(e)[:160], current="", finished_at=time.monotonic())
+        raise
 
 
 def _quiet(fn, *a, **kw):

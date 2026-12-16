@@ -50,17 +50,24 @@ def _load_manual():
 
 
 def conn():
-    c = sqlite3.connect(str(paths.db_path()), timeout=10)
+    from . import db as dbmod
+    dbp = str(paths.db_path())
+    c = sqlite3.connect(dbp, timeout=10)
     c.row_factory = sqlite3.Row
+    if dbmod.schema_ready(c, "outcomes", dbp):
+        return c
     c.execute("""CREATE TABLE IF NOT EXISTS app_events (
         event_id INTEGER PRIMARY KEY AUTOINCREMENT, app_id INTEGER NOT NULL, at TEXT NOT NULL,
         kind TEXT NOT NULL, source TEXT, ref TEXT, note TEXT,
         UNIQUE(app_id, kind, at))""")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_app_events_app ON app_events(app_id)")
     have = {r[1] for r in c.execute("PRAGMA table_info(applications)")}
     for col, typ in (("role_family", "TEXT"), ("track", "TEXT"), ("workstyle", "TEXT"),
                      ("pay_min", "INTEGER"), ("channel", "TEXT"), ("predicted_like", "INTEGER")):
         if col not in have:
             c.execute(f"ALTER TABLE applications ADD COLUMN {col} {typ}")
+    c.commit()
+    dbmod.mark_schema_ready(c, "outcomes", dbp)
     return c
 
 
@@ -84,32 +91,43 @@ def channel(method):
 
 
 def enrich(c):
-    jobs = {r["job_id"]: dict(r) for r in c.execute("SELECT * FROM jobs")}
+    apps = [dict(r) for r in c.execute("SELECT * FROM applications")]
+    if not apps:
+        return 0
+    jobs = {r["job_id"]: dict(r) for r in c.execute(
+        "SELECT * FROM jobs WHERE job_id IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL)")}
     manual = _load_manual()
     n = 0
-    for a in [dict(r) for r in c.execute("SELECT * FROM applications")]:
+    changed = 0
+    for a in apps:
         j = jobs.get(a["job_id"]) or {}
         bd = {}
-        try:
-            bd = json.loads(j.get("breakdown_json") or "null") or {}
-        except Exception:
-            pass
+        raw_bd = j.get("breakdown_json")
+        if raw_bd:
+            try:
+                bd = json.loads(raw_bd) or {}
+            except Exception:
+                pass
         man = manual.get(a["title"]) or manual.get(f"{a['title']}|{(a['company'] or '').split()[0]}") or {}
         pay = j.get("salary_min") or man.get("pay_min")
         if not pay and j.get("salary_text"):
             from . import score
             pay = score.parse_salary(j["salary_text"])[0]
-        vals = dict(role_family=family(a["title"]),
-                    track=j.get("track") or ("dream" if family(a["title"]) in (
+        fam = family(a["title"])
+        vals = dict(role_family=fam,
+                    track=j.get("track") or ("dream" if fam in (
                         "Process & transformation", "PMO & project", "Analyst & systems",
                         "Document control & quality") else "stopgap"),
                     workstyle={"field": "onsite"}.get(j.get("workstyle"), j.get("workstyle")) or man.get("workstyle") or "unknown",
                     pay_min=pay, channel=channel(a["method"]),
                     predicted_like=a.get("predicted_like") or bd.get("likelihood"))
-        c.execute("UPDATE applications SET role_family=?, track=?, workstyle=?, pay_min=?, channel=?, "
-                  "predicted_like=? WHERE app_id=?", (*vals.values(), a["app_id"]))
+        if any(a.get(k) != v for k, v in vals.items()):
+            c.execute("UPDATE applications SET role_family=?, track=?, workstyle=?, pay_min=?, channel=?, "
+                      "predicted_like=? WHERE app_id=?", (*vals.values(), a["app_id"]))
+            changed += 1
         n += 1
-    c.commit()
+    if changed:
+        c.commit()
     return n
 
 
@@ -118,7 +136,7 @@ def log(c, app_id, kind, at, source, ref="", note=""):
     c.execute("INSERT OR IGNORE INTO app_events (app_id, at, kind, source, ref, note) VALUES (?,?,?,?,?,?)",
               (int(app_id), at, kind, source, ref, note))
     a = c.execute("SELECT stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
-    if a and kind not in ("applied", "ack"):
+    if a and (kind not in ("applied", "ack") or (kind == "ack" and (a["stage"] or "").lower() == "prepared")):
         cur = (a["stage"] or "applied").lower()
         if cur in ("skipped",):
             pass
@@ -131,11 +149,16 @@ def log(c, app_id, kind, at, source, ref="", note=""):
 
 # ------------------------------------------------------------------ analytics
 def outcome(a, events, today):
-    """progressed | declined | ghosted | awaiting | skipped"""
+    """progressed | declined | ghosted | awaiting | skipped | closed (pre-apply closure)."""
     st = (a["stage"] or "").lower()
-    kinds = {e["kind"] for e in events}
+    kinds = {str(e.get("kind") or "").lower() for e in events}
+    advert_closed = any(str(e.get("kind") or "").lower() == "closed"
+                        and str(e.get("source") or "").lower() in ("browser", "fetch", "person")
+                        for e in events)
     if st == "skipped":
         return "skipped"
+    if st == "closed" and advert_closed:
+        return "closed"
     if st in ("screening", "assessment", "interview", "offer") or kinds & set(PROGRESS_KINDS):
         return "progressed"
     if st in ("rejected", "closed"):
@@ -180,9 +203,9 @@ def compute(c, today=None):
     rows = []
     for a in apps:
         o = outcome(a, ev[a["app_id"]], today)
-        if o == "skipped":
+        if o in ("skipped", "closed"):
             continue
-        decided = [e for e in ev[a["app_id"]] if e["kind"] not in ("applied", "ack")]
+        decided = [e for e in ev[a["app_id"]] if e["kind"] not in ("applied", "ack", "note", "closed")]
         d0, d1 = _date(a["applied_at"]), (_date(decided[0]["at"]) if decided else None)
         rows.append({**a, "outcome": o, "events": ev[a["app_id"]],
                      "days_to_reply": (d1 - d0).days if (d0 and d1) else None,
