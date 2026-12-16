@@ -41,4 +41,4 @@ Legwork is open source (MIT) and local-first. Your profile, CV and database stay
   first interview.
 - **[How the likelihood percentage works](SCORING.md)** - what the score means, and when to trust it.
 
-![Discover: the ranked board with a role open](screenshots/jobs.png)
+![Discover: the ranked board with a role open](screenshots/discover.png)
