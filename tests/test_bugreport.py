@@ -47,7 +47,7 @@ def test_shape_and_markdown(in_demo):
 def test_issue_url_fields_match_template(in_demo):
     rep = bugreport.draft("Board empty", component="scoring")
     url, fits = bugreport.issue_url(rep)
-    assert fits and url.startswith("https://github.com/Ezzfreeze/jobhunt-engine/issues/new?template=bug_report.yml")
+    assert fits and url.startswith("https://github.com/Ezzfreeze/legwork-app/issues/new?template=bug_report.yml")
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
     keys = set(q) - {"template"}
     assert keys <= _field_ids() | {"title"} and {"summary", "component", "version", "error_log"} <= keys

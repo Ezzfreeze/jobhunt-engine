@@ -19,7 +19,7 @@ import urllib.parse
 
 from . import errlog, paths, redact
 
-REPO = "Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+REPO = "Ezzfreeze/legwork-app"  # REPO-RENAME: update after repository rename
 SCHEMA = "legwork-bug/1"
 URL_CAP = 7500
 PROSE = ("title", "summary", "steps", "expected", "actual", "assistant_summary")
@@ -247,6 +247,19 @@ def to_markdown(rep: dict) -> str:
             f"{_env_table(rep.get('env') or {})}\n{asum}\n### Error log\n```json\n{error_json(rep)}\n```\n\n{sub}\n")
 
 
+def _compact_issue_log(rep: dict) -> str:
+    """Keep useful evidence in the URL when the full local report exceeds URL_CAP."""
+    errors = []
+    for item in (rep.get("errors") or [])[-5:]:
+        errors.append({key: item.get(key) for key in ("id", "where", "exc_type") if item.get(key)})
+        if item.get("message"):
+            errors[-1]["message"] = _clip(str(item["message"]), 180)
+    doctor = [{"check": row.get("check"), "level": row.get("level"), "msg": _clip(str(row.get("msg") or ""), 100)}
+              for row in (rep.get("doctor") or []) if row.get("level") in ("warn", "fail")][:5]
+    return json.dumps({"schema": rep.get("schema"), "id": rep.get("id"), "errors": errors,
+                       "doctor": doctor, "redactions": rep.get("redactions") or {}}, separators=(",", ":"))
+
+
 def issue_url(rep: dict) -> tuple[str, bool]:
     """(url, fits). Over URL_CAP the long fields are replaced by a 'paste from clipboard' note."""
     env = rep.get("env") or {}
@@ -257,6 +270,10 @@ def issue_url(rep: dict) -> tuple[str, bool]:
               "steps": steps, "expected": rep.get("expected") or "", "actual": rep.get("actual") or "",
               "environment": _env_table(env) if env else "", "error_log": error_json(rep)}
     enc = lambda f: base + "".join("&" + k + "=" + urllib.parse.quote(str(v), safe="") for k, v in f.items() if v != "")
+    url = enc(fields)
+    if len(url) <= URL_CAP:
+        return url, True
+    fields["error_log"] = _compact_issue_log(rep)
     url = enc(fields)
     if len(url) <= URL_CAP:
         return url, True

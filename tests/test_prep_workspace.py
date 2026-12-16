@@ -124,9 +124,11 @@ def test_hub_practice_and_prep_pages_render(server):
     assert _get(server, "/prep/")[0] == 200
 
 
-def test_workspace_actions_are_origin_checked(server):
+def test_workspace_actions_are_origin_checked(server, monkeypatch):
     _, key = _pack()
     ok_origin = f"http://127.0.0.1:{server}"
+    from legwork import interview_prep as ip
+    monkeypatch.setattr(ip, "pick_provider", lambda *args, **kwargs: ("rules", None))
     for body in ({"action": "review", "key": key, "section": "why", "on": True},
                  {"action": "ask", "key": key, "chosen": ["What does good look like?"]},
                  {"action": "practice", "key": key, "qi": 0, "answer": "I mapped it."}):

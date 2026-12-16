@@ -85,8 +85,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     except ImportError:  # Python 3.10
         scripts_block = re.search(r"\[project\.scripts\](.*?)(?:\n\[|\Z)", toml_text, re.S).group(1)
         scripts = dict(re.findall(r'^(\w+)\s*=\s*"([^"]+)"', scripts_block, re.M))
-    assert scripts.get("legwork") == "legwork.cli:main"
-    assert scripts.get("legwork") == "legwork.cli:main"
+    assert scripts == {"legwork": "legwork.cli:main"}
 
     brand_svgs = ("logo-mark.svg", "logo-mark-light.svg", "logo-mark-mono.svg", "logo-mark-mono-white.svg",
                   "logo-wordmark.svg", "logo-wordmark-light.svg", "favicon.svg")
@@ -107,7 +106,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     status, raw = client.get("/")
     html = raw.decode("utf-8")
     assert status == 200
-    assert "Legwork" in html and "· Legwork</title>" in html
+    assert "<title>Jobs · Legwork</title>" in html
     assert 'class="lw-mark"' in html and mark_path in html
     # theme CSS may be inline or in the versioned /assets/*.css the page links to
     css = html
@@ -118,7 +117,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     assert "prefers-color-scheme:dark" in css and "html:not([data-theme=light])" in css
     assert "html[data-theme=dark]" in css and ".lw-mark>rect{fill:var(--lw-bg)}" in css
     assert 'href="/favicon.svg"' in html
-    assert "· Legwork</title>" not in html and ">Legwork</a>" not in html
+    assert 'href="/#today"' in html and 'class="jh-brand"' in html
 
     f_status, fav = client.get("/favicon.svg")
     assert f_status == 200 and mark_path.encode("utf-8") in fav

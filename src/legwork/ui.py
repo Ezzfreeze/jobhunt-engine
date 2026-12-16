@@ -301,6 +301,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
     ready_badge = (f'<span class="count warn" title="forms ready for you to submit">{e(counts["prepared"])}</span>'
                    if counts.get("prepared") else "")
     crumbs = crumbs or [title]
+    page_title = f"{title} · Legwork" if title != "Legwork" else "Legwork"
     cr = '<span class="sl">/</span>'.join(
         [f'<span>Legwork</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
     sd = status.get("dot", "var(--green-700)")
@@ -308,10 +309,10 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
             f'{e(status.get("label", "All systems normal"))}</span></div>'
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Legwork</title>{FAVICON}
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(page_title)}</title>{FAVICON}
 {studio_theme.HEAD}{FONTS}{styles}{extra_head}</head><body>
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
-<a class="jh-brand" href="/#today">{MARK}Legwork</a>
+<a class="jh-brand" href="/#today">{MARK}<span>Legwork</span></a>
 <nav class="jh-tabs" aria-label="Workspace">
 <a href="/#today">Today{ready_badge}</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
 <details id="jh-more"><summary>More <span class="dot" style="background:{e(sd)}" title="{e(status.get('label', 'All systems normal'))}"></span></summary>

@@ -221,7 +221,7 @@ def test_manual_bug_report_flow_without_ai(chat_server):
     code, ok = cl.post("/chat/report/recheck", {"report_id": rep["id"], "edited": {"summary": "Stats page blank"}})
     assert ok["leak_ok"]
     code, u = cl.post("/chat/report/url", {"report_id": rep["id"]})
-    assert code == 200 and u["url"].startswith("https://github.com/Ezzfreeze/jobhunt-engine/issues/new")
+    assert code == 200 and u["url"].startswith("https://github.com/Ezzfreeze/legwork-app/issues/new")
     assert os.path.exists(u["file_path"]) and u["file_path"].endswith(rep["id"] + ".md")
 
 

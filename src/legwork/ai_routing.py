@@ -45,7 +45,7 @@ _BLOCKED_ENV = frozenset({
     "SSLKEYLOGFILE", "GITHUB_TOKEN", "GH_TOKEN", "NPM_TOKEN", "PYPI_TOKEN",
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "PYTHONPATH", "PYTHONHOME",
-    "LEGWORK_HOME", compat.LEGACY_HOME_ENV, "LEGWORK_IMAP_PASSWORD", compat.LEGACY_IMAP_PASSWORD_ENV,
+    "LEGWORK_HOME", compat.LEGACY_HOME_ENV,
     "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
     "CLAUDE_CONFIG_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
     "NODE_OPTIONS", "SHELL", "PSMODULEPATH",
@@ -696,9 +696,9 @@ def hydrate_user_env(reader=None, force: bool = False) -> int:
         if not name or not val or not _ENV.fullmatch(name):
             continue
         upper = name.upper()
-        if upper in _BLOCKED_ENV:
-            continue
         is_imap = upper in ("LEGWORK_IMAP_PASSWORD", compat.LEGACY_IMAP_PASSWORD_ENV)
+        if upper in _BLOCKED_ENV and not is_imap and upper != compat.LEGACY_IMAP_PASSWORD_ENV:
+            continue
         if upper.startswith(("LEGWORK_", compat.LEGACY_PREFIX)) and not is_imap:
             continue
         if is_imap:

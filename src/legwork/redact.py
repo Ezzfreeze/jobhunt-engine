@@ -105,7 +105,8 @@ def _collect(obj, keys, out):
 
 def known_literals(refresh: bool = False) -> dict[str, list[str]]:
     """{kind: [values]} of personal strings to hide. Cached for 60 s per LEGWORK_HOME."""
-    key = str(paths.home())
+    legacy_home = Path.home() / compat.LEGACY_DEFAULT_HOME
+    key = str(paths.home()) + (f"|{legacy_home}" if legacy_home.exists() else "")
     if not refresh and _cache["key"] == key and time.time() - _cache["at"] < 60 and _cache["val"] is not None:
         return {**_cache["val"], "KEY": _api_keys()}
     lit: dict[str, list[str]] = {"NAME": [], "EMAIL": [], "PHONE": [], "PLACE": [], "EMPLOYER": [], "COMPANY": [],
