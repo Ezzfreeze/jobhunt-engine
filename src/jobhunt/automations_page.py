@@ -344,6 +344,13 @@ def build(snap, prefs=None):
     prefs = prefs if prefs is not None else profile.load_prefs()
     items, runs, sched = snap["items"], snap["runs"], snap["sched"]
     now = dt.datetime.now()
+    try:
+        from . import dispatch
+        waiting = dispatch.waiting_status()
+    except Exception:
+        waiting = {"message": "", "count": 0}
+    waiting_banner = (f'<div class="alert" role="status"><b>{e(waiting["message"])}</b></div>'
+                      if waiting.get("queued_apply") and waiting.get("count", 0) >= waiting.get("max_waiting", 3) else "")
     healthy = sum(1 for i in items if i["health"] == "healthy")
     lh, ls = snap["last_harvest"], snap["last_scan"]
     names = {i["key"]: i["name"] for i in items}
@@ -525,7 +532,7 @@ def build(snap, prefs=None):
     body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Sweeps, AI models, inbox connections, and run history.</p></div></div>
 {tabs}
-<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{strip}{alert_panel}{table}</div>
+<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{waiting_banner}{strip}{alert_panel}{table}</div>
 <div class="auto-pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>{ai_panel}{ai_session_panel}</div>
 <div class="auto-pane" id="pane-email" role="tabpanel" aria-labelledby="tab-email" hidden>{imap_panel}{connections}</div>
 <div class="auto-pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>{panel}{log}</div>

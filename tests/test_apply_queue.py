@@ -211,7 +211,30 @@ def test_nothing_submits_or_applies(demo, monkeypatch):
     assert c.execute("SELECT status FROM jobs WHERE job_id=?", (jid,)).fetchone()[0] != "applied"
     import inspect
     src = inspect.getsource(aq)
-    assert "subprocess" not in src and "Popen" not in src and "dispatch" not in src.replace("hand-off", "")
+    assert "subprocess" not in src and "Popen" not in src
+    # The fixture has no browser-capable worker, so a materials-only queue must not start a hand-off.
+    assert not c.execute("SELECT 1 FROM agent_tasks WHERE action='apply'").fetchone()
+
+
+def test_ready_auto_handoff_uses_prepared_files_and_dedupes(demo, monkeypatch):
+    from jobhunt import dispatch, paths
+    jid = demo["job_id"]
+    _fake(monkeypatch)
+    monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
+    monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+    kicked = []
+    monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(True))
+    aq.queue(jid)
+    assert aq.prepare(jid)["ok"]
+    row = _state(jid)
+    assert row["state"] == "ready" and kicked == [True]
+    c = dbmod.init_db()
+    task = c.execute("SELECT * FROM agent_tasks WHERE job_id=? AND action='apply'", (jid,)).fetchone()
+    assert task and task["status"] == "queued"
+    prompt = dispatch.prompt_for(c, task, "claude")
+    assert row["cv_path"] in prompt and row["cover_path"] in prompt
+    assert str(paths.data_dir() / f"answers_{jid}.md") in prompt
+    assert aq.enqueue_handoff(jid) is False and len(kicked) == 1
 
 
 def test_mark_applied_records_like_apply_log(demo, monkeypatch):
@@ -262,7 +285,7 @@ def test_ui_rows_section_and_routes(demo, monkeypatch):
     assert "Waiting to prepare" in html and 'data-busy="1"' in html
     aq.kick(sync=True)
     html = pg.fragment()
-    for needle in (f"/pdf/{jid}", f"/cover/{jid}", "Drafted answers", 'data-aq="copy"', 'data-aq="applied"', "applybtn"):
+    for needle in (f"/pdf/{jid}", f"/cover/{jid}", "Drafted answers", 'data-aq="copy"', "applybtn"):
         assert needle in html
     assert "Process Analyst" in html and "Tidewater" in html
     assert "aq-ready" in studio._ready_to_apply_section()
@@ -271,6 +294,39 @@ def test_ui_rows_section_and_routes(demo, monkeypatch):
     c.commit()
     html = pg.fragment()
     assert "AI provider failed" in html and 'data-aq="retry"' in html
+
+
+def test_queue_hygiene_closes_completed_application(demo):
+    jid = demo["job_id"]
+    aq.queue(jid)
+    c = dbmod.init_db()
+    c.execute("INSERT INTO applications (job_id,title,company,applied_at,stage,updated_at) "
+              "SELECT job_id,title,company,datetime('now'),'applied',datetime('now') FROM jobs WHERE job_id=?", (jid,))
+    c.commit()
+    assert aq.list_queue() == []
+    assert aq._row(aq._conn(), jid)["state"] == "done"
+
+
+def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeypatch):
+    from jobhunt import apply_queue_page as page, tools
+    jid = demo["job_id"]
+    result = tools.log_application(jid, method="SuccessFactors", stage="prepared")
+    c = dbmod.init_db()
+    c.execute("UPDATE applications SET applied_at=? WHERE app_id=?",
+              ((dbmod.now()[:10] + "T09:00:00"), result["app_id"]))
+    c.execute("INSERT INTO agent_tasks (job_id, action, status, result, created_at, updated_at) "
+              "VALUES (?, 'apply', 'done', 'stopped on questions page - check commute answer', ?, ?)",
+              (jid, dbmod.now(), dbmod.now()))
+    c.commit()
+    html = page.prepared_section(c)
+    c.close()
+    for needle in ("READY FOR YOU TO SUBMIT", "Waiting", "Some sites log you out", "SuccessFactors",
+                   "stopped on questions page", "I submitted it", "Not applying", "Notify me when a form is ready"):
+        assert needle in html
+    from jobhunt import dispatch
+    monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
+    monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
+    assert "Queue to apply - prepares CV, cover letter and answers, then fills the form for you to submit" in page.render_queueslot(jid, None)
 
 
 def test_dashboard_serves_queue(chat_server, demo, monkeypatch):
@@ -284,4 +340,12 @@ def test_dashboard_serves_queue(chat_server, demo, monkeypatch):
     st, frag = client.get("/apply-queue/section")
     assert st == 200 and b"Waiting to prepare" in frag
     st, state = client.get("/state")
-    assert json.loads(state)[jid]["queue"].count("queuebtn") and 'data-queued="1"' in json.loads(state)[jid]["queue"]
+    payload = json.loads(state)
+    assert payload[jid]["queue"].count("queuebtn") and 'data-queued="1"' in payload[jid]["queue"]
+    assert payload["prepared_count"] == 0 and payload["latest_prepared"] is None
+    from jobhunt import tools
+    prepared = tools.log_application(jid, method="SuccessFactors", stage="prepared")
+    st, state = client.get("/state")
+    payload = json.loads(state)
+    assert payload["prepared_count"] == 1 and payload["latest_prepared"]["app_id"] == prepared["app_id"]
+    assert payload["prepared_ids"] == [prepared["app_id"]]

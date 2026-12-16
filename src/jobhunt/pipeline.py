@@ -29,7 +29,7 @@ def apply(conn, data):
                 if target != 'applied' or job['status'] != 'shortlisted' or conn.execute(
                         'SELECT 1 FROM applications WHERE job_id=?', (jid,)).fetchone():
                     return conflict
-                db.log_application(conn, dict(job), method='manual')
+                aid = db.log_application(conn, dict(job), method='manual')
         else:
             aid = data.get('app_id')
             if type(aid) is not int:
@@ -53,15 +53,27 @@ def apply(conn, data):
                 conn.execute("UPDATE jobs SET status='applied' WHERE job_id=(SELECT job_id FROM applications WHERE app_id=?)", (aid,))
             from . import outcomes
             outcomes.log(conn, aid, target, db.now()[:10], 'dashboard', note='Manually confirmed in pipeline')
-    if target == 'applied' and stage == 'prepared':
+    if target == 'applied':
         try:
-            from . import track_record
-            app = conn.execute('SELECT * FROM applications WHERE app_id=?', (aid,)).fetchone()
-            job = conn.execute('SELECT * FROM jobs WHERE job_id=?', (app['job_id'],)).fetchone() if app and app['job_id'] else None
-            if app and job:
-                from . import score
-                track_record.record_application_snapshot(conn, aid, dict(job), method=app['method'] or '', prefs=score.load_prefs())
-                conn.commit()
+            from . import apply_queue
+            app_row = conn.execute('SELECT job_id FROM applications WHERE app_id=?', (aid,)).fetchone()
+            apply_queue.on_prepared_application(app_row['job_id'] if app_row else None)
+        except Exception:
+            pass
+        if stage == 'prepared':
+            try:
+                from . import track_record
+                app = conn.execute('SELECT * FROM applications WHERE app_id=?', (aid,)).fetchone()
+                job = conn.execute('SELECT * FROM jobs WHERE job_id=?', (app['job_id'],)).fetchone() if app and app['job_id'] else None
+                if app and job:
+                    from . import score
+                    track_record.record_application_snapshot(conn, aid, dict(job), method=app['method'] or '', prefs=score.load_prefs())
+                    conn.commit()
+            except Exception:
+                pass
+        try:
+            from . import dispatch
+            dispatch.on_application_moved(aid)
         except Exception:
             pass
     return 200, {'ok': True}

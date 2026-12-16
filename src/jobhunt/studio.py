@@ -120,6 +120,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>
       <div id="jh-today">
+        {_ready_to_apply_section(c=conn)}
         {_digest_card(prefs=prefs, c=conn)}
         {_holdback_teaser(prefs=prefs, c=conn)}
         <div class="coastal">{load('coast.svg')}<div><small id="jh-date"></small>
@@ -129,7 +130,6 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         <div class="jh-box" id="top-roles"></div></div>
         <div><div class="jh-line"><h2>Today’s list</h2><a href="/stories">Story bank →</a></div>
         <div class="jh-box" id="next-actions"></div><div class="jh-box mini"><div class="jh-line"><b>My pipeline</b><a href="#pipeline">Open board →</a></div><div id="totals"></div></div></div></div>
-      {_ready_to_apply_section(c=conn)}
       </div>
       <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact">Table view</button></div>
       <div id="filter-host"></div><div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>

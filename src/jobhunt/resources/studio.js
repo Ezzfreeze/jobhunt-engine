@@ -143,17 +143,8 @@
     if (!matches.length) top.append(link('Check your job sources →', '/automations'));
     const tasks = $('next-actions');
     tasks.replaceChildren();
-    for (const a of records.filter(a => a.stage === 'prepared').slice(0, 2)) {
-      const card = el('div', 'jh-card');
-      const hint = el('span', 'jh-meta', 'Waiting for you to submit - Legwork marks it applied when the confirmation email arrives');
-      const submitted = button('I submitted it', async () => {
-        if (!confirm('Confirm you have already submitted this application. This only updates your records.')) return;
-        if (await post({action: 'pipeline_stage', app_id: a.app_id, job_id: a.job_id,
-                        stage: 'applied', from_stage: 'prepared'}, submitted)) location.reload();
-      });
-      card.append(el('b', '', a.title || 'Role'), el('span', 'jh-meta', a.company || ''), hint, submitted);
-      tasks.append(card);
-    }
+    const ready = document.querySelector('#ready-submit .rs-item');
+    if (ready) tasks.append(link('Review filled form · ' + (ready.querySelector('strong')?.textContent || 'Ready to submit') + ' →', '#today'));
     // One line for recent email confirmations, naming the companies (not one bare line per application).
     const since = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
     const confirmed = records.filter(a => a.stage === 'applied' && a.confirmation_at && a.confirmation_at.slice(0, 10) >= since);

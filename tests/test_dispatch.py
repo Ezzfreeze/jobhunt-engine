@@ -70,6 +70,34 @@ def test_one_task_at_a_time_then_finish_chains(demo, monkeypatch):
     assert res["state"] == "dispatched" and calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
 
 
+def test_waiting_cap_blocks_fourth_apply_but_allows_sweep(demo, monkeypatch):
+    calls, runner = _fake_claude(monkeypatch)
+    cutoff = dispatch.now()
+    for i in range(3):
+        demo.c.execute("INSERT INTO applications (job_id,title,company,applied_at,method,stage,updated_at) "
+                       "VALUES (?,?,?,?,?,'prepared',?)", (f"old-{i}", "Role", "Company", cutoff, "claude", cutoff))
+    fourth = db.enqueue_task(demo.c, demo.job, "apply")
+    blocked = dispatch.kick(runner=runner)
+    assert blocked["state"] == "waiting_for_you" and "3 filled forms" in blocked["message"]
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (fourth,)).fetchone()[0] == "queued"
+    demo.c.execute("INSERT INTO agent_tasks (job_id, action, status, created_at, updated_at) "
+                   "VALUES (NULL,'sweep:gmail','queued',?,?)", (cutoff, cutoff))
+    demo.c.commit()
+    result = dispatch.kick(runner=runner)
+    assert result["state"] == "dispatched"
+    assert calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
+
+
+def test_old_prepared_does_not_block_waiting_cap(demo, monkeypatch):
+    calls, runner = _fake_claude(monkeypatch)
+    old = (dt.datetime.now() - dt.timedelta(hours=25)).isoformat(timespec="seconds")
+    for i in range(3):
+        demo.c.execute("INSERT INTO applications (job_id,title,company,applied_at,method,stage,updated_at) "
+                       "VALUES (?,?,?,?,?,'prepared',?)", (f"old-{i}", "Role", "Company", old, "claude", old))
+    db.enqueue_task(demo.c, demo.job, "apply")
+    assert dispatch.kick(runner=runner)["state"] == "dispatched"
+
+
 def test_failure_backs_off_and_logs_once(demo, monkeypatch):
     calls, runner = _fake_claude(monkeypatch, rc=1, out="Workspace not trusted. Run `claude` once and accept.")
     db.enqueue_task(demo.c, demo.job, "apply")
@@ -229,12 +257,24 @@ def test_action_automations_are_never_stale(demo):
     assert items["apply_prep"]["health"] == "never"
 
 
-def test_apply_log_prepared_is_not_counted_as_sent(demo):
+def test_apply_log_prepared_is_not_counted_as_sent(demo, monkeypatch):
     from jobhunt import tools
+    moved = []
+    monkeypatch.setattr(dispatch, "on_application_moved", lambda app_id: moved.append(app_id))
     res = tools.log_application(demo.job, stage="prepared")
     assert res["stage"] == "prepared"
+    assert not moved
     ev = demo.c.execute("SELECT count(*) FROM app_events WHERE app_id=?", (res["app_id"],)).fetchone()[0]
     assert ev == 0
+
+
+def test_application_outcome_resumes_dispatch(demo, monkeypatch):
+    from jobhunt import tools
+    res = tools.log_application(demo.job, stage="prepared")
+    kicked = []
+    monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(True))
+    assert tools._log_outcome(res["app_id"], "ack", source="dashboard", auto_prep=False)["stage"] == "ack"
+    assert kicked == [True]
 
 
 # ------------------------------------------------------------------ one-time trust + session launcher

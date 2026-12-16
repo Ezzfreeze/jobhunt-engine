@@ -298,6 +298,8 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
         current = key == ("stories" if title == "Story bank" else active)
         nav += f'<a href="{href}" class="{"on" if current else ""}">{ICONS[ic]}{label}{badge}</a>'
     roles = f'<span class="jh-total">{e(counts["jobs"])}</span>' if counts.get("jobs") is not None else ""
+    ready_badge = (f'<span class="count warn" title="forms ready for you to submit">{e(counts["prepared"])}</span>'
+                   if counts.get("prepared") else "")
     crumbs = crumbs or [title]
     cr = '<span class="sl">/</span>'.join(
         [f'<span>Legwork</span>'] + [f'<b>{e(c)}</b>' if i == len(crumbs) - 1 else f'<span>{e(c)}</span>' for i, c in enumerate(crumbs)])
@@ -311,7 +313,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
 <a class="jh-brand" href="/#today">{MARK}Legwork</a>
 <nav class="jh-tabs" aria-label="Workspace">
-<a href="/#today">Today</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
+<a href="/#today">Today{ready_badge}</a><a href="/#discover">Discover{roles}</a><a href="/#pipeline">Pipeline</a>
 <details id="jh-more"><summary>More <span class="dot" style="background:{e(sd)}" title="{e(status.get('label', 'All systems normal'))}"></span></summary>
 <div class="jh-menu">{nav}<div class="right">{top_right}</div><div class="sidefoot">{foot}</div></div></details></nav>
 <div class="jh-actions"><select id="jh-theme" aria-label="Colour theme" title="Colour theme">

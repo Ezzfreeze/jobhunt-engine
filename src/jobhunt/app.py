@@ -270,6 +270,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, pref
                           "('applied','rejected','skipped','closed','dead','nolink')",
                           (prefs["report"]["min_score_to_list"],)).fetchone()[0]
     apps_n = conn.execute("SELECT count(*) FROM applications WHERE coalesce(stage,'') != 'skipped'").fetchone()[0]
+    prepared_n = conn.execute("SELECT count(*) FROM applications WHERE stage='prepared'").fetchone()[0]
     lh = snap["last_harvest"]
     names = {i["key"]: i["name"] for i in snap["items"]}
     n_att = len(bad) + len(warn)
@@ -282,7 +283,7 @@ def shell_ctx(conn, snap=None, hide_run=False, banner=False, page_ctx=None, pref
     top = ai_button() + top
     return {"banner": trust_banner(conn) if banner else "", "status": {"label": label, "dot": dot, "rows": [("Next scan", (__import__("datetime").datetime.fromisoformat(sched["next"]).strftime("%a %H:%M") if sched.get("next") else "—")),
                                                              ("Open roles", open_n), ("Applications", apps_n)]},
-            "counts": {"jobs": open_n, "automations": n_issues or None}, "top_right": top,
+            "counts": {"jobs": open_n, "automations": n_issues or None, "prepared": prepared_n}, "top_right": top,
             "chat": chat_opts(dict(page_ctx or {}, failed=[i["name"] for i in bad]))}
 
 
@@ -407,7 +408,10 @@ class Handler(BaseHTTPRequestHandler):
             return cover_page.handle_get(self)
         if self.path.split("?")[0] == "/apply-queue/section":
             from . import apply_queue_page
-            return self._send(200, apply_queue_page.fragment(c=conn))
+            return self._send(200, apply_queue_page.live_fragment(c=conn))
+        if self.path.split("?")[0] == "/prepared/section":
+            from . import apply_queue_page
+            return self._send(200, apply_queue_page.prepared_section(c=conn))
         if self.path.startswith("/prep/") or self.path.split("?")[0] in ("/stories", "/prep"):
             return self._prep_get(conn)
         if self.path.startswith("/job-desc/"):
@@ -513,8 +517,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith("/state"):
             scored = load_scored_light(conn, prefs)
-            self._send(200, json.dumps(state_html(scored, build_state(conn, scored, prefs=prefs), c=conn),
-                                       ensure_ascii=False, separators=(",", ":")),
+            from . import apply_queue
+            payload = state_html(scored, build_state(conn, scored, prefs=prefs), c=conn)
+            prepared = apply_queue.prepared_applications(c=conn)
+            payload["prepared_count"] = len(prepared)
+            payload["latest_prepared"] = ({"app_id": prepared[0]["app_id"], "company": prepared[0]["company"],
+                                           "title": prepared[0]["title"]} if prepared else None)
+            payload["prepared_ids"] = [row["app_id"] for row in prepared]
+            from . import dispatch
+            waiting = dispatch.waiting_status(conn, prefs)
+            payload["waiting_for_you"] = waiting["message"]
+            self._send(200, json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                        "application/json")
             return
         if self.path.startswith("/trust"):
@@ -906,7 +919,14 @@ class Handler(BaseHTTPRequestHandler):
             from . import outcomes
             conn = outcomes.conn()
             try:
-                return self._json(*pipeline.apply(conn, data))
+                response = pipeline.apply(conn, data)
+                if action == "pipeline_stage" and response[0] == 200:
+                    stage = str(data.get("stage") or "").lower()
+                    if stage in ("applied", "withdrawn", "rejected"):
+                        from . import apply_queue
+                        app = conn.execute("SELECT job_id FROM applications WHERE app_id=?", (data.get("app_id"),)).fetchone()
+                        apply_queue.on_prepared_application(app["job_id"] if app else data.get("job_id"))
+                return self._json(*response)
             finally:
                 conn.close()
         if action == "wake":

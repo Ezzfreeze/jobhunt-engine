@@ -454,7 +454,8 @@ def log_application(job_id: str | None = None, title: str | None = None, company
                 pass
     else:
         app_id = dbmod.log_application(c, job, method=method, cv_variant=cv_variant, notes=notes, stage="prepared")
-        c.execute("UPDATE applications SET stage='prepared' WHERE app_id=?", (app_id,))
+        c.execute("UPDATE applications SET stage='prepared', applied_at=?, updated_at=? WHERE app_id=?",
+                  (dbmod.now(), dbmod.now(), app_id))
         c.commit()
         return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "prepared"}
 
@@ -462,6 +463,12 @@ def log_application(job_id: str | None = None, title: str | None = None, company
         from . import track_record
         track_record.record_application_snapshot(c, app_id, job, method=method, prefs=scoremod.load_prefs())
         c.commit()
+    except Exception:
+        pass
+    try:   # apply flow: a submitted application frees a waiting slot and leaves the apply queue
+        from . import apply_queue, dispatch
+        dispatch.on_application_moved(app_id)
+        apply_queue.on_prepared_application(job.get("job_id"))
     except Exception:
         pass
     return {"app_id": app_id, "title": job["title"], "company": job["company"], "stage": "applied"}
@@ -525,8 +532,13 @@ def _log_outcome(app_id, stage, date=None, source="", ref="", note="", auto_prep
         oc.commit()
     else:
         outcomes.log(oc, app_id, stage, date or dt.date.today().isoformat(), source, ref, note)
-    r = oc.execute("SELECT app_id, title, company, stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
+    r = oc.execute("SELECT app_id, job_id, title, company, stage FROM applications WHERE app_id=?", (int(app_id),)).fetchone()
     out = dict(r)
+    from . import dispatch
+    dispatch.on_application_moved(app_id)
+    if stage in ("applied", "withdrawn", "rejected"):
+        from . import apply_queue
+        apply_queue.on_prepared_application(r["job_id"])
     if auto_prep and stage in ("screening", "assessment", "interview"):
         try:   # an interview is coming: build its prep pack in the background (once; daily cap; can be turned off)
             from . import interview_prep

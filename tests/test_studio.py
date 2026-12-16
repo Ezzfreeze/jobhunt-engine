@@ -29,6 +29,23 @@ def test_studio_progress(chat_server):
     c.close()
 
 
+def test_prepared_pipeline_mark_applied_resumes_dispatch(chat_server, monkeypatch):
+    from jobhunt import dispatch
+    client = chat_server(chat_on=False)
+    client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()
+    c = outcomes.conn()
+    jid = c.execute('SELECT job_id FROM jobs WHERE excluded=0 ORDER BY score DESC LIMIT 1').fetchone()[0]
+    app_id, = c.execute("INSERT INTO applications (job_id,title,company,url,applied_at,method,stage,updated_at) "
+                        "SELECT job_id,title,company,url,datetime('now'), 'claude','prepared',datetime('now') FROM jobs WHERE job_id=? "
+                        "RETURNING app_id", (jid,)).fetchone()
+    c.commit()
+    moved = []
+    monkeypatch.setattr(dispatch, 'on_application_moved', lambda aid: moved.append(aid))
+    assert client.post('/action', dict(action='pipeline_stage', app_id=app_id, from_stage='prepared', stage='applied'))[0] == 200
+    assert moved == [app_id]
+    c.close()
+
+
 def test_readonly_preview(chat_server):
     client = chat_server(read_only=True)
     client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()

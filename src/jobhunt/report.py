@@ -290,9 +290,9 @@ _APP_JS = r"""
     fetch('/state',{cache:'no-store'}).then(function(r){return r.json();}).then(function(m){
       // board changed (jobs expired/removed or newly added) -> reload so dead cards disappear
       var onPage=[].map.call(document.querySelectorAll('.cvslot[data-job]'),function(e){return e.getAttribute('data-job');});
-      var live=Object.keys(m);
-      if(onPage.length!==live.length||onPage.some(function(j){return !(j in m);})){location.reload();return;}
-      Object.keys(m).forEach(function(jid){
+      var live=Object.keys(m).filter(function(j){return m[j]&&m[j].cvslot;});
+      if(onPage.length!==live.length||onPage.some(function(j){return live.indexOf(j)<0;})){location.reload();return;}
+      live.forEach(function(jid){
         var s=document.querySelector('.cvslot[data-job="'+jid+'"]'); if(s)s.innerHTML=m[jid].cvslot;
         var a=document.querySelector('.applyslot[data-job="'+jid+'"]'); if(a)a.innerHTML=m[jid].apply;
       });
