@@ -14,8 +14,13 @@ def test_native_manifest_uses_the_interpreter_and_fixed_browser_ids(home):
     value = native_messaging.manifest()
     assert value["name"] == "app.legwork.bridge"
     assert value["args"] == ["-m", "legwork", "native-host"]
-    assert value["allowed_origins"] == [native_messaging.CHROMIUM_ORIGIN]
-    assert value["allowed_extensions"] == [native_messaging.FIREFOX_ID]
+    from legwork.extension_status import extension_ids
+    ids = extension_ids()
+    # Dev ID always allowed; packaged store IDs (Edge/Opera/Chrome) are added on top.
+    assert native_messaging.CHROMIUM_ORIGIN in value["allowed_origins"]
+    assert value["allowed_origins"] == ids["chromium_origins"]
+    assert native_messaging.FIREFOX_ID in value["allowed_extensions"]
+    assert value["allowed_extensions"] == ids["firefox_ids"]
 
 
 def test_unix_native_manifest_paths_follow_config_directory(home, monkeypatch):
