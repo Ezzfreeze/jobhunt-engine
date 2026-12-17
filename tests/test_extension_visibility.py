@@ -10,10 +10,13 @@ COMING_SOON = "Browser companion — coming soon (in store review)"
 STORES = {name: {"url": "", "extension_id": ""} for name in ("chrome", "edge", "firefox", "opera")}
 
 
-def test_extension_status_reads_packaged_empty_store_list_and_dev_override(home, monkeypatch):
+def test_extension_status_reads_packaged_store_list_and_dev_override(home, monkeypatch):
     monkeypatch.delenv("LEGWORK_EXTENSION_PREVIEW", raising=False)
     status = extension_status.extension_status()
-    assert status == {"available": False, "stores": STORES}
+    # Store IDs may be filled before approval (so reviewers can pair); no store URL = still hidden.
+    assert status["available"] is False
+    assert set(status["stores"]) == set(STORES)
+    assert all(store["url"] == "" for store in status["stores"].values())
 
     monkeypatch.setenv("LEGWORK_EXTENSION_PREVIEW", "1")
     assert extension_status.extension_status()["available"] is True

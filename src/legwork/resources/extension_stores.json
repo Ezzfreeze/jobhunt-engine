@@ -1,8 +1,20 @@
 {
   "stores": {
-    "chrome": {"url": "", "extension_id": ""},
-    "edge": {"url": "", "extension_id": ""},
-    "firefox": {"url": "", "extension_id": ""},
-    "opera": {"url": "", "extension_id": ""}
+    "chrome": {
+      "url": "",
+      "extension_id": ""
+    },
+    "edge": {
+      "url": "",
+      "extension_id": "ipkglgijnbcidihfkiagekjhfjjoakao"
+    },
+    "firefox": {
+      "url": "",
+      "extension_id": ""
+    },
+    "opera": {
+      "url": "",
+      "extension_id": "liomahljbpkfeldmioikaimejmjijgjj"
+    }
   }
 }
