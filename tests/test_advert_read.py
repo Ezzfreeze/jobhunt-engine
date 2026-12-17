@@ -756,3 +756,18 @@ def test_keyword_guess_in_old_reasons_is_not_treated_as_a_read():
                                        "auto-read (rules): rules read of the full advert (no AI): matches 2/2 listed skills)"]),
            "breakdown_json": json.dumps({"likelihood": 90})}
     assert rescore_db.prior_read(row) is None
+
+
+def test_linkedin_guest_page_with_sign_in_header_is_still_read():
+    """Real guest pages include "Sign in" / "Join now" in the nav; that is not a login wall (17 Dec: every
+    LinkedIn read after the first stopped as 'unavailable')."""
+    description = "Own the works allocation plan, coordinate subcontractors and report weekly. " * 8
+    body = ('<html><header><a>Sign in</a><a>Join now</a> LinkedIn</header>'
+            f'<div class="show-more-less-html__markup">{description}</div></html>')
+    http = advert_read._Http(pause=0, opener=lambda req, timeout: _Resp(body))
+    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 5}, http, sleep=lambda _: None,
+                                      uniform=lambda *_: 3.0, log=lambda *_: None)
+    first = guest.fetch({"url": "https://www.linkedin.com/jobs/view/111"})
+    second = guest.fetch({"url": "https://www.linkedin.com/jobs/view/222"})
+    assert first.status == second.status == "ok" and not guest.stopped
+    assert "works allocation plan" in first.text

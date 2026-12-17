@@ -810,10 +810,12 @@ class LinkedInGuest:
         if status >= 400:
             return Fetched(origin="linkedin-guest", status="needs_browser" if status in (401, 403) else "failed",
                            note=f"HTTP {status}")
-        if _linkedin_login_wall(body):
+        # Every guest page carries "Sign in" / "Join now" in its header, so only call it a login wall when
+        # the advert itself is missing (a real wall has no description markup).
+        description, apply_url = parse_linkedin_guest(body)
+        if len(description) < 300 and _linkedin_login_wall(body):
             self._stop("LinkedIn guest endpoint returned a login wall; stopping guest reads for this run")
             return Fetched(origin="linkedin-guest", status="needs_browser", note="login wall")
-        description, apply_url = parse_linkedin_guest(body)
         if len(description) < 300:
             return Fetched(text=description, origin="linkedin-guest", status="needs_browser",
                            note="guest page had little readable advert text")
