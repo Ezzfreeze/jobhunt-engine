@@ -60,6 +60,48 @@ def test_advert_is_text():
     assert json.loads(re.search(r'id="studio-data">(.*?)</script>', page)[1])['roles'][0]['description'] == example
 
 
+def test_fit_lines_shorten_evidence_and_desirable_gaps_without_losing_the_source():
+    from legwork.studio import _clean_chip
+
+    strength = (
+        "Subcontractor coordination, works assurance and managing live operational priorities "
+        "(Network Construction Supervisor at Wildanet, managing… )"
+    )
+    text, tag, evidence = _clean_chip(strength)
+    assert len(text) <= 70 and text.endswith("…") and "(" not in text
+    assert evidence == "Network Construction Supervisor at Wildanet, managing…"
+    assert tag == ""
+
+    text, tag, evidence = _clean_chip(
+        "No specific Airtable experience (desirable, though strong on comparable databases and job systems)")
+    assert text == "No specific Airtable experience"
+    assert tag == "desirable"
+    assert evidence == "though strong on comparable databases and job systems"
+
+
+def test_reason_panel_sorts_must_have_gaps_and_builds_a_short_fit_summary():
+    from legwork.studio import reason_panel
+
+    panel = reason_panel({
+        "reasons": ["Likelihood 75% — have: "
+                    "Subcontractor coordination, works assurance and managing live operational priorities "
+                    "(Network Construction Supervisor at Wildanet, managing…); gaps: "
+                    "No specific Airtable experience (desirable, though strong on comparable databases and job systems), "
+                    "No rail sector or railway signalling knowledge or experience"],
+        "likelihood": 64,
+        "is_read": True,
+    })
+
+    assert [gap["text"] for gap in panel["gaps"]] == [
+        "No rail sector or railway signalling knowledge or experience",
+        "No specific Airtable experience",
+    ]
+    assert panel["gap_tags"] == ["", "desirable"]
+    assert len(panel["reason_line"]) <= 110
+    assert " · No rail sector or railway" in panel["reason_line"]
+    assert "Wildanet" not in panel["reason_line"]
+
+
 def test_reason_panel_does_not_use_a_gap_dump_as_the_likelihood_explanation():
     from legwork.studio import reason_panel
 
@@ -69,8 +111,9 @@ def test_reason_panel_does_not_use_a_gap_dump_as_the_likelihood_explanation():
         "is_read": True,
     })
 
-    assert panel["verdict"] == "Strong operations planning · no rail knowledge"
-    assert "No direct experience" not in panel["verdict"]
+    # The one-line why names the biggest MUST-HAVE gap, not a nice-to-have.
+    assert panel["verdict"] == "Strong operations planning · No direct experience with rail-specific RISQS audits or Sentinel…"
+    assert "Airtable" not in panel["verdict"] and len(panel["reason_line"]) <= 110
 
 
 def test_reason_panel_splits_parenthetical_desirable_tags_and_shortens_chips():
@@ -86,13 +129,17 @@ def test_reason_panel_splits_parenthetical_desirable_tags_and_shortens_chips():
     assert "Network Construction Supervisor" in panel["haves"][0]["title"]
     assert panel["haves"][1]["text"] == "Strong spreadsheets and operational systems"
     assert len(panel["haves"]) == 3
-    assert panel["gaps"][0]["text"] == "No railway signalling knowledge"
-    assert panel["gaps"][1]["text"] == "No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers"
+    assert panel["haves"][1]["evidence"] == "Excel, SQL, SharePoint"
+    # must-have gaps first; long lines cut at a word boundary (<= 70 chars), full text kept in title
+    assert panel["gaps"][0]["text"] == "No direct experience with rail-specific RISQS audits or Sentinel…"
+    assert not panel["gaps"][0]["desirable"]
+    assert panel["gaps"][1]["text"] == "No railway signalling knowledge" and panel["gaps"][1]["desirable"]
     assert panel["gaps"][2]["text"] == "No specific Airtable experience"
-    assert panel["gap_tags"] == ["desirable", "", "desirable"]
-    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
+    assert panel["gaps"][2]["evidence"] == "though strong on comparable databases and job systems"
+    assert panel["gap_tags"] == ["", "desirable", "desirable"]
+    assert all(len(item["text"]) <= 70 for item in panel["haves"] + panel["gaps"])
+    assert panel["reason_line"].startswith("Supervising contractor teams · No direct experience")
     assert panel["more_haves"] == 0 and panel["more_gaps"] == 0
-    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
 
 
 def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
@@ -118,7 +165,8 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
     assert "Late night" in js and "Good ' + period" in js
     assert "setTimeout(() => {" in js and "updateHeroAtNextHour();" in js
     assert "prefers-reduced-motion" in css
-    assert ".jh-more-toggle" in js and "items.length - limit" in js
+    assert "Show all ${items.length}" in js and "items.slice(0, 3)" in js
+    assert "fit-columns" in js and "jh-more-toggle" in js
     assert ".jh-gap-tag" in css
 
     for period in ("dawn", "morning", "afternoon", "evening", "night"):
