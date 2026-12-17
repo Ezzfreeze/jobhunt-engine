@@ -148,12 +148,13 @@ def load_scored_light(conn, prefs):
 
 
 def task_statuses(conn):
-    out, rank = {}, {"queued": 1, "doing": 2, "failed": 1, "done": 3}
-    for r in conn.execute("SELECT job_id, action, status FROM agent_tasks WHERE job_id IS NOT NULL ORDER BY task_id"):
-        d = out.setdefault(r["job_id"], {})
-        prev = d.get(r["action"])
-        if not prev or rank.get(r["status"], 0) >= rank.get(prev, 0):
-            d[r["action"]] = r["status"]
+    out = {}
+    for r in conn.execute("SELECT job_id, action, status, result, created_at, task_id FROM agent_tasks "
+                           "WHERE job_id IS NOT NULL ORDER BY task_id"):
+        tasks = out.setdefault(r["job_id"], {})
+        tasks[r["action"]] = r["status"]
+        tasks[f"{r['action']}_result"] = r["result"]
+        tasks[f"{r['action']}_created_at"] = r["created_at"]
     return out
 
 
@@ -184,7 +185,9 @@ def build_state(conn, scored, prefs=None):
         docx_name = base + ".docx"
         pdf_name = base + ".pdf"
         has_docx = (docx_name.lower() if case_fold else docx_name) in existing
-        draft = "done" if has_docx else ("queued" if t.get("draft_cv") in ("queued", "doing") else "none")
+        draft_status = t.get("draft_cv")
+        draft = "done" if has_docx else (
+            draft_status if draft_status in ("queued", "doing", "failed") else "none")
         apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
@@ -200,7 +203,10 @@ def build_state(conn, scored, prefs=None):
                 cover = {"state": "none"}
         else:
             cover = {"state": "none"}
-        state[jid] = {"draft": draft, "apply": apply_s, "cover": cover,
+        if cover.get("state") == "failed":
+            cover["error"] = t.get("cover_letter_result") or "The cover letter could not be written."
+        state[jid] = {"draft": draft, "draft_error": t.get("draft_cv_result"),
+                      "draft_created_at": t.get("draft_cv_created_at"), "apply": apply_s, "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
                       "cv_docx": f"/cv/{jid}" if draft == "done" else None,
                       "applied_here": cc.get((j.get("company") or "").strip().lower(), 0) - own}
@@ -1141,6 +1147,34 @@ def parse_multipart(ctype: str, body: bytes, field: str):
     return None, None
 
 
+def recover_local_tasks(conn=None):
+    """Resume local CV and cover-letter builds left queued or interrupted by a restart."""
+    own_conn = conn is None
+    conn = conn or dbmod.init_db()
+    try:
+        rows = conn.execute(
+            "SELECT task_id, job_id, action FROM agent_tasks "
+            "WHERE action IN ('draft_cv','cover_letter') AND status IN ('queued','doing') "
+            "ORDER BY task_id").fetchall()
+    finally:
+        if own_conn:
+            conn.close()
+    from . import cover_page
+    started = 0
+    for row in rows:
+        task_id, job_id, action = row["task_id"], row["job_id"], row["action"]
+        if not job_id:
+            continue
+        if action == "draft_cv":
+            target, args = build_cv_now, (task_id, job_id)
+        else:
+            cover_page._running.add(job_id)
+            target, args = cover_page._write, (task_id, job_id, {})
+        threading.Thread(target=target, args=args, daemon=True).start()
+        started += 1
+    return started
+
+
 def build_cv_now(task_id, job_id):
     """Build the tailored DOCX + PDF straight away, mark the task, and log it on the Automations page."""
     from . import automation, tools
@@ -1186,6 +1220,10 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
     if dispatch_poller:
+        try:   # local artifact builds are quick; resume ones interrupted by a dashboard restart
+            recover_local_tasks()
+        except Exception as e:
+            errlog.record("tasks", "exception", f"could not recover local draft tasks: {e}", e, where="serve:recover")
         try:   # jobs queued for the apply queue before the dashboard last closed
             from . import apply_queue
             threading.Thread(target=apply_queue.resume, daemon=True).start()

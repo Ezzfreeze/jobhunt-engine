@@ -1,4 +1,42 @@
-<svg class="coast" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><defs><filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".59" numOctaves="3" stitchTiles="stitch"/></filter><pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(33)"><path d="M0 0V6" stroke="#f6f3d6" opacity=".23" stroke-width="2"/></pattern><g id="pine"><path d="M0 0l-6 17 3-1-6 14 5-2-8 15 10-2v8h4v-8l10 2-8-15 5 2-6-14 3 1Z"/></g></defs>
-<path fill="#f3efd9" d="M0 0H760V260H0Z"/><circle cx="458" cy="114" r="68" fill="#efae4a"/><path fill="#fff9e7" d="M200 84q28-4 50-3 40-31 71-6 22-7 40 4l75 6ZM504 51l47-4q20-14 38-4 41-34 89 0l54 8Z"/><path d="M0 154Q170 90 290 136T520 144L760 102V260H0Z" fill="#c3c8a4"/><path d="M0 175Q132 103 267 158L385 178 0 236Z" fill="#91ad92"/><path d="M0 155H760V260H0Z" fill="#86b4aa"/><path d="M300 159h200m-56 7h54m-88 5h78m-55 6h32m-3 5h76m-169 9h101m-49 6h30m-66 8h93" stroke="#f6e6bc" stroke-width="2"/><path d="M0 154Q138 117 233 157L383 186l-80 4 52 11H0Z" fill="#527f68"/><path d="M760 97Q671 119 583 136L518 161l30 6-14 12 79 13 147 5Z" fill="#436e58"/><path d="M760 124 655 147 611 181l-46 2 67 24H760Z" fill="#224f44"/>
-<g transform="translate(603 55)"><path fill="#fcf4d6" d="M-7 25H8L16 81H-15Z"/><path fill="#dbc99d" d="M0 25H8L16 81H3Z"/><path fill="#be5430" d="M-9 41h19l2 14h-23Z"/><path fill="#213f33" d="M-11 21h22v5h-22ZM-9 9 0 2l10 7v2H-9ZM-2 67h5v13h-5Z"/><path stroke="#203c33" stroke-width="2" d="M0 2v-6m-6 15v10m12-10v10M0 28v5"/><path fill="#edaf3d" d="M-5 12H5v8H-5Z"/><path fill="#fff6da" d="M15 63h32v16H15Z"/><path fill="#ae492b" d="M11 64 21 53h19l10 11Z"/><path fill="#32544a" d="M19 68h5v11h-5Zm13 0h6v6h-6Z"/></g>
-<path d="M320 68q10-2 15 6 3-9 14-10m12-17q7-1 10 4 3-6 10-6m-99 15q7 0 11 5 2-6 8-7" fill="none" stroke="#2c5344" stroke-width="2.3"/><path d="M0 170Q170 141 322 213T760 162V260H0Z" fill="#8aa65c"/><path d="M0 170Q170 141 322 213T760 162V260H0Z" fill="url(#lines)"/><path fill="#346248" d="M0 224Q238 154 390 235L637 260H0Z"/><g fill="#234e3c"><use href="#pine" transform="translate(665 107) scale(1.7)"/><use href="#pine" transform="translate(704 65) scale(2.5)"/><use href="#pine" transform="translate(747 43) scale(3)"/></g><path fill="#173f35" d="M395 260Q552 228 604 203T760 158V260Z"/><g fill="#173f35"><use href="#pine" transform="translate(595 162)"/><use href="#pine" transform="translate(622 145) scale(1.3)"/><use href="#pine" transform="translate(675 128) scale(1.6)"/></g><rect width="760" height="260" filter="url(#paper)" opacity=".18" style="mix-blend-mode:multiply"/></svg>
+<svg class="coast" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+  <defs>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".59" numOctaves="3" stitchTiles="stitch"/></filter>
+    <pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(33)"><path d="M0 0V6" stroke="var(--coast-grain)" opacity=".2" stroke-width="2"/></pattern>
+    <g id="pine"><path d="M0 0l-6 17 3-1-6 14 5-2-8 15 10-2v8h4v-8l10 2-8-15 5 2-6-14 3 1Z"/></g>
+  </defs>
+  <rect class="coast-sky" width="760" height="260"/>
+  <g class="coast-sun"><circle cx="458" cy="114" r="68"/></g>
+  <g class="coast-moon"><path d="M473 55a62 62 0 1 0 50 102 56 56 0 0 1-50-102Z"/></g>
+  <g class="coast-stars"><circle cx="388" cy="47" r="2.1"/><circle cx="525" cy="34" r="1.8"/><circle cx="568" cy="81" r="1.5"/><circle cx="350" cy="97" r="1.4"/><circle cx="618" cy="43" r="1.8"/></g>
+  <g class="coast-clouds">
+    <path d="M200 84q28-4 50-3 40-31 71-6 22-7 40 4l75 6ZM504 51l47-4q20-14 38-4 41-34 89 0l54 8Z"/>
+    <path d="M320 68q10-2 15 6 3-9 14-10m12-17q7-1 10 4 3-6 10-6m-99 15q7 0 11 5 2-6 8-7" fill="none" stroke="var(--coast-cloud-line)" stroke-width="2.3"/>
+  </g>
+  <path class="coast-far-hill" d="M0 154Q170 90 290 136T520 144L760 102V260H0Z"/>
+  <path class="coast-mid-hill" d="M0 175Q132 103 267 158L385 178 0 236Z"/>
+  <path class="coast-water" d="M0 155H760V260H0Z"/>
+  <g class="coast-glints" fill="none" stroke-width="2"><path d="M300 159h200m-56 7h54m-88 5h78m-55 6h32m-3 5h76m-169 9h101m-49 6h30m-66 8h93"/></g>
+  <path class="coast-shore" d="M0 154Q138 117 233 157L383 186l-80 4 52 11H0Z"/>
+  <path class="coast-headland" d="M760 97Q671 119 583 136L518 161l30 6-14 12 79 13 147 5Z"/>
+  <path class="coast-dark-headland" d="M760 124 655 147 611 181l-46 2 67 24H760Z"/>
+  <g class="coast-lighthouse" transform="translate(603 55)">
+    <path class="coast-lighthouse-beam" d="M15 63h135v16H15Z"/>
+    <circle class="coast-lamp-glow" cx="0" cy="16" r="14"/>
+    <path class="coast-lighthouse-body" d="M-7 25H8L16 81H-15Z"/>
+    <path class="coast-lighthouse-shadow" d="M0 25H8L16 81H3Z"/>
+    <path class="coast-lighthouse-roof" d="M-9 41h19l2 14h-23Z"/>
+    <path class="coast-lighthouse-trim" d="M-11 21h22v5h-22ZM-9 9 0 2l10 7v2H-9ZM-2 67h5v13h-5Z"/>
+    <path class="coast-lighthouse-wire" d="M0 2v-6m-6 15v10m12-10v10M0 28v5"/>
+    <path class="coast-lamp" d="M-5 12H5v8H-5Z"/>
+    <path class="coast-cottage" d="M15 63h32v16H15Z"/>
+    <path class="coast-cottage-roof" d="M11 64 21 53h19l10 11Z"/>
+    <path class="coast-cottage-door" d="M19 68h5v11h-5Zm13 0h6v6h-6Z"/>
+  </g>
+  <path class="coast-near-hill" d="M0 170Q170 141 322 213T760 162V260H0Z"/>
+  <path d="M0 170Q170 141 322 213T760 162V260H0Z" fill="url(#lines)"/>
+  <path class="coast-front-hill" d="M0 224Q238 154 390 235L637 260H0Z"/>
+  <g class="coast-trees-far"><use href="#pine" transform="translate(665 107) scale(1.7)"/><use href="#pine" transform="translate(704 65) scale(2.5)"/><use href="#pine" transform="translate(747 43) scale(3)"/></g>
+  <path class="coast-foreground" d="M395 260Q552 228 604 203T760 158V260Z"/>
+  <g class="coast-trees-near"><use href="#pine" transform="translate(595 162)"/><use href="#pine" transform="translate(622 145) scale(1.3)"/><use href="#pine" transform="translate(675 128) scale(1.6)"/></g>
+  <rect class="coast-paper" width="760" height="260" filter="url(#paper)" opacity=".12" style="mix-blend-mode:multiply"/>
+</svg>

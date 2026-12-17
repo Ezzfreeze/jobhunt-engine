@@ -110,7 +110,7 @@ def test_card_is_on_the_today_page(demo):
     from legwork import studio
     body, _js = studio.dashboard([], [], set(), lambda j: "", "Alex")
     assert "No new strong matches" not in body and 'class="dg"' not in body   # empty: no box
-    assert body.index('<div class="coastal">') < body.index('class="today-grid"')   # hero comes first
+    assert body.index('class="coastal"') < body.index('class="today-grid"')   # hero comes first
 
 
 def test_digest_excludes_roles_below_discover_score_bar(demo):
@@ -133,7 +133,9 @@ def test_reason_panel_one_headline_number_and_adjusted_line(demo):
     rp = studio.reason_panel(job)
     assert rp["shown"] == 64 and rp["raw"] == 75 and rp["adjusted"] is True
     assert rp["verdict"] == "Strong overlap with the core duties."
-    assert rp["haves"] == ["Power BI", "SOPs"] and rp["gaps"] == ["SAP"] and rp["red_flags"] == ["commission only"]
+    assert [item["text"] for item in rp["haves"]] == ["Power BI", "SOPs"]
+    assert [item["text"] for item in rp["gaps"]] == ["SAP"]
+    assert rp["red_flags"] == ["commission only"]
     assert "Likelihood 75%" in rp["details"]                              # raw text only lives in Details
     same = studio.reason_panel(dict(job, likelihood=75))
     assert same["adjusted"] is False

@@ -187,8 +187,11 @@ def doctor(network=True) -> int:
 
 # ------------------------------------------------------------------ schedule
 def _cmd():
-    exe = shutil.which("legwork")
-    return [exe, "run", "--log"] if exe else [sys.executable, "-m", "legwork", "run", "--log"]
+    """Prefer the installed CLI next to the Python running this command."""
+    exe = Path(sys.executable).with_name("legwork.exe" if sys.platform == "win32" else "legwork")
+    if exe.is_file():
+        return [str(exe), "run", "--log"]
+    return [sys.executable, "-m", "legwork", "run", "--log"]
 
 
 def schedule(time="07:30", install=False, remove=False) -> int:
