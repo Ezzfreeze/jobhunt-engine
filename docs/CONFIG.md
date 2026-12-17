@@ -229,6 +229,7 @@ After every `legwork run` (and the dashboard's Run buttons), your AI reads the f
 | `browser_batch` | `25` | How many blocked adverts one Claude-in-Chrome sweep reads |
 | `browser_sweeps_per_day` | `3` | Most browser sweeps handed over per day by the normal schedule. A new one starts only after the last finishes. **Read all unread** ignores this limit |
 | `failed_retry_days` | `2` | A failed fetch or read is tried again after this many days (separate from `reread_days`) |
+| `indeed_api_max` | `0` | **Off by default.** Indeed adverts (alert, JobSpy and browser sources, or indeed.com links) are read through JobSpy's Indeed client: Legwork borrows the request settings, including the API key, from your installed `python-jobspy` package at run time (it never stores or shows the key). The number is the most Indeed requests per run (at most `40`); several job keys share one request. Requests are at least 3 seconds apart and are never retried; HTTP 401/403/429 or a challenge stops the route for the rest of the run, and anything it cannot read falls back to the browser route. Indeed's terms restrict automated access, so turning this on is your own choice |
 | `triage_max` | `300` | Maximum unread titles an AI may triage each day before full advert reads; title-only failures keep roles visible |
 
 The environment variable `LEGWORK_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
