@@ -60,6 +60,53 @@ def test_advert_is_text():
     assert json.loads(re.search(r'id="studio-data">(.*?)</script>', page)[1])['roles'][0]['description'] == example
 
 
+def test_discover_copy_shortens_evidence_and_desirable_gaps_without_losing_the_source():
+    from legwork.studio import _discover_copy
+
+    strength = (
+        "Subcontractor coordination, works assurance and managing live operational priorities "
+        "(Network Construction Supervisor at Wildanet, managing… )"
+    )
+    copy = _discover_copy(strength)
+    assert len(copy["text"]) <= 70
+    assert copy["text"].endswith("…")
+    assert "(" not in copy["text"]
+    assert copy["title"] == strength
+    assert copy["evidence"] == "Network Construction Supervisor at Wildanet, managing…"
+    assert not copy["desirable"]
+
+    gap = "No specific Airtable experience (desirable, though strong on comparable databases and job systems)"
+    copy = _discover_copy(gap)
+    assert copy["text"] == "No specific Airtable experience"
+    assert copy["title"] == gap
+    assert copy["desirable"]
+    assert copy["evidence"] == "though strong on comparable databases and job systems"
+
+
+def test_reason_panel_sorts_must_have_gaps_and_builds_a_short_fit_summary():
+    from legwork.studio import reason_panel
+
+    panel = reason_panel({
+        "reasons": ["Likelihood 75% — have: "
+                    "Subcontractor coordination, works assurance and managing live operational priorities "
+                    "(Network Construction Supervisor at Wildanet, managing…); gaps: "
+                    "No specific Airtable experience (desirable, though strong on comparable databases and job systems), "
+                    "No rail sector or railway signalling knowledge or experience"],
+        "likelihood": 64,
+        "is_read": True,
+    })
+
+    assert [gap["text"] for gap in panel["gaps"]] == [
+        "No rail sector or railway signalling knowledge or experience",
+        "No specific Airtable experience",
+    ]
+    assert panel["gap_tags"] == ["", "desirable"]
+    assert len(panel["reason_line"]) <= 110
+    assert panel["reason_line"].startswith("Strength: ")
+    assert "No rail sector or railway signalling knowledge or experience" in panel["reason_line"]
+    assert "Wildanet" not in panel["reason_line"]
+
+
 def test_reason_panel_does_not_use_a_gap_dump_as_the_likelihood_explanation():
     from legwork.studio import reason_panel
 
