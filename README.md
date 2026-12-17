@@ -12,7 +12,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a> <!-- REPO-RENAME -->
+  <a href="https://github.com/Ezzfreeze/legwork-app/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/legwork-app/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <a href="https://ko-fi.com/danielvickery"><img src="https://img.shields.io/badge/Ko--fi-support%20this%20project-FF5E5B?logo=ko-fi&amp;logoColor=white" alt="Ko-fi"></a>
 </p>
 
@@ -81,7 +81,7 @@ It installs Legwork in its own folder for your user only (no admin rights), runs
 **Prefer to do it yourself?**
 
 ```bash
-pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-app"
 
 legwork demo        # look around first: fictional data in its own folder, opens the dashboard
 legwork setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
@@ -272,7 +272,7 @@ JobSpy harvests Indeed and LinkedIn by scraping, which those sites' terms of ser
 <details>
 <summary>About this project</summary>
 
-Legwork was previously called Legwork; the `legwork` command still works. It began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
+Legwork began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
 **Case study:** how it was framed, specified and delivered, and the decisions the evidence changed - [read it](docs/case-study/index.html) or [download the PDF](docs/case-study/case-study.pdf). A hosted GitBook version of the documentation is coming.
 

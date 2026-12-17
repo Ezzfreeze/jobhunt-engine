@@ -23,6 +23,15 @@ LEGACY_MUTATION_HEADER = "X-JobHunt"
 LEGACY_TOKEN_HEADER = "X-JobHunt-Token"
 LEGACY_TASK_NAME = "JobHunt Engine Daily"  # previous Windows task identifier; remove during migration
 LEGACY_RUN_PREFIX = "JobHunt"  # previous product name in historical run.log lines
+LEGACY_REPO_URL = "https://github.com/Ezzfreeze/jobhunt-engine"  # repository before the rename (install.json)
+REPO_URL = "https://github.com/Ezzfreeze/legwork-app"
+
+
+def canonical_repo(url):
+    """Map an install recorded against the pre-rename repository URL to the current one."""
+    if isinstance(url, str) and url.rstrip("/").lower() == LEGACY_REPO_URL.lower():
+        return REPO_URL
+    return url
 
 
 def apply_env_fallbacks(environ=None) -> set[str]:

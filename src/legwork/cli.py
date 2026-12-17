@@ -692,7 +692,8 @@ def _update_target(metadata, in_venv=None, editable=None):
         return None, "This install came from a local/editable source; update it with your development workflow."
     if metadata.get("kind") != "git":
         return None, "This install has no recorded Git branch to update. Re-run the installer to repair it."
-    repo = metadata.get("repo")
+    from . import compat
+    repo = compat.canonical_repo(metadata.get("repo"))
     branch = metadata.get("branch")
     if not isinstance(repo, str) or not isinstance(branch, str):
         return None, "The recorded install source is invalid; re-run the installer to repair it."

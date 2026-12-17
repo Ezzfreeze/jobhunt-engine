@@ -19,7 +19,7 @@ What it will **never** do:
 The full steps for Windows, macOS and Linux are in [GETTING_STARTED.md](GETTING_STARTED.md). In short, you need Python 3.10 or newer, then:
 
 ```bash
-pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-app"
 legwork doctor      # checks the install (the `legwork` command works everywhere too)
 legwork demo        # try it first
 legwork setup       # set up your own search

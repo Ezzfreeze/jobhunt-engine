@@ -44,6 +44,6 @@
 
 ## About
 
-* [Case study](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/docs/case-study/index.html) <!-- REPO-RENAME: update after repository rename -->
+* [Case study](https://github.com/Ezzfreeze/legwork-app/blob/main/docs/case-study/index.html)
 * [Brand guide](brand/brand.md)
-* [Design audit, December 2026](https://github.com/Ezzfreeze/jobhunt-engine/blob/main/design/AUDIT-2026-12.md) <!-- REPO-RENAME: update after repository rename -->
+* [Design audit, December 2026](https://github.com/Ezzfreeze/legwork-app/blob/main/design/AUDIT-2026-12.md)

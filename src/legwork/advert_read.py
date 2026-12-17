@@ -73,7 +73,7 @@ def _version():
         return "dev"
 
 
-UA = f"legwork-app/{_version()} (+https://github.com/Ezzfreeze/jobhunt-engine; reads one advert at a time)"  # REPO-RENAME: update after repository rename
+UA = f"legwork-app/{_version()} (+https://github.com/Ezzfreeze/legwork-app; reads one advert at a time)"
 
 
 def cfg(prefs=None) -> dict:

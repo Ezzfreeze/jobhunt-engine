@@ -37,7 +37,7 @@ from pathlib import Path
 from . import paths
 
 COMMUNITY_URL = "https://github.com/ai-job-search-dev/community-portals"
-UA = "legwork-app (+https://github.com/Ezzfreeze/jobhunt-engine)"  # REPO-RENAME: update after repository rename
+UA = "legwork-app (+https://github.com/Ezzfreeze/legwork-app)"
 
 # --- community-portals' own guards (tools/security_guards.py, MIT), ported ---------------------
 FORBIDDEN_SCRIPTS = {"preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare", "prepack"}

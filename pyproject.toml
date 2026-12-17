@@ -34,8 +34,8 @@ all = ["mcp>=1.2", "pypdf>=4.0"]
 legwork = "legwork.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename.
-Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"  # REPO-RENAME
+Homepage = "https://github.com/Ezzfreeze/legwork-app"
+Issues = "https://github.com/Ezzfreeze/legwork-app/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

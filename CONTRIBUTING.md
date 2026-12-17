@@ -5,7 +5,7 @@ Thanks for helping. Issues and pull requests are welcome.
 ## Set up
 
 ```bash
-git clone https://github.com/Ezzfreeze/jobhunt-engine # REPO-RENAME: update after repository rename
+git clone https://github.com/Ezzfreeze/legwork-app
 cd legwork-app
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\Activate.ps1
 pip install -e ".[dev,mcp,import]"

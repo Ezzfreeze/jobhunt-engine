@@ -3,7 +3,7 @@
 set -eu
 umask 077
 
-INSTALL_SOURCE='https://github.com/Ezzfreeze/jobhunt-engine@main' # REPO-RENAME: update after repository rename
+INSTALL_SOURCE='https://github.com/Ezzfreeze/legwork-app@main'
 REPO_URL=${INSTALL_SOURCE%@*}
 DEFAULT_BRANCH=${INSTALL_SOURCE##*@}
 BRANCH=$DEFAULT_BRANCH

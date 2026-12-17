@@ -19,7 +19,7 @@ import urllib.parse
 
 from . import errlog, paths, redact
 
-REPO = "Ezzfreeze/legwork-app"  # REPO-RENAME: update after repository rename
+REPO = "Ezzfreeze/legwork-app"
 SCHEMA = "legwork-bug/1"
 URL_CAP = 7500
 PROSE = ("title", "summary", "steps", "expected", "actual", "assistant_summary")
