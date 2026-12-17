@@ -1,0 +1,50 @@
+"""Native host registration and protocol tests; never write to real browser config."""
+from __future__ import annotations
+
+import io
+import json
+import struct
+import sys
+import types
+
+from legwork import native_host, native_messaging
+
+
+def test_native_manifest_uses_the_interpreter_and_fixed_browser_ids(home):
+    value = native_messaging.manifest()
+    assert value["name"] == "app.legwork.bridge"
+    assert value["args"] == ["-m", "legwork", "native-host"]
+    assert value["allowed_origins"] == [native_messaging.CHROMIUM_ORIGIN]
+    assert value["allowed_extensions"] == [native_messaging.FIREFOX_ID]
+
+
+def test_native_register_and_unregister_touch_only_legwork_home(home, monkeypatch):
+    monkeypatch.setattr(native_messaging, "_is_windows", lambda: True)
+    monkeypatch.setitem(sys.modules, "winreg", types.SimpleNamespace())  # no keys touched: _registry_paths is empty
+    monkeypatch.setattr(native_messaging, "_registry_paths", lambda: [])
+    monkeypatch.setattr(native_messaging, "status", lambda: {"registered": native_messaging.manifest_path().exists()})
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "fake-config"))
+    result = native_messaging.register()
+    assert result["ok"] and native_messaging.status()["registered"]
+    assert native_messaging.manifest_path().is_file()
+    assert native_messaging.unregister()["ok"]
+    assert not native_messaging.manifest_path().exists()
+    assert not any((home / "fake-config").rglob("*.json"))
+
+
+def test_native_host_limits_protocol_messages_and_requires_configured_loopback(home):
+    native_messaging.set_bridge_url("http://127.0.0.1:8799")
+    request = json.dumps({"type": "hello"}).encode()
+    output = io.BytesIO()
+    assert native_host.run(io.BytesIO(struct.pack("<I", len(request)) + request), output) == 0
+    size = struct.unpack("<I", output.getvalue()[:4])[0]
+    response = json.loads(output.getvalue()[4:4 + size])
+    assert response["base"] == "http://127.0.0.1:8799" and response["token"]
+    huge = io.BytesIO(struct.pack("<I", native_host.MAX_MESSAGE + 1))
+    assert native_host.run(huge, io.BytesIO()) == 1
+    try:
+        native_messaging.set_bridge_url("http://127.0.0.2:8799")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("non-loopback bridge URL was accepted")

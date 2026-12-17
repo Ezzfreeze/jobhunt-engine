@@ -27,6 +27,7 @@ def reset_bridge_state(monkeypatch):
     monkeypatch.setattr(bridge, "_active_model", None)
     monkeypatch.setattr(bridge, "_opened_tabs", set())
     monkeypatch.setattr(bridge, "_companion_paused", False)
+    monkeypatch.setattr(bridge, "_pairing_codes", {})
 
 
 def auth(token=None, **extra):
@@ -229,7 +230,7 @@ def test_non_http_url_is_rejected_and_loopback_bind_is_enforced(home):
 
 def test_http_routes_poll_result_context_and_heartbeat(home):
     token = bridge.get_token()
-    headers = auth(token, Origin="chrome-extension://abcdefgh")
+    headers = auth(token, Origin="chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif")
     code, context = bridge.handle_http("POST", "/ext/context", headers,
                                        {"tab_id": 7, "url": "https://jobs.example/apply", "title": "Example role"})
     assert code == 200 and context["context"]["tab_id"] == 7
@@ -241,30 +242,39 @@ def test_http_routes_poll_result_context_and_heartbeat(home):
     assert code == 403 and payload["error"] == "origin_forbidden"
 
 
-def test_extension_builder_outputs_manifests_and_archives():
+def test_extension_builder_outputs_manifests_and_archives(tmp_path):
     spec = importlib.util.spec_from_file_location("legwork_extension_build", EXTENSION / "build.py")
     assert spec and spec.loader
     build_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build_module)
+    build_module.DIST = tmp_path / "dist"
     build_module.build()
 
     required = {"background.js", "content.js", "popup.html", "popup.css", "popup.js",
-                "icons/icon-16.png", "icons/icon-48.png", "icons/icon-128.png", "manifest.json"}
-    for browser, archive_name in (("chrome", "legwork-chrome.zip"), ("edge", "legwork-edge.zip"),
-                                  ("firefox", "legwork-firefox.xpi")):
-        folder = EXTENSION / "dist" / browser
+                "pair.html", "pair.js", "pair-content.js", "icons/icon-16.png", "icons/icon-48.png", "icons/icon-128.png", "manifest.json"}
+    targets = (
+        ("chrome", "manifest.chromium.json", "legwork-chrome.zip"),
+        ("edge", "manifest.chromium.json", "legwork-edge.zip"),
+        ("firefox", "manifest.firefox.json", "legwork-firefox.xpi"),
+        ("opera", "manifest.chromium.json", "legwork-opera.zip"),
+    )
+    for browser, manifest_name, archive_name in targets:
+        folder = build_module.DIST / browser
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        expected_manifest = json.loads((EXTENSION / "manifests" / manifest_name).read_text(encoding="utf-8"))
+        assert manifest == expected_manifest
         assert manifest["manifest_version"] == 3
         assert "http://127.0.0.1/*" in manifest["host_permissions"]
         if browser == "firefox":
             assert manifest["background"]["scripts"] == ["background.js"]
+            assert manifest["browser_specific_settings"]["gecko"]["id"] == "companion@legwork.app"
             assert manifest["browser_specific_settings"]["gecko"]["strict_min_version"] == "128.0"
         else:
             assert manifest["background"]["service_worker"] == "background.js"
-        with zipfile.ZipFile(EXTENSION / "dist" / archive_name) as package:
+        with zipfile.ZipFile(build_module.DIST / archive_name) as package:
             names = set(package.namelist())
-            assert required <= names
-            assert json.loads(package.read("manifest.json"))["manifest_version"] == 3
+            assert names == required
+            assert json.loads(package.read("manifest.json")) == expected_manifest
             assert package.read("icons/icon-16.png").startswith(b"\x89PNG\r\n\x1a\n")
 
 
@@ -280,6 +290,8 @@ def test_content_script_contains_never_submit_and_password_gates():
     background = (EXTENSION / "src" / "background.js").read_text(encoding="utf-8")
     assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
     assert "active: false" in background and "state.openedTabs" in background
+    assert "onMessageExternal" in background and "legwork-pair-start" in background
+    assert "nativeHandshake" in background and "nativeMessaging" in background
     assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background
 
 

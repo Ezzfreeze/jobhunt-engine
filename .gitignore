@@ -13,5 +13,7 @@ __pycache__/
 build/
 dist/
 extension/dist/
+extension/keys/*
+!extension/keys/.gitkeep
 *.egg-info/
 .pytest_cache/

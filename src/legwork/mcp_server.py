@@ -103,6 +103,18 @@ def build_server(profile: str = "full"):
         return r
 
     @mcp.tool()
+    def connect_browser() -> dict:
+        """Open the local dashboard's browser pairing page; the person confirms in the extension."""
+        import webbrowser
+        from . import native_messaging
+        base = native_messaging.bridge_url()
+        if not base:
+            return {"ok": False, "error": "No active Legwork dashboard found. Start `legwork serve` first."}
+        opened = webbrowser.open(base + "/connect-browser")
+        return {"ok": bool(opened), "state": "opened" if opened else "not_opened",
+                "message": "Confirm the request in the browser extension. No bearer token was displayed."}
+
+    @mcp.tool()
     def finish_task(task_id: int, status: str, result: str = "", found: int | None = None,
                     new: int | None = None) -> dict:
         """Report a dashboard hand-off task as finished (status ok|warn|failed, one-line result).

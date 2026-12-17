@@ -1,6 +1,6 @@
 # Legwork Browser Companion
 
-A local-only MV3 companion for Chrome, Edge, Brave and Firefox. It lets Legwork's currently configured AI model read an open advert and prepare visible application fields in your browser. Password fields are never read or filled. Legwork does not submit applications: review every field and click Submit yourself.
+A local-only MV3 companion for Chrome, Edge, Firefox and Opera. It lets Legwork's currently configured AI model read an open advert and prepare visible application fields in your browser. Password fields are never read or filled. Legwork does not submit applications: review every field and click Submit yourself. Safari is not currently built or supported.
 
 ## Build
 
@@ -14,8 +14,8 @@ This creates unpacked browser folders and distributable archives in `extension/d
 
 - `chrome/` + `legwork-chrome.zip`
 - `edge/` + `legwork-edge.zip`
-- `brave/` + `legwork-brave.zip`
 - `firefox/` + `legwork-firefox.xpi`
+- `opera/` + `legwork-opera.zip`
 
 The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 background scripts and requires Firefox 128+. The build generates crisp PNG icons using only the Python standard library.
 
@@ -25,7 +25,7 @@ Start the Legwork dashboard on `127.0.0.1` (default `http://127.0.0.1:8765`). Th
 
 - **Chrome:** open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/chrome/`.
 - **Edge:** open `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/edge/`.
-- **Brave:** open `brave://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/brave/`.
+- **Opera:** open `opera://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/opera/`.
 - **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, and select `extension/dist/firefox/manifest.json` (or install the XPI where permitted).
 
 Open the extension popup, enter `http://127.0.0.1:8765` and the copied token, then select **Connect**. **Test** checks the authenticated status endpoint. **Pause** stops command polling. **Send current tab to Legwork** shares only the current tab's URL/title descriptor with the local bridge; page text is read only when a model requests it.
@@ -37,6 +37,8 @@ The extension restricts its bridge URL to HTTP on `127.0.0.1`; it cannot be poin
 The existing dashboard serves the authenticated `/ext/*` routes on its loopback listener; no second bridge server or port is opened. The dashboard routes requests through the bridge's bearer-token, loopback-client, extension-origin, and request-size checks. The Automations page exposes connection/last-seen status, token copy on click, install instructions and a pause control.
 
 The advert reader uses only `open_tab` (background), `wait_tab`, `read_page`, and `close_tab` for fast reading. The bridge tracks opened tab IDs and refuses to close tabs it did not open. This read-only path never clicks, types, fills forms or submits. Other extension tools may prepare form fields, but the user must review and submit them.
+
+For store submission copy, image requirements, permission/privacy disclosures, screenshot guidance, and a manual submission checklist, see [STORE_LISTING.md](STORE_LISTING.md).
 
 ## Safety and privacy
 

@@ -152,6 +152,10 @@ function Uninstall-Legwork {
     }
     if ($shortcutOwned) { Remove-Item -LiteralPath $Shortcut -Force }
     if ($data.pathAdded) { Remove-UserPathEntry }
+    $ManagedCli = Join-Path $VenvDir 'Scripts\legwork.exe'
+    if (Test-Path -LiteralPath $ManagedCli -PathType Leaf) {
+        try { & $ManagedCli setup --remove-native } catch { Write-Host 'Native messaging cleanup was skipped; remove app.legwork.bridge registrations manually.' }
+    }
     if (Test-Path -LiteralPath $Manifest -PathType Leaf) { Remove-Item -LiteralPath $Manifest -Force }
     if (Test-Path -LiteralPath $VenvDir) { Remove-Item -LiteralPath $VenvDir -Recurse -Force }
     if (Test-Path -LiteralPath $Shim -PathType Leaf) { Remove-Item -LiteralPath $Shim -Force }
@@ -392,8 +396,8 @@ try {
         Write-Host 'Demo skipped. You can open it later with: legwork demo'
     }
     Write-Host ''
-    Write-Host 'Next: legwork setup  (set up your real profile)'
-    Write-Host '      legwork serve  (open the dashboard)'
+    Write-Host 'Next: legwork serve  (open the dashboard and finish setup in your browser)'
+    Write-Host '      legwork demo   (explore with fictional data)'
     Write-Host 'Uninstall: install.ps1 -Uninstall'
 } catch {
     Write-Host ("Installer stopped during step '{0}': {1}" -f $script:CurrentStep, $_.Exception.Message) -ForegroundColor Red

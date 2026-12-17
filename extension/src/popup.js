@@ -27,6 +27,8 @@ async function refreshStatus() {
   const state = await send({ type: "legwork-popup-state" });
   if (state?.ok === false && state.error) throw new Error(state.error);
   urlInput.value = state.bridgeUrl || urlInput.value;
+  tokenInput.value = "";
+  tokenInput.readOnly = false;
   $("pause-button").disabled = !state.enabled;
   $("pause-button").textContent = state.paused ? "Resume" : "Pause";
   try {
@@ -45,6 +47,7 @@ form.addEventListener("submit", async (event) => {
     setStatus(status || {}, true);
     showMessage("Connected. Legwork will never submit an application.");
   } catch (error) { showMessage(error.message || "Could not connect.", true); }
+  refreshStatus().catch(() => {});
 });
 $("test-button").addEventListener("click", async () => {
   showMessage("Testing the local bridge…");
