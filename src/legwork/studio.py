@@ -236,28 +236,41 @@ def reason_panel(j, review=None, flags=None):
     parsed = _REASON0_RE.match(first)
     parsed_details = parsed is not None
     haves, gaps, verdict_src, raw = [], [], '', None
+    parsed_red = []
     if parsed:
         raw = int(parsed.group(1))
         haves = _split_list(parsed.group(2))
         rest = parsed.group(3)
-        # Drop appended advert explanation and free-form suffixes before collecting gaps.
-        rest = re.split(r"\s+\(read full advert:", rest, maxsplit=1, flags=re.I)[0]
-        rest = re.split(r"\s+\[red flags?:", rest, maxsplit=1, flags=re.I)[0]
+        red_match = _FLAGS_RE.search(first)
+        if red_match:
+            parsed_red = _split_list(red_match.group(1))
+        read_note = re.search(r"\s+\(read full advert:\s*(?:auto-read\s*\([^)]*\):\s*)?(.*)$", rest, re.I | re.S)
+        if read_note:
+            verdict_src = re.sub(r"\s+\[red flags?:.*\]\s*$", "", read_note.group(1), flags=re.I | re.S)
+            verdict_src = verdict_src.removesuffix(")").strip()
+            rest = rest[:read_note.start()]
+        else:
+            verdict_src = ""
+        red_note = _FLAGS_RE.search(rest)
+        if red_note:
+            parsed_red = _split_list(red_note.group(1))
+            rest = rest[:red_note.start()]
         gaps = _split_list(rest)
-        verdict_src = ""
+        if not re.search(r"[.!?]", verdict_src):
+            verdict_src = f"have: {', '.join(haves)}; gaps: {', '.join(gaps)}"
     else:
         verdict_src = first
     if review:
         haves = _json_list(review.get('haves_json')) or haves
         gaps = _json_list(review.get('gaps_json')) or gaps
-    red = list(flags or [])
+    if not bool(j.get('is_read')):
+        haves, gaps = [], []
+    red = list(flags or []) or parsed_red
     fm = _FLAGS_RE.search(verdict_src)
     if fm:
         if not red:
             red = _split_list(fm.group(1))
         verdict_src = verdict_src[:fm.start()]
-    if parsed_details:
-        verdict_src = f"have: {', '.join(haves)}; gaps: {', '.join(gaps)}"
     verdict = _short_reason(verdict_src or first)
     raw_haves, raw_gaps = haves, gaps
     have_chips = [_clean_chip(item) for item in raw_haves]
