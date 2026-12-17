@@ -18,8 +18,8 @@ You decide what to apply for. You press Submit.
 
 ## What it never does
 
-- It never submits an application. There is no tool that can. It can fill in a form up to the Review page;
-  you press Submit.
+- It never submits an application. There is no tool that can. Legwork prepares the form — you review and
+  press Submit yourself.
 - It never invents facts about you. Every CV, letter and answer comes from your profile. Anything it can't
   trace is marked `CHECK` or `TODO`.
 - It never scrapes a site whose terms forbid it without asking you first.

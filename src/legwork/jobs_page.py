@@ -108,7 +108,7 @@ def render_apply(jid, st):
     label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
     if label:
         return f'<span class="btn xs icon ghost busy" title="{label}">{SEND}</span>'
-    return f'<button class="btn xs icon ghost applybtn" data-job="{e(jid)}" title="Prepare the application - Claude fills it in, you press Submit">{SEND}</button>'
+    return f'<button class="btn xs icon ghost applybtn" data-job="{e(jid)}" title="Legwork prepares the form — you review and press Submit yourself">{SEND}</button>'
 
 
 def short_why(reasons):
@@ -471,13 +471,13 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){
  pop.style.left=Math.max(8,window.scrollX+rc.right-300)+'px';inp.focus();
  pop.addEventListener('keydown',k=>{if(k.key==='Escape')closePop();if(k.key==='Enter')ok.click()})});
 function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,action})})
- .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
+ .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Legwork prepares the form — you review and press Submit yourself.');setTimeout(refresh,500)})
  .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if(!b)return;b.disabled=true;const on=b.dataset.queued!=='1';
  fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'apply_queue',on})})
  .then(r=>r.json()).then(d=>{b.disabled=false;if(!d.ok){toast(d.error||'Could not queue');return}
- toast(on?'Queued - your CV, letter and answers are prepared; a browser AI fills the form for you to submit':'Removed from the queue');
+ toast(on?'Queued - Legwork prepares the form; you review and press Submit yourself.':'Removed from the queue');
  window.dispatchEvent(new Event('aq-changed'));setTimeout(refresh,300)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;

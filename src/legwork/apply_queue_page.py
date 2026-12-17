@@ -1,6 +1,6 @@
 """Dashboard pieces for the apply queue and prepared applications awaiting the person's Submit click.
 
-Nothing here submits anything. The browser AI fills the form up to Review; the person submits it.
+Nothing here submits anything. Legwork prepares the form; the person reviews and presses Submit.
 """
 from __future__ import annotations
 
@@ -175,7 +175,7 @@ def _item(it: dict, extra: bool = False) -> str:
         out.append(f'<details><summary>Drafted answers ({len(it["answers"])})</summary>{"".join(rows)}</details>')
     if st == "ready":
         btns.append(f'<button type="button" class="btn applybtn" data-job="{e(jid)}" '
-                    f'title="Your AI fills the form up to the Review page - you press Submit">Apply hand-off</button>')
+                    f'title="Legwork prepares the form — you review and press Submit yourself">Apply hand-off</button>')
     if st == "failed":
         btns.append(btn("retry", "Retry"))
     if st == "queued":
@@ -272,7 +272,7 @@ def live_fragment(c=None) -> str:
     n = 0 if empty else int(frag.split('data-count="', 1)[1].split('"', 1)[0])
     return (f'<style>{CSS}</style><div id="aq-ready"{" hidden" if empty else ""}>'
             f'<div class="jh-line"><h2>Ready to apply <span class="aq-count">{n}</span></h2>'
-            f'<span class="aq-meta">Check the materials, then your AI fills the form for you to submit</span></div>'
+            f'<span class="aq-meta">Legwork prepares the form — you review and press Submit yourself.</span></div>'
             f'<div class="jh-box">{frag}</div></div>')
 
 
@@ -290,7 +290,7 @@ def render_queueslot(jid: str, state: str | None) -> str:
     """The star button on a job row / Discover card."""
     on = state in apply_queue.ACTIVE
     from . import dispatch
-    materials = "fills the form for you to submit" if dispatch.browser_worker_available() else "prepares materials only"
+    materials = "prepares a form for you to review and submit" if dispatch.browser_worker_available() else "prepares materials only"
     tip = {"queued": "Queued - click to remove", "preparing": "Preparing your CV, letter and answers - click to remove",
            "ready": "Ready to apply (see Today) - click to remove", "failed": "Preparation failed - see Today"}.get(
         state, f"Queue to apply - prepares CV, cover letter and answers, then {materials}")

@@ -327,7 +327,7 @@ def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeyp
     from legwork import dispatch
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
     monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
-    assert "Queue to apply - prepares CV, cover letter and answers, then fills the form for you to submit" in page.render_queueslot(jid, None)
+    assert "Queue to apply - prepares CV, cover letter and answers, then prepares a form for you to review and submit" in page.render_queueslot(jid, None)
 
 
 def test_dashboard_serves_queue(chat_server, demo, monkeypatch):

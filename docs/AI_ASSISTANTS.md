@@ -2,7 +2,7 @@
 
 Legwork includes an [MCP](https://modelcontextprotocol.io) server. Once it's connected, your assistant can do the legwork (searching, reading adverts, scoring fit honestly, drafting CVs, keeping the log) while you make the decisions.
 
-**What it can't do:** there is no tool that submits an application, fills in a form or contacts an employer. That's deliberate. You review and press Submit yourself.
+**What it can't do:** there is no tool that submits an application or contacts an employer. That's deliberate. Legwork prepares the form — you review and press Submit yourself.
 
 ## Install with the MCP extra
 
@@ -81,9 +81,11 @@ The dashboard's buttons don't wait for you to open a chat:
 - **Apply**, and **Run** on an email/browser sweep (Gmail, job-alert emails, Reed, Indeed, LinkedIn), queue the task
   *and* hand it to your AI at once:
   - **Claude Code** gets a background session with Chrome
-    (`claude --bg --chrome --permission-mode auto -n "Legwork: ..."`), started in your Legwork folder. Watch or join it
-    with `claude agents` / `claude attach <id>`. It fills the application in the browser and **stops at the review
-    page**. You press Submit.
+    (`claude --bg --chrome --permission-mode default -n "Legwork: ..."`), started in your Legwork folder. Every
+    browser action waits for your approval - Legwork never starts a browser hand-off in an auto or bypass
+    permission mode, and refuses to launch one that would. Sweeps that don't use a browser (Gmail, alert emails)
+    run without Chrome in automatic mode. Watch, approve or join it with `claude agents` / `claude attach <id>`.
+    Legwork prepares the form — you review and press Submit yourself.
   - **Codex, Gemini CLI, Antigravity** run as a background process (log in `~/.legwork/data/worker_logs/`). They have
     no browser, so they prepare the materials: tailored CV and draft answers.
 - One task runs at a time; the next starts when it finishes. If a hand-off fails, Legwork waits 10 minutes before

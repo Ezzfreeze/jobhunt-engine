@@ -70,8 +70,8 @@ only whether alerts are on - never the password.
 
 ## No auto-submit, and no posting
 
-There is no tool that submits an application, fills in a form or contacts an employer. The Apply hand-off
-fills a form in your browser and **stops at the Review page**. You press Submit on the employer's site.
+There is no tool that submits an application or contacts an employer. An optional approval-gated Apply hand-off
+can assist with form entry. Legwork prepares the form — you review and press Submit yourself.
 
 Legwork holds no GitHub token and makes no GitHub call. The chat panel can only **propose** changes, and
 you press Apply.

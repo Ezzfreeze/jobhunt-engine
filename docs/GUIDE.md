@@ -8,7 +8,7 @@ Legwork is a job-search assistant that runs on your own computer. Every morning 
 
 What it will **never** do:
 
-- **Submit an application for you.** It can fill in a form up to the Review page. You press Submit.
+- **Submit an application for you.** Legwork prepares the form — you review and press Submit yourself.
 - **Invent facts about you.** Your CV, letters and answers use only what is in your profile. Anything it can't trace is highlighted or marked `CHECK`.
 - **Scrape without asking.** Sources that scrape sites whose terms forbid it (JobSpy, for Indeed and LinkedIn) are off until you switch them on.
 
@@ -86,7 +86,7 @@ Prefer to do it manually? Use the CV and cover-letter buttons on a role, or `leg
 
 Back on **Today**, the **Ready to apply** card shows each prepared role with links to the CV, cover letter and advert, and the drafted answers (each has a **Copy** button). Check every line. Then either:
 
-- **Apply hand-off.** Your AI fills in the application form and **stops at the Review page**. With Claude Code it works in Chrome; with other AIs it only prepares the materials. **You press Submit**, on the employer's site. If you haven't done the one-time trust step, do that first.
+- **Apply hand-off.** Legwork prepares the form — you review and press Submit yourself. With Claude Code it works in Chrome, and each browser action waits for your approval; with other AIs it only prepares the materials. If you haven't done the one-time trust step, do that first.
 - Or apply by hand using the materials.
 
 When you have really submitted, press **Mark applied**. That only records it. If you applied some other way, `legwork apply-log <job_id> --method "company site"` does the same.

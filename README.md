@@ -24,7 +24,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 - **Actually reads the adverts.** It reads the whole advert, not just the title, and keeps expired and duplicate roles off your list.
 - **Tells you the truth about your chances.** Each role gets a plain "how likely is an interview" figure, with the reasons and the gaps. A 30% match is called a 30% match.
 - **Gets your paperwork ready.** A CV and a cover letter for each role, built only from facts in your own CV. It never invents experience, and it highlights anything it cannot trace back to you.
-- **Helps with the form, but you press Submit.** It can prepare the application and draft answers. It never sends anything, and it never contacts an employer for you.
+- **Legwork prepares the form — you review and press Submit yourself.** It drafts answers from your facts; it never sends anything or contacts an employer for you.
 - **Keeps your data at home.** Your CV, your notes and your results stay on your computer.
 
 ## See it
