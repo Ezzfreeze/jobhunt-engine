@@ -256,6 +256,8 @@ def reason_panel(j, review=None, flags=None):
         if not red:
             red = _split_list(fm.group(1))
         verdict_src = verdict_src[:fm.start()]
+    if parsed_details:
+        verdict_src = f"have: {', '.join(haves)}; gaps: {', '.join(gaps)}"
     verdict = _short_reason(verdict_src or first)
     raw_haves, raw_gaps = haves, gaps
     have_chips = [_clean_chip(item) for item in raw_haves]

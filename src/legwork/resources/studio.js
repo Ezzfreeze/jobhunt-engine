@@ -126,13 +126,14 @@
   function updateHero() {
     const now = new Date();
     const hour = now.getHours();
-    const period = hour < 5 || hour >= 22 ? 'night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+    const period = hour < 5 || hour >= 22 ? 'night' : hour < 7 ? 'dawn' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
     const copy = period === 'night'
       ? hour >= 22 ? 'Late one - the board will still be here in the morning.' : 'A quiet moment to plan for tomorrow.'
+      : period === 'dawn' ? 'A gentle start before the day begins.'
       : period === 'morning' ? 'A fresh start for the roles ahead.'
       : period === 'afternoon' ? 'Take the next step at your own pace.'
       : 'Wind down with a clear view of what is next.';
-    const greeting = period === 'night' ? 'Late night' : 'Good ' + period;
+    const greeting = period === 'night' ? 'Late night' : period === 'dawn' ? 'Good morning' : 'Good ' + period;
     $('greeting').textContent = greeting + (first ? ', ' + first + '.' : '.');
     $('jh-welcome').textContent = copy;
     $('jh-summary').dataset.hasParts = '1';

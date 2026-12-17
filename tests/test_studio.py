@@ -140,21 +140,23 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
 
 def test_cv_slots_show_ready_files_failure_reason_and_retry_timeout():
     from legwork import jobs_page
-    from legwork.paths import resource
 
     ready = jobs_page.render_cvslot("job-1", {
         "draft": "done", "cv_url": "/pdf/job-1", "cv_docx": "/cv/job-1",
     })
     assert 'href="/pdf/job-1"' in ready and 'href="/cv/job-1"' in ready
-    assert '>CV ready</span>' in ready and 'aria-label="Open PDF"' in ready
+    assert '>CV ready - </span>' in ready and '>Open PDF</a>' in ready
     failed = jobs_page.render_cvslot("job-1", {"draft": "failed", "draft_error": "PDF renderer is unavailable"})
     assert "PDF renderer is unavailable" in failed and "Retry" in failed and "draftcv" in failed
     building = jobs_page.render_cvslot("job-1", {"draft": "queued"})
     assert "Building your CV" in building
-    from pathlib import Path
-    jobs_source = (Path(__file__).resolve().parents[1] / "src" / "legwork" / "jobs_page.py").read_text(encoding="utf-8")
-    assert "Taking longer than usual" in jobs_source
-    assert "age >= 20" in jobs_source
+    old = (jobs_page.dt.datetime.now() - jobs_page.dt.timedelta(seconds=21)).isoformat(timespec="seconds")
+    timed_out = jobs_page.render_cvslot("job-1", {"draft": "doing", "draft_created_at": old})
+    assert "Taking longer than usual" in timed_out and ">Retry</button>" in timed_out
+    recent = jobs_page.render_cvslot("job-1", {
+        "draft": "doing", "draft_created_at": jobs_page.dt.datetime.now().isoformat(timespec="seconds"),
+    })
+    assert "Building CV" in recent
 
 
 def test_cover_letter_failure_slot_exposes_reason_and_retry():
