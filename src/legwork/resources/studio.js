@@ -445,6 +445,7 @@
     open.hidden = mode !== 'discover';
     apps.hidden = mode !== 'pipeline';
     classic.querySelector('.head').hidden = mode !== 'discover';
+    for (const n of classic.querySelectorAll('.head h1, .head .lede')) n.hidden = true;   // Studio's own 'Discover' heading is the only title
     classic.querySelector('.strip').hidden = true;
     $('compact').textContent = compact ? 'Split view' : 'Table view';
     $('compact').hidden = innerWidth < 640;   // phones always get the card list (table rows restyled as cards)
