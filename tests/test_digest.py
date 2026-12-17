@@ -176,3 +176,13 @@ def test_discover_default_segment_and_segments_render(demo):
     body, script = jobs_page.build(scored, prefs, {}, [], reads={j["job_id"]: "pending" for j in scored})
     assert 'data-default="all"' in body and "Read (0)" in body and f"All ({len(scored)})" in body and "Unread (" in body
     assert "legwork-discover-seg" in script
+
+
+def test_discover_segment_switch_is_remembered_even_when_code_switches_it():
+    """Opening a hidden role from Today switches Discover to All in code; a refresh must show the same
+    list, not an older remembered segment (Dan, 17 Dec: refresh showed a different, all-unread list)."""
+    import inspect
+    from legwork import jobs_page
+    src = inspect.getsource(jobs_page)
+    assert "setSeg(b.dataset.rs,!ev.isTrusted)" not in src
+    assert "setSeg(b.dataset.rs);apply()" in src

@@ -464,7 +464,7 @@ function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{co
  document.getElementById('cnt').textContent=segs.length?n+' shown':n+' of '+rows.length+' shown'}
 document.querySelectorAll('.fg [data-f]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fg [data-f]').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply();const hidden=document.getElementById('hidden-roles');if(hidden)hidden.hidden=f!=='flagged'}));
 q.addEventListener('input',apply);
-if(ro){segs.forEach(b=>b.addEventListener('click',ev=>{setSeg(b.dataset.rs,!ev.isTrusted);apply()}));
+if(ro){segs.forEach(b=>b.addEventListener('click',()=>{setSeg(b.dataset.rs);apply()}));
  ro.addEventListener('change',()=>{setSeg(ro.checked?'read':'all');apply()});setSeg(seg,true);apply()}
 const CHIPS=""" + json.dumps(list(SKIP_CHIPS)) + r""";let pop=null;
 document.addEventListener('click',async ev=>{const undo=ev.target.closest('[data-undo-triage]');if(undo){undo.disabled=true;const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'restore_triage',job_id:undo.dataset.undoTriage})}).then(x=>x.json()).catch(()=>({ok:false}));if(!r.ok){undo.disabled=false;toast(r.error||'Could not restore');return}toast('Role restored');location.reload();return}
