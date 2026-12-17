@@ -1377,6 +1377,8 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
     if dispatch_poller:
         from . import dispatch
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
+        from . import imap_alerts
+        imap_alerts.poller()   # job-alert emails: a quiet read-only check every alerts.poll_minutes (15)
     url = f"http://{HOST}:{PORT}"
     if HOST == "127.0.0.1":
         try:

@@ -457,3 +457,45 @@ def test_run_daily_skips_imap_when_off(monkeypatch, home):
     run_daily.run()
     assert not list((home / "data").glob("seed_imap_*.json"))
 
+
+
+def test_poll_scores_only_new_roles_and_stays_silent_when_nothing_is_new(monkeypatch, home):
+    monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
+    monkeypatch.setattr(imap_alerts, "fetch", lambda p, **kw: [msg_of(TOTALJOBS), msg_of(CVLIBRARY)])
+    scored = []
+    res = imap_alerts.poll(prefs(), scorer=scored.append)
+    assert res["status"] == "ok" and res["new"] == 4 and len(scored) == 1
+    assert len(json.loads(open(scored[0], encoding="utf-8").read())) == 4
+
+    from legwork import automation
+    runs = lambda: automation.conn().execute("SELECT count(*) FROM runs WHERE automation='imap_alerts'").fetchone()[0]
+    before = runs()
+    again = imap_alerts.poll(prefs(), scorer=scored.append)   # same emails 15 minutes later
+    assert again == {"status": "ok", "new": 0, "note": ""}
+    assert len(scored) == 1 and runs() == before
+
+
+def test_poll_is_off_without_password_or_when_disabled(monkeypatch, home):
+    called = []
+    monkeypatch.setattr(imap_alerts, "fetch", lambda p, **kw: called.append(1) or [])
+    assert imap_alerts.poll(prefs())["status"] == "off"
+    monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
+    assert imap_alerts.poll(prefs(enabled=False))["status"] == "off"
+    assert not called
+
+
+def test_poll_minutes_defaults_to_15_and_never_below_5():
+    assert imap_alerts.config({})["poll_minutes"] == 15
+    assert imap_alerts.config({"alerts": {"poll_minutes": 1}})["poll_minutes"] == 5
+    assert imap_alerts.config({"alerts": {"poll_minutes": 0}})["poll_minutes"] == 0
+    assert imap_alerts.config({"alerts": {"poll_minutes": "x"}})["poll_minutes"] == 15
+
+
+def test_poll_read_failure_never_leaks_the_password(monkeypatch, home):
+    monkeypatch.setenv(imap_alerts.ENV_PASSWORD, PASSWORD)
+
+    def boom(p, **kw):
+        raise OSError("login failed for " + PASSWORD)
+    monkeypatch.setattr(imap_alerts, "fetch", boom)
+    res = imap_alerts.poll(prefs())
+    assert res["status"] == "failed" and PASSWORD not in res["note"]

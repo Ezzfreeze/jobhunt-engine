@@ -44,6 +44,7 @@ DEFAULTS = {
     "folder": "Legwork/Alerts",
     "since_days": 3,
     "enabled": False,
+    "poll_minutes": 15,   # `legwork serve` checks the alert folder this often (0 = only in the daily run)
 }
 
 # URL bits that only track the click - stripped from every job link.
@@ -93,6 +94,11 @@ def config(prefs=None):
     except (TypeError, ValueError):
         cfg["since_days"] = DEFAULTS["since_days"]
     cfg["enabled"] = bool(cfg.get("enabled"))
+    try:
+        minutes = int(cfg.get("poll_minutes"))
+    except (TypeError, ValueError):
+        minutes = DEFAULTS["poll_minutes"]
+    cfg["poll_minutes"] = 0 if minutes <= 0 else max(5, minutes)   # never hammer the mailbox
     return cfg
 
 
@@ -522,12 +528,12 @@ def parse_all(msgs):
 
 
 # ------------------------------------------------------------------ run
-def write_seed(jobs, date=None):
-    """Write data/seed_imap_<date>.json and return its path. Never writes an empty file."""
+def write_seed(jobs, date=None, suffix=""):
+    """Write data/seed_imap_<date><suffix>.json and return its path. Never writes an empty file."""
     if not jobs:
         return None
     date = date or datetime.date.today().isoformat()
-    path = paths.data_dir() / ("seed_imap_" + str(date) + ".json")
+    path = paths.data_dir() / ("seed_imap_" + str(date) + suffix + ".json")
     path.write_text(json.dumps(list(jobs), indent=2, ensure_ascii=False), encoding="utf-8")
     return str(path)
 
@@ -604,6 +610,116 @@ def _log(prefs, out, trigger):
     except Exception:
         pass
 
+
+
+# ------------------------------------------------------------------ frequent poll (dashboard)
+import threading as _threading
+
+_poll_lock = _threading.Lock()
+SEEN_MAX = 5000
+
+
+def _seen_path():
+    return paths.data_dir() / "imap_poll_seen.json"
+
+
+def _load_seen():
+    try:
+        return set(json.loads(_seen_path().read_text(encoding="utf-8")))
+    except Exception:
+        return set()
+
+
+def _save_seen(seen):
+    try:
+        _seen_path().write_text(json.dumps(sorted(seen)[-SEEN_MAX:]), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _load_prefs():
+    try:
+        return json.loads(paths.prefs_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def poll(prefs=None, conn=None, scorer=None):
+    """One quiet check of the alert folder: import + score only roles not already known.
+
+    Read-only on the mailbox (same fetch as :func:`run`). When nothing is new it writes nothing and
+    logs nothing, so a 15-minute cadence never floods the run log or re-scores the board.
+    Returns {"status", "new", "note"}.
+    """
+    prefs = _load_prefs() if prefs is None else prefs
+    cfg = config(prefs)
+    pwd = password_from_env()
+    if not (cfg.get("enabled") and pwd and str(cfg.get("imap_user") or "").strip()):
+        return {"status": "off", "new": 0, "note": ""}
+    if not _poll_lock.acquire(blocking=False):
+        return {"status": "busy", "new": 0, "note": ""}
+    try:
+        try:
+            jobs = parse_all(fetch(prefs))
+        except Exception as e:
+            return {"status": "failed", "new": 0,
+                    "note": _scrub("IMAP read failed: " + type(e).__name__ + ": " + str(e), pwd)}
+        from . import db as dbmod
+        c = conn or dbmod.init_db()
+        try:
+            seen = _load_seen()
+            fresh = []
+            for job in jobs:
+                url = dbmod.http_url(job.get("url"))
+                key = (url or "").lower()
+                if not key or key in seen:
+                    continue
+                if c.execute("SELECT 1 FROM jobs WHERE lower(url)=?", (key,)).fetchone():
+                    seen.add(key)
+                    continue
+                fresh.append(job)
+        finally:
+            if conn is None:
+                c.close()
+        if not fresh:
+            _save_seen(seen)
+            return {"status": "ok", "new": 0, "note": ""}
+        seed = write_seed(fresh, suffix="_poll" + datetime.datetime.now().strftime("%H%M"))
+        out = {"emails": None, "jobs": len(fresh), "seed": seed, "status": "ok",
+               "note": "new alert role(s): " + str(len(fresh))}
+        try:
+            if scorer is not None:
+                scorer(seed)
+            else:
+                from . import run_daily
+                _quiet(run_daily.run, seed_only=seed, trigger="imap poll")
+        except Exception as e:
+            out.update(status="warn", note=_scrub("scoring failed: " + type(e).__name__ + ": " + str(e), pwd))
+        else:
+            seen.update((dbmod.http_url(j.get("url")) or "").lower() for j in fresh)
+            _save_seen(seen)
+        _log(prefs, out, "poll")
+        return {"status": out["status"], "new": len(fresh), "note": out["note"]}
+    finally:
+        _poll_lock.release()
+
+
+def poller(first_delay=120):
+    """Background loop for `legwork serve`: check the alert folder every ``alerts.poll_minutes``."""
+    def loop():
+        import time
+        time.sleep(first_delay)
+        while True:
+            minutes = DEFAULTS["poll_minutes"]
+            try:
+                prefs = _load_prefs()
+                minutes = config(prefs)["poll_minutes"]
+                if minutes:
+                    poll(prefs)
+            except Exception:
+                pass
+            time.sleep((minutes or DEFAULTS["poll_minutes"]) * 60)
+    _threading.Thread(target=loop, name="legwork-imap-poll", daemon=True).start()
 
 # ------------------------------------------------------------------ doctor
 CHECK_TTL_SECONDS = 300
