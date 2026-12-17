@@ -56,6 +56,10 @@ def manifest() -> dict:
             "allowed_extensions": [FIREFOX_ID]}
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def _registry_paths() -> list[str]:
     return [rf"Software\{hive}\NativeMessagingHosts\{HOST_NAME}" for hive in (
         "Google\\Chrome", "Microsoft\\Edge", "BraveSoftware\\Brave-Browser", "Vivaldi",
@@ -66,13 +70,13 @@ def register() -> dict:
     path = manifest_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest(), indent=2), encoding="utf-8")
-    if os.name == "nt":
+    if _is_windows():
         try:
             import winreg
             for key_path in _registry_paths():
                 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
                     winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(path.resolve()))
-        except OSError as exc:
+        except (OSError, ImportError) as exc:
             return {"ok": False, "registered": False, "error": str(exc)}
     else:
         config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
@@ -91,7 +95,7 @@ def register() -> dict:
 
 def unregister() -> dict:
     path = manifest_path()
-    if os.name == "nt":
+    if _is_windows():
         try:
             import winreg
             for key_path in _registry_paths():
@@ -99,7 +103,7 @@ def unregister() -> dict:
                     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
                 except FileNotFoundError:
                     pass
-        except OSError as exc:
+        except (OSError, ImportError) as exc:
             return {"ok": False, "registered": True, "error": str(exc)}
     else:
         config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
@@ -117,7 +121,7 @@ def unregister() -> dict:
 
 
 def status() -> dict:
-    if os.name == "nt":
+    if _is_windows():
         try:
             import winreg
             registered = False
@@ -126,9 +130,9 @@ def status() -> dict:
                     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path):
                         registered = True
                         break
-                except OSError:
+                except (OSError, ImportError):
                     continue
-        except (OSError, FileNotFoundError):
+        except (OSError, ImportError):
             registered = False
     else:
         registered = manifest_path().exists() and Path(executable()).is_file()

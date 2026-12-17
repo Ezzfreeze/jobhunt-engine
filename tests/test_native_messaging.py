@@ -17,7 +17,7 @@ def test_native_manifest_uses_the_interpreter_and_fixed_browser_ids(home):
 
 
 def test_native_register_and_unregister_touch_only_legwork_home(home, monkeypatch):
-    monkeypatch.setattr(native_messaging.os, "name", "nt")
+    monkeypatch.setattr(native_messaging, "_is_windows", lambda: True)
     monkeypatch.setattr(native_messaging, "_registry_paths", lambda: [])
     monkeypatch.setattr(native_messaging, "status", lambda: {"registered": native_messaging.manifest_path().exists()})
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "fake-config"))
