@@ -369,9 +369,9 @@ def build(key: str) -> tuple[str, str]:
     facts = [("Company", p.get("company")), ("Stage", p.get("stage")), ("Location", job.get("location")),
              ("Work style", job.get("workstyle")), ("Pay", job.get("salary_text"))]
     facts_html = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts if v)
-    adv = job.get("url") or p.get("url")
+    adv = ui.safe_href(job.get("url") or p.get("url"))
     role_card = (f'<div class="pw-card"><h3>The role</h3><dl>{facts_html}</dl>'
-                 + (f'<div class="links"><a class="btn sm" href="{e(adv)}" target="_blank" rel="noopener">Open the advert</a></div>' if adv else "")
+                 + (f'<div class="links"><a class="btn sm" href="{adv}" target="_blank" rel="noopener">Open the advert</a></div>' if adv else "")
                  + "</div>")
     jid = p.get("job_id")
     docs = ""

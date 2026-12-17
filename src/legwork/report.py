@@ -3,6 +3,7 @@
 import os, html, datetime, re
 
 from . import paths
+from .ui import safe_href
 
 
 def _money(j):
@@ -53,10 +54,13 @@ def render_cvslot(jid, st):
     st = st or {}
     draft = st.get("draft", "none")
     if draft == "done" and st.get("cv_url"):
-        docx = st.get("cv_docx")
-        dl = (f'<a class="cvdocx" href="{html.escape(docx)}" title="Download the editable DOCX">DOCX</a>'
-              if docx else '')
-        return (f'<a class="cvthumb" href="{html.escape(st["cv_url"])}" target="_blank" rel="noopener" '
+        cv_url = safe_href(st.get("cv_url"), allow_relative=True)
+        if not cv_url:
+            return '<span class="cvthumb">CV ready</span>'
+        docx_url = safe_href(st.get("cv_docx"), allow_relative=True)
+        dl = (f'<a class="cvdocx" href="{docx_url}" title="Download the editable DOCX">DOCX</a>'
+              if docx_url else '')
+        return (f'<a class="cvthumb" href="{cv_url}" target="_blank" rel="noopener" '
                 f'title="Open the tailored CV (PDF)"><span class="docicon">PDF</span>'
                 f'<span class="cvmeta"><b>Tailored CV</b><small>open &amp; view &rarr;</small></span></a>{dl}')
     if draft == "queued":
@@ -323,8 +327,8 @@ def render_applications(apps):
         lab, cls = STAGE_LABEL.get((a.get("stage") or "").lower(), ((a.get("stage") or "?").title(), "s-wait"))
         when = str(a.get("applied_at") or "")[:10]
         title = html.escape(str(a.get("title") or "Role"))
-        url = a.get("url") or ""
-        link = f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{title}</a>' if url.startswith("http") else title
+        safe_url = safe_href(a.get("url"))
+        link = f'<a href="{safe_url}" target="_blank" rel="noopener">{title}</a>' if safe_url else title
         rows.append(f'<tr><td><span class="stage {cls}">{lab}</span></td><td>{link}</td>'
                     f'<td>{html.escape(str(a.get("company") or ""))}</td><td class="when">{when}</td></tr>')
     return (f'<section class="apps"><h2>My applications <small>{live} live · {len(apps)} total</small></h2>'
@@ -385,7 +389,9 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
         for f in j["flags"]:
             tags.append(f'<span class="tag flag">⚡ {html.escape(f)}</span>')
         search_blob = html.escape(" ".join(str(j.get(k) or "") for k in ("title", "company", "location")).lower())
-        url = j.get("url") or "#"
+        safe_url = safe_href(j.get("url"))
+        apply_link = (f'<a class="apply" href="{safe_url}" target="_blank" rel="noopener">View &amp; apply &rarr;</a>'
+                      if safe_url else '<span class="apply">No advert link</span>')
         jid = html.escape(str(j.get('job_id') or ''))
         is_fresh = 1 if (j.get('source') or '').lower() in ('indeed-browser', 'email-alert', 'adzuna', 'reed', 'linkedin-alert') else 0
         st = (state or {}).get(j.get('job_id') or '', {})
@@ -407,7 +413,7 @@ def build_html(scored, prefs, date_str, app_mode=False, state=None, applications
           <div class="bars" title="Ranking factors, not a separate score"><b>Ranking factors:</b> <span><b>fit</b> {bd['fit']}/60</span><span><b>pay</b> {bd['money']}/15</span>
             <span><b>loc</b> {bd['location']}/15</span><span><b>speed</b> {bd['speed']}/5</span><span><b>track</b> +{bd['track_bonus']}</span></div>
           <div class="actions">
-            <a class="apply" href="{html.escape(url)}" target="_blank" rel="noopener">View &amp; apply &rarr;</a>
+            {apply_link}
             {actions}
           </div>
         </div>

@@ -536,7 +536,8 @@ _SAL = re.compile(r"£\s?([\d,]{4,})")
 def to_job(r: dict, p: Portal, track: str) -> dict | None:
     url = str(r.get("url") or "").strip()
     title = str(r.get("title") or "").strip()
-    if not url or not title:
+    from .db import http_url
+    if not http_url(url) or not title:
         return None
     loc = str(r.get("location") or "")
     sal = str(r.get("salary") or r.get("salary_text") or r.get("pay") or "")

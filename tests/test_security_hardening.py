@@ -32,6 +32,60 @@ def test_ollama_model_id_is_checked_too():
         ai_routing.validate_spec("ollama:x & calc")
 
 
+@pytest.mark.parametrize("url", ["javascript:alert(1)", " data:text/html,hello", "VBscript:msgbox(1)", "JAVASCRIPT:alert(1)"])
+def test_imported_job_urls_require_http_or_https(url):
+    from legwork import imap_alerts
+    assert not imap_alerts.is_job_url(url)
+    assert imap_alerts.clean_url(url) == ""
+
+
+def test_all_job_ingest_paths_reject_unsafe_scheme():
+    from legwork import email_ingest, portals
+    rows = email_ingest.normalize([{"title": "Analyst", "company": "Acme", "location": "Bristol",
+                                    "url": "javascript:alert(1)//jobs/123"}])
+    assert rows == []
+    portal = type("Portal", (), {"key": "test", "board": "test"})()
+    assert portals.to_job({"title": "Analyst", "url": "data:text/html,x"}, portal, "dream") is None
+
+
+@pytest.mark.parametrize("url", ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "  javascript:alert(1)  ",
+                                 "java	script:alert(1)", "javascript:alert(1)", "data:text/html,x",
+                                 "DATA:text/html,x", "vbscript:msgbox(1)", "VBSCRIPT:msgbox(1)", "//evil.test/x",
+                                 "/relative/only", "example.com/job"])
+def test_safe_href_gives_no_link_for_unsafe_or_schemeless_urls(url):
+    from legwork import ui
+    assert ui.safe_href(url) == ""
+
+
+def test_upsert_drops_unsafe_job_urls(home):
+    from legwork import db, score
+    c = db.init_db()
+    j = score.score_job({"title": "Analyst", "company": "Acme", "url": " JAVASCRIPT:alert(1)//jobs/1"})
+    db.upsert_job(c, j)
+    assert c.execute("SELECT url FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()[0] is None
+
+
+def test_safe_href_relative_paths_only_when_allowed():
+    from legwork import ui
+    assert ui.safe_href("/pdf/abc", allow_relative=True) == "/pdf/abc"
+    assert ui.safe_href("//evil.test/x", allow_relative=True) == ""
+    assert ui.safe_href(" https://jobs.example.test/a?b=1&c=2 ") == "https://jobs.example.test/a?b=1&amp;c=2"
+
+
+def test_rendered_pages_emit_no_link_for_javascript_job_urls():
+    from legwork import report
+    html = report.render_applications([{"title": "Analyst", "company": "Acme", "stage": "applied",
+                                        "url": " JavaScript:alert(1)"}])
+    assert "javascript" not in html.lower() and "<a " not in html
+
+
+def test_safe_href_rejects_non_http_schemes():
+    from legwork import ui
+    for url in ("javascript:alert(1)", "data:text/html,hello", "VBScript:msgbox(1)",
+                " JAVASCRIPT:alert(1)", " https://jobs.example.test/open?q=1"):
+        assert bool(ui.safe_href(url)) is url.strip().lower().startswith("https://")
+
+
 @pytest.mark.parametrize("url", ["http://evil.example.com/v1", "https://user:pw@api.example.com/v1",
                                  "https://api.example.com/v1?key=1", "ftp://x/v1", "http://8.8.8.8/v1"])
 def test_base_url_rejects_clear_text_internet_credentials_and_queries(url):

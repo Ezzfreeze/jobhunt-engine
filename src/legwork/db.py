@@ -151,11 +151,30 @@ def init_db(conn=None):
     return c
 
 
+def http_url(value) -> str:
+    """``value`` when it is an absolute http(s) URL with a host, else "" (javascript:, data:, vbscript: ...)."""
+    from urllib.parse import urlsplit
+    raw = str(value or "").strip()
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return ""
+    return raw if parts.scheme.lower() in ("http", "https") and parts.hostname else ""
+
+
 def upsert_job(conn, j):
-    """Insert or refresh a scored job. Preserves status/first_seen on existing rows."""
+    """Insert or refresh a scored job. Preserves status/first_seen on existing rows.
+    Every ingest path ends here, so a non-http(s) job URL is dropped (stored as no link) at import."""
     ts = now()
-    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
-                       "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], j.get("url"), j["job_id"])).fetchone()
+    j["url"] = http_url(j.get("url")) or None
+    incoming_url = j.get("url")
+    if incoming_url:
+        row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
+                           "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], incoming_url, j["job_id"])).fetchone()
+    else:
+        row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
     if row and row["job_id"] != j["job_id"]:
         # same advert URL already stored under another id (e.g. a board's API and its alert emails id the same
         # job differently): refresh that row instead of tripping the UNIQUE(url) constraint

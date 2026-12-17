@@ -4,7 +4,7 @@ Nothing here submits anything. Legwork prepares the form; the person reviews and
 """
 from __future__ import annotations
 
-from . import apply_queue
+from . import apply_queue, ui
 from .ui import e
 
 STAR = '<svg viewBox="0 0 16 16"><use href="#jh-i-star"/></svg>'
@@ -162,8 +162,9 @@ def _item(it: dict, extra: bool = False) -> str:
         links.append(f'<a class="jh-link" href="/pdf/{e(jid)}" target="_blank" rel="noopener">CV (PDF)</a>')
         links.append(f'<a class="jh-link" href="/cv/{e(jid)}">CV (DOCX)</a>')
         links.append(f'<a class="jh-link" href="/cover/{e(jid)}">Cover letter</a>')
-    if it.get("url"):
-        links.append(f'<a class="jh-link" href="{e(it["url"])}" target="_blank" rel="noopener">Open advert</a>')
+    advert_url = ui.safe_href(it.get("url"))
+    if advert_url:
+        links.append(f'<a class="jh-link" href="{advert_url}" target="_blank" rel="noopener">Open advert</a>')
     if links:
         out.append('<div class="aq-links">' + "".join(links) + "</div>")
     if st == "ready" and it.get("answers"):
@@ -248,8 +249,9 @@ def prepared_section(c=None) -> str:
         if note:
             parts.append(f'<p class="rs-note">{e(note)}</p>')
         parts.append('<div class="rs-actions">')
-        if str(app.get("url") or "").startswith(("http://", "https://")):
-            parts.append(f'<a class="btn" href="{e(app["url"])}" target="_blank" rel="noopener">Open</a>')
+        advert_url = ui.safe_href(app.get("url"))
+        if advert_url:
+            parts.append(f'<a class="btn" href="{advert_url}" target="_blank" rel="noopener">Open</a>')
         jid = str(app.get("job_id") or "")
         if jid:
             parts.append(f'<button type="button" class="btn primary" data-ready-action="applied" data-job="{e(jid)}">I submitted it</button>')

@@ -3,12 +3,34 @@ import datetime as dt
 import hashlib
 import html
 import re
+from urllib.parse import urlsplit
 
 from . import studio_theme
 
 FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
          '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
          '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">')
+
+
+def safe_href(value: str | None, allow_relative: bool = False) -> str:
+    """An attribute-escaped http(s) URL for an ``href``, or "" when it is not safe to link.
+
+    Every page that links a job / company / apply URL goes through this: ``javascript:``, ``data:``,
+    ``vbscript:`` (any case, any surrounding whitespace or control characters) and scheme-less values give
+    no link. ``allow_relative`` also admits same-origin paths such as ``/pdf/<id>`` (never ``//host``)."""
+    raw = str(value or "").strip()
+    if not raw or any(ord(ch) < 32 or ch == "\\" for ch in raw):
+        return ""
+    if allow_relative and raw.startswith("/") and not raw.startswith("//"):
+        return e(raw)
+    try:
+        parsed = urlsplit(raw)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+            return ""
+    except ValueError:
+        return ""
+    return e(raw)
+
 
 CSS = r"""
 :root{--sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}

@@ -57,10 +57,13 @@ ORDER = {"offer": 0, "interview": 1, "assessment": 2, "screening": 3, "prepared"
 def render_cvslot(jid, st):
     st = st or {}
     if st.get("draft") == "done" and st.get("cv_url"):
-        return (f'<span class="cv-ready-state" role="status">CV ready - </span>'
-                f'<a class="cv-ready" aria-label="Open PDF" href="{e(st["cv_url"])}" target="_blank" rel="noopener">Open PDF</a>'
-                + (f' / <a class="cv-ready-docx" aria-label="Open DOCX" href="{e(st["cv_docx"])}">DOCX</a>'
-                   if st.get("cv_docx") else ""))
+        pdf_url = ui.safe_href(st.get("cv_url"), allow_relative=True)
+        docx_url = ui.safe_href(st.get("cv_docx"), allow_relative=True)
+        if pdf_url:
+            return (f'<span class="cv-ready-state" role="status">CV ready - </span>'
+                    f'<a class="cv-ready" aria-label="Open PDF" href="{pdf_url}" target="_blank" rel="noopener">Open PDF</a>'
+                    + (f' / <a class="cv-ready-docx" aria-label="Open DOCX" href="{docx_url}">DOCX</a>'
+                       if docx_url else ""))
     if st.get("draft") in ("queued", "doing"):
         created = st.get("draft_created_at")
         timed_out = False
@@ -293,14 +296,16 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         also = _dupes.also_on(j, SRC)
         alsochip = (f'<span class="tg" title="Also listed on {e(", ".join(also))}">also on: {e(", ".join(also[:3]))}</span>'
                     if also else "")
-        eurl = e(j.get("url") or "#")
         etitle = e(j.get("title") or "Role")
+        eurl = ui.safe_href(j.get("url"))
+        job_link = f'<a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a>' if eurl else f'<span class="tt">{etitle}</span>'
+        open_link = f'<a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>' if eurl else ''
         ework = e(j["workstyle"])
         qstr = e((str(j.get("title") or "") + " " + str(j.get("company") or "") + " " + str(j.get("location") or "")).lower())
         rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-rank="{j.get('_ranking_score', j.get('score', 0))}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
  <td class="r mono" title="{e(bdt)}"><span class="role-likelihood" title="{e(likelihood_tip)}">{e(label)}</span></td>
- <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
+ <td class="role"><div class="trunc">{job_link} <span class="dimmer">{meta}</span></div>
   <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}{legitimacy_chip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
  <td class="mono r factors-col" title="{e(bdt)}">{e(factors_display)}</td>
  <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
@@ -308,7 +313,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
   <span class="coverslot" data-job="{ejid}">{render_coverslot(jid, st)}</span>
   <span class="qslot" data-job="{ejid}">{_render_queueslot(jid, qstates.get(jid))}</span>
   <span class="applyslot" data-job="{ejid}">{render_apply(jid, st)}</span>
-  <a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
+  {open_link}
   <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button>
   {block_button}</span></td></tr>""")
 
@@ -354,7 +359,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         url = a.get("url") or ""
         title = e(a.get("title") or "Role")
         cls = "tt" if kind == "live" else "tt quietlink"
-        link = f'<a class="{cls}" href="{e(url)}" target="_blank" rel="noopener">{title}</a>' if url.startswith("http") else f'<span class="{cls}">{title}</span>'
+        safe_url = ui.safe_href(url)
+        link = f'<a class="{cls}" href="{safe_url}" target="_blank" rel="noopener">{title}</a>' if safe_url else f'<span class="{cls}">{title}</span>'
         age_fade = f' style="opacity:{max(.5, 1 - max(0, k - len(live)) * .05):.2f}"' if kind == "wait" else ""
         quiet_row = (' class="closedrow" hidden' if kind == "closed" else
                      ' class="olderrow" hidden' if kind == "wait" and k >= len(live) + 8 else "")

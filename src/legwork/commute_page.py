@@ -13,6 +13,7 @@ import json
 import math
 import re
 
+from . import ui
 from .ui import e
 from . import commute
 
@@ -201,10 +202,10 @@ def _table(rows, empty) -> str:
     for r in rows:
         v = commute.verdict_key(r.get("verdict"))
         chip = f'<span class="chip {VERDICT_CHIP.get(v, "c-gray")}"><i></i>{e(VERDICT_LABEL.get(v, v))}</span>'
-        url = str(r.get("url") or "")
+        safe_url = ui.safe_href(r.get("url"))
         title = e(r.get("title") or "Role")
-        link = (f'<a class="tt" href="{e(url)}" target="_blank" rel="noopener">{title}</a>'
-                if url.startswith("http") else f'<span class="tt">{title}</span>')
+        link = (f'<a class="tt" href="{safe_url}" target="_blank" rel="noopener">{title}</a>'
+                if safe_url else f'<span class="tt">{title}</span>')
         body.append(
             f'<tr><td>{chip}</td><td class="trunc">{link} <span class="dimmer">{e(r.get("company") or "")}</span></td>'
             f'<td class="trunc">{e(r.get("place") or "—")}</td>'

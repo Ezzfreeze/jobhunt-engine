@@ -240,10 +240,16 @@ def _as_text(fragment):
 
 
 def clean_url(url):
-    """Drop tracking query params (and the fragment) from a job link; keep real ones like jobid."""
+    """Drop tracking query params (and the fragment) from a safe HTTP(S) job link."""
     if not url:
         return ""
     u = htmlmod.unescape(str(url).strip())
+    try:
+        parts = urlsplit(u)
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc or not parts.hostname:
+            return ""
+    except ValueError:
+        return ""
     try:
         from .email_ingest import indeed_job_url
         normalized = indeed_job_url(u)
@@ -251,7 +257,6 @@ def clean_url(url):
             return normalized
     except Exception:
         pass
-    parts = urlsplit(u)
     kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
             if not (TRACKING_RE.search(k) or k.lower() in TRACKING_PARAMS)]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), ""))
@@ -266,6 +271,8 @@ def is_job_url(url):
         return False
     try:
         parts = urlsplit(str(url).strip())
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc or not parts.hostname:
+            return False
     except ValueError:
         return False
     target = parts.path + ("?" + parts.query if parts.query else "")

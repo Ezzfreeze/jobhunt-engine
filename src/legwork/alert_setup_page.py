@@ -7,7 +7,7 @@ goes through ui.e before it reaches the HTML.
 """
 from __future__ import annotations
 
-from . import alert_setup
+from . import alert_setup, ui
 from .ui import e
 
 INTRO = ("Alerts are free and within each site's terms. Sign in, open each link, click Create alert. "
@@ -35,10 +35,11 @@ CSS = r"""
 def _link_row(link):
     tag = "Remote" if link["remote"] else "Local"
     cls = "chip c-blue" if link["remote"] else "chip c-gray"
+    safe_url = ui.safe_href(link.get("url"))
+    query = (f'<a class="tt" href="{safe_url}" target="_blank" rel="noopener">{e(link["query"])}</a>'
+             if safe_url else f'<span class="tt">{e(link["query"])}</span>')
     return ('<div class="al-link"><span class="' + cls + '">' + e(tag) + '</span>'
-            '<a class="tt" href="' + e(link["url"]) + '" target="_blank" rel="noopener">'
-            + e(link["query"]) + '</a>'
-            '<span class="mono u" title="' + e(link["url"]) + '">' + e(link["url"]) + '</span></div>')
+            + query + '<span class="mono u" title="' + e(link["url"]) + '">' + e(link["url"]) + '</span></div>')
 
 
 def _card(group):
@@ -56,11 +57,13 @@ def _card(group):
         meta = maxnote + " Alert sender address not confirmed - check your first alert email."
     rows = "".join(_link_row(l) for l in group["links"])
     plural = "s" if n != 1 else ""
+    safe_site_url = ui.safe_href(s.get("url"))
+    site_action = ('<a class="btn sm" href="' + safe_site_url + '" target="_blank" rel="noopener">'
+                   'Open ' + e(s["name"]) + ' &#8599;</a>') if safe_site_url else ''
     return ('<section class="panel al-card">'
             '<div class="ph"><h2>' + e(s["name"]) + '</h2>'
             '<span class="sub">' + str(n) + ' link' + plural + '</span>'
-            '<div class="tools"><a class="btn sm" href="' + e(s["url"]) + '" target="_blank" rel="noopener">'
-            'Open ' + e(s["name"]) + ' &#8599;</a></div></div>'
+            '<div class="tools">' + site_action + '</div></div>'
             '<div class="al-body"><p class="al-how">' + e(s["howto"]) + '</p>'
             '<p class="al-meta">' + e(meta) + '</p>' + rows + '</div></section>')
 
