@@ -58,7 +58,7 @@ CSS = """
 #ready-submit .rs-actions .btn{min-height:30px;padding:3px 12px}
 #ready-submit .rs-pref{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray-900);margin:0}
 .hero-notify{display:inline-flex;margin-top:10px}
-.hero-notify .rs-pref{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--gray-900);margin:0}
+.hero-notify .rs-pref{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--hero-muted,var(--gray-900));margin:0}
 .btn.queuebtn.on{background:var(--gray-200);color:var(--blue-900)}
 .btn.queuebtn.on svg{fill:currentColor}
 """

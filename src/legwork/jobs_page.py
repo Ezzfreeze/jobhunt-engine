@@ -57,12 +57,27 @@ ORDER = {"offer": 0, "interview": 1, "assessment": 2, "screening": 3, "prepared"
 def render_cvslot(jid, st):
     st = st or {}
     if st.get("draft") == "done" and st.get("cv_url"):
-        docx = f'<a class="lnk mono" href="{e(st["cv_docx"])}" title="Editable DOCX">docx</a>' if st.get("cv_docx") else ""
-        return (f'<a class="btn xs icon ghost done" href="{e(st["cv_url"])}" target="_blank" rel="noopener" title="Tailored CV ready - open it">'
-                f'{DOC}</a>')
-    if st.get("draft") == "queued":
-        return f'<span class="btn xs icon ghost busy" title="Building your CV - a few seconds">{DOC}</span>'
-    return f'<button class="btn xs icon ghost draftcv" data-job="{e(jid)}" title="Draft a tailored CV (Claude does it next session)">{DOC}</button>'
+        return (f'<span class="cv-ready-state" role="status">CV ready - </span>'
+                f'<a class="cv-ready" aria-label="Open PDF" href="{e(st["cv_url"])}" target="_blank" rel="noopener">Open PDF</a>'
+                + (f' / <a class="cv-ready-docx" aria-label="Open DOCX" href="{e(st["cv_docx"])}">DOCX</a>'
+                   if st.get("cv_docx") else ""))
+    if st.get("draft") in ("queued", "doing"):
+        created = st.get("draft_created_at")
+        timed_out = False
+        try:
+            age = (dt.datetime.now() - dt.datetime.fromisoformat(str(created)[:19])).total_seconds()
+            timed_out = age >= 20
+        except (TypeError, ValueError):
+            pass
+        if timed_out:
+            return (f'<span class="cv-error" role="status">Taking longer than usual</span> '
+                    f'<button class="btn xs draftcv" data-job="{e(jid)}">Retry</button>')
+        return '<span class="btn xs icon ghost busy" title="Building your CV - a few seconds">Building CV…</span>'
+    if st.get("draft") == "failed":
+        reason = st.get("draft_error") or "The CV could not be built."
+        return (f'<span class="cv-error" role="status">{e(reason)}</span> '
+                f'<button class="btn xs draftcv" data-job="{e(jid)}">Retry CV</button>')
+    return f'<button class="btn xs draftcv" data-job="{e(jid)}" title="Draft a tailored CV">Draft CV</button>'
 
 
 LETTER = '<svg viewBox="0 0 16 16"><use href="#jh-i-letter"/></svg>'
@@ -79,7 +94,8 @@ def render_coverslot(jid, st):
         return f'<a class="btn xs icon ghost done" href="/cover/{e(jid)}" title="{e(tip)}">{LETTER}</a>'
     tip = "Write a cover letter (your AI drafts, a second pass checks every claim)" if s != "failed" else (
         "The last attempt failed - click to try again")
-    return f'<button class="btn xs icon ghost coverbtn" data-job="{e(jid)}" title="{tip}">{LETTER}</button>'
+    error = f'<span class="cv-error" role="status">{e(c.get("error") or "The cover letter could not be written.")}</span> ' if s == "failed" else ""
+    return error + f'<button class="btn xs coverbtn" data-job="{e(jid)}" title="{tip}">{"Retry letter" if s == "failed" else "Write letter"}</button>'
 
 
 def render_queueslot(jid, state=None):

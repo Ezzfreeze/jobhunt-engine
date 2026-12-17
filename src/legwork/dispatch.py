@@ -32,6 +32,7 @@ from pathlib import Path
 from . import automation, paths
 
 BUSY_MINUTES = 45        # a dispatched task counts as busy for this long unless finished
+STUCK_TASK_MINUTES = max(1, int(os.environ.get("LEGWORK_STUCK_TASK_MINUTES", "45")))
 BACKOFF_MINUTES = 10     # pause after a failed hand-off
 WORKERS = ("claude", "codex", "gemini", "antigravity")   # can run tools unattended
 _lock = threading.Lock()
@@ -230,8 +231,43 @@ def _wrapper(exe: str) -> bool:
 
 
 # ------------------------------------------------------------------ queue
+def reap_stuck_tasks(c, now_dt=None):
+    """Fail hand-offs whose worker died or whose AI session exceeded the recovery cap."""
+    now_dt = now_dt or dt.datetime.now()
+    cutoff = (now_dt - dt.timedelta(minutes=STUCK_TASK_MINUTES)).replace(microsecond=0)
+    tasks = c.execute("SELECT * FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
+                      "ORDER BY task_id").fetchall()
+    cleared = []
+    for task in tasks:
+        task_id = int(task['task_id'])
+        proc = _popen.get(task_id)
+        try:
+            dead = proc is not None and proc.poll() is not None
+        except Exception:
+            dead = False
+        try:
+            updated = dt.datetime.fromisoformat(task['updated_at'])
+            if updated.tzinfo is not None and cutoff.tzinfo is None:
+                updated = updated.replace(tzinfo=None)
+            expired = updated <= cutoff
+        except (TypeError, ValueError):
+            expired = True
+        if not dead and not expired:
+            continue
+        note = "Stuck task cleared: AI session ended without reporting back"
+        cur = c.execute("UPDATE agent_tasks SET status='failed', result=?, updated_at=? "
+                        "WHERE task_id=? AND status='doing'", (note, now_dt.replace(microsecond=0).isoformat(), task_id))
+        if cur.rowcount:
+            c.commit()
+            automation.log_run(c, run_key(task), None, None, note, "failed", "dashboard -> ai")
+            cleared.append(task_id)
+        if dead:
+            _popen.pop(task_id, None)
+    return cleared
+
+
 def busy(c):
-    cutoff = (dt.datetime.now() - dt.timedelta(minutes=BUSY_MINUTES)).replace(microsecond=0).isoformat()
+    cutoff = (dt.datetime.now() - dt.timedelta(minutes=STUCK_TASK_MINUTES)).replace(microsecond=0).isoformat()
     return c.execute("SELECT task_id FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
                      "AND updated_at>=?", (cutoff,)).fetchone()
 
@@ -564,13 +600,23 @@ def status() -> list[dict]:
                                        "WHERE status IN ('queued','doing') ORDER BY task_id")]
 
 
+def poll_once(now_dt=None, runner=None):
+    """Recover ended hand-offs, then dispatch queued work. Split out for deterministic tests."""
+    c = conn()
+    try:
+        reap_stuck_tasks(c, now_dt=now_dt)
+    finally:
+        c.close()
+    return kick(runner=runner)
+
+
 def poller(interval: int = 60):
-    """Background loop for `legwork serve`: picks up anything queued while the AI was busy."""
+    """Background loop for `legwork serve`: recover stale tasks and hand off queued work."""
     def loop():
         import time
         while True:
             try:
-                kick()
+                poll_once()
             except Exception:
                 pass
             time.sleep(interval)

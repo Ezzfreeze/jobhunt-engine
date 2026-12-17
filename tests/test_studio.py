@@ -60,6 +60,41 @@ def test_advert_is_text():
     assert json.loads(re.search(r'id="studio-data">(.*?)</script>', page)[1])['roles'][0]['description'] == example
 
 
+def test_reason_panel_does_not_use_a_gap_dump_as_the_likelihood_explanation():
+    from legwork.studio import reason_panel
+
+    panel = reason_panel({
+        "reasons": ["Likelihood 75% — have: Strong operations planning; detailed controls; gaps: no rail knowledge (desirable), No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers, No specific Airtable experience (desirable, though strong on comparable databases and job systems) (read full advert: relevant operations background)"],
+        "likelihood": 64,
+        "is_read": True,
+    })
+
+    assert panel["verdict"] == "Strong operations planning · no rail knowledge"
+    assert "No direct experience" not in panel["verdict"]
+
+
+def test_reason_panel_splits_parenthetical_desirable_tags_and_shortens_chips():
+    from legwork.studio import reason_panel
+
+    panel = reason_panel({
+        "reasons": ["Likelihood 75% — have: Supervising contractor teams (Network Construction Supervisor at ExampleCo), Strong spreadsheets and operational systems (Excel, SQL, SharePoint), Documentation and audit-ready records; gaps: No railway signalling knowledge (desirable), No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers, No specific Airtable experience (desirable, though strong on comparable databases and job systems) (read full advert: operations fit)"],
+        "likelihood": 75,
+        "is_read": True,
+    })
+
+    assert panel["haves"][0]["text"] == "Supervising contractor teams"
+    assert "Network Construction Supervisor" in panel["haves"][0]["title"]
+    assert panel["haves"][1]["text"] == "Strong spreadsheets and operational systems"
+    assert len(panel["haves"]) == 3
+    assert panel["gaps"][0]["text"] == "No railway signalling knowledge"
+    assert panel["gaps"][1]["text"] == "No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers"
+    assert panel["gaps"][2]["text"] == "No specific Airtable experience"
+    assert panel["gap_tags"] == ["desirable", "", "desirable"]
+    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
+    assert panel["more_haves"] == 0 and panel["more_gaps"] == 0
+    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
+
+
 def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
     """Studio must not undo advert reading: read roles first, unread ones labelled, and every card can be skipped."""
     from legwork.paths import resource
@@ -71,6 +106,81 @@ def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
     assert "Ranking factors:" in js
     assert "nfm jh-nfm" in js and "dataset.job = j.id" in js  # reuses the board's Not-for-me popup
     assert "new MutationObserver(() => route())" in js       # skipped roles vanish from Studio
+
+
+def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
+    from legwork.paths import resource
+
+    js = resource("studio.js").read_text(encoding="utf-8")
+    css = resource("studio.css").read_text(encoding="utf-8")
+    svg = resource("coast.svg").read_text(encoding="utf-8")
+    assert "Late one - the board will still be here in the morning" in js
+    assert "Late night" in js and "Good ' + period" in js
+    assert "setTimeout(() => {" in js and "updateHeroAtNextHour();" in js
+    assert "prefers-reduced-motion" in css
+    assert ".jh-more-toggle" in js and "items.length - limit" in js
+    assert ".jh-gap-tag" in css
+
+    for period in ("dawn", "morning", "afternoon", "evening", "night"):
+        assert f"data-time-period={period}" in css
+        assert f"data-theme=dark] #studio .coastal[data-time-period={period}]" in css
+    for part in ("sky", "sun", "moon", "stars", "clouds", "water", "far-hill", "trees-far",
+                 "lighthouse", "lighthouse-beam"):
+        assert f"class=\"coast-{part}" in svg
+    for part in ("sky", "sun", "moon", "star", "cloud", "water", "far-hill", "tree", "lighthouse", "beam"):
+        assert f"--coast-{part}" in css
+    assert "1.2s" in css
+    assert "opacity:0" in css and "opacity:1" in css
+
+    client = chat_server(chat_on=False)
+    status, raw = client.get("/")
+    assert status == 200
+    assert b"data-time-period" in raw
+
+
+def test_cv_slots_show_ready_files_failure_reason_and_retry_timeout():
+    from legwork import jobs_page, app, db
+
+    ready = jobs_page.render_cvslot("job-1", {
+        "draft": "done", "cv_url": "/pdf/job-1", "cv_docx": "/cv/job-1",
+    })
+    assert 'href="/pdf/job-1"' in ready and 'href="/cv/job-1"' in ready
+    assert '>CV ready - </span>' in ready and '>Open PDF</a>' in ready
+    failed = jobs_page.render_cvslot("job-1", {"draft": "failed", "draft_error": "PDF renderer is unavailable"})
+    assert "PDF renderer is unavailable" in failed and "Retry" in failed and "draftcv" in failed
+    building = jobs_page.render_cvslot("job-1", {"draft": "queued"})
+    assert "Building your CV" in building
+    old = (jobs_page.dt.datetime.now() - jobs_page.dt.timedelta(seconds=21)).isoformat(timespec="seconds")
+    timed_out = jobs_page.render_cvslot("job-1", {"draft": "doing", "draft_created_at": old})
+    assert "Taking longer than usual" in timed_out and ">Retry</button>" in timed_out
+    recent = jobs_page.render_cvslot("job-1", {
+        "draft": "doing", "draft_created_at": jobs_page.dt.datetime.now().isoformat(timespec="seconds"),
+    })
+    assert "Building CV" in recent
+
+
+def test_state_poll_passes_task_error_and_creation_time_to_cv_slot(home):
+    from legwork import app, db, demo
+
+    demo.build(home)
+    conn = db.init_db()
+    job = dict(conn.execute("SELECT * FROM jobs ORDER BY score DESC LIMIT 1").fetchone())
+    task_id = db.enqueue_task(conn, job["job_id"], "draft_cv")
+    db.set_task(conn, task_id, "failed", "renderer stopped")
+    scored = [dict(job, reasons=[], score=job.get("score") or 0)]
+    state = app.build_state(conn, scored, prefs={"candidate": {"name": "Alex Morgan"}})[job["job_id"]]
+    rendered = app.state_html(scored, {job["job_id"]: state}, c=conn)[job["job_id"]]["cvslot"]
+    assert "renderer stopped" in rendered and "Retry CV" in rendered
+    conn.close()
+
+
+def test_cover_letter_failure_slot_exposes_reason_and_retry():
+    from legwork import jobs_page
+
+    rendered = jobs_page.render_coverslot("job-1", {
+        "cover": {"state": "failed", "error": "No provider is configured"},
+    })
+    assert "No provider is configured" in rendered and "coverbtn" in rendered
 
 
 def test_legwork_entrypoint_and_dashboard_brand(chat_server):

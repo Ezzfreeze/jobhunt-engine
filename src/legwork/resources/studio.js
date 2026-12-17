@@ -123,15 +123,41 @@
     return wrap
   }
 
-  function today() {
+  function updateHero() {
     const now = new Date();
+    const hour = now.getHours();
+    const period = hour < 5 || hour >= 22 ? 'night' : hour < 7 ? 'dawn' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+    const copy = period === 'night'
+      ? hour >= 22 ? 'Late one - the board will still be here in the morning.' : 'A quiet moment to plan for tomorrow.'
+      : period === 'dawn' ? 'A gentle start before the day begins.'
+      : period === 'morning' ? 'A fresh start for the roles ahead.'
+      : period === 'afternoon' ? 'Take the next step at your own pace.'
+      : 'Wind down with a clear view of what is next.';
+    const greeting = period === 'night' ? 'Late night' : period === 'dawn' ? 'Good morning' : 'Good ' + period;
+    $('greeting').textContent = greeting + (first ? ', ' + first + '.' : '.');
+    $('jh-welcome').textContent = copy;
+    $('jh-summary').dataset.hasParts = '1';
+    document.querySelector('.coastal').dataset.timePeriod = period;
+    document.documentElement.dataset.heroPeriod = period;
     $('jh-date').textContent = now.toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long'
+      weekday: 'long', day: 'numeric', month: 'long'
     });
-    $('greeting').textContent = 'Good ' + (now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening');
-    if (first) $('greeting').textContent += ', ' + first + '.';
+  }
+
+  function updateHeroAtNextHour() {
+    clearTimeout(window.__legworkHeroTimer);
+    const now = new Date();
+    const nextHour = new Date(now);
+    nextHour.setHours(now.getHours() + 1, 0, 0, 25);
+    window.__legworkHeroTimer = setTimeout(() => {
+      updateHero();
+      updateHeroAtNextHour();
+    }, Math.max(1000, nextHour.getTime() - now.getTime()));
+  }
+
+  function today() {
+    updateHero();
+    updateHeroAtNextHour();
     const live = roles.filter((j, i) => rows[i].isConnected);
     // Same bands as score.likelihood_sort_key: strong reads, then unread estimates, then weak reads.
     const band = j => j.is_read ? ((j.likelihood ?? -1) >= 40 ? 0 : 2) : 1;
@@ -208,22 +234,37 @@
     if (rp) {
       if (rp.adjusted) why.append(el('small', 'jh-adj', `AI read ${rp.raw}% · adjusted to ${rp.shown}% from your track record`));
       else if (!j.is_read) why.append(el('small', 'jh-adj', 'Estimate from keywords until the advert is read'));
-      if (rp.verdict) why.append(el('span', 'jh-verdict', rp.verdict));
+      if (rp.reason_line) why.append(el('span', 'jh-verdict', rp.reason_line));
     } else {
       why.append(el('span', 'jh-verdict', [j.why, factorText].filter(Boolean).join(' · ')));
     }
     fit.append(headline, why);
     r.append(head, el('h2', '', j.title), info, fit);
     if (rp) {
-      const group = (label, items, cls) => {
+      const group = (label, items, cls, tags = []) => {
         if (!items || !items.length) return;
         const g = el('div', 'jh-chips ' + cls);
         g.append(el('b', '', label));
-        for (const t of items) g.append(el('span', 'jh-chip', t));
+        const visible = 4;
+        const render = limit => {
+          g.querySelectorAll('.jh-chip,.jh-gap-tag,.jh-more-toggle').forEach(node => node.remove());
+          items.slice(0, limit).forEach((item, index) => {
+            const chip = el('span', 'jh-chip', item.text || item);
+            if (item.title) chip.title = item.title;
+            g.append(chip);
+            if (tags[index]) g.append(el('span', 'jh-gap-tag', tags[index]));
+          });
+          if (items.length > limit) {
+            const expanded = limit > visible;
+            const buttonText = expanded ? '− Show fewer' : `+ ${items.length - limit} more`;
+            g.append(button(buttonText, () => render(expanded ? visible : items.length), 'jh-more-toggle'));
+          }
+        };
+        render(visible);
         r.append(g)
       };
       group('You have', rp.haves, 'have');
-      group('Gaps', rp.gaps, 'gap');
+      group('Gaps', rp.gaps, 'gap', rp.gap_tags);
       group('Red flags', rp.red_flags, 'flag');
       const det = el('details', 'jh-details');
       det.append(el('summary', '', 'Details'));

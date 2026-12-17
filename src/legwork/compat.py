@@ -22,6 +22,7 @@ LEGACY_IMAP_PASSWORD_ENV = LEGACY_PREFIX + "IMAP_PASSWORD"
 LEGACY_MUTATION_HEADER = "X-JobHunt"
 LEGACY_TOKEN_HEADER = "X-JobHunt-Token"
 LEGACY_TASK_NAME = "JobHunt Engine Daily"  # previous Windows task identifier; remove during migration
+LEGACY_RUN_PREFIX = "JobHunt"  # previous product name in historical run.log lines
 
 
 def apply_env_fallbacks(environ=None) -> set[str]:

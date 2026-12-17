@@ -248,6 +248,32 @@ def test_instant_cv_draft_builds_and_logs(demo):
     assert _runs("cv_draft")[-1]["status"] == "ok"
 
 
+def test_server_restart_recovers_queued_and_doing_local_drafts(demo, monkeypatch):
+    from legwork import app, cover_page
+
+    queued_cv = db.enqueue_task(demo.c, demo.job, "draft_cv")
+    doing_cover = db.enqueue_task(demo.c, demo.job, "cover_letter")
+    db.set_task(demo.c, doing_cover, "doing")
+    apply_task = db.enqueue_task(demo.c, demo.job, "apply")
+    started = []
+
+    class FakeThread:
+        def __init__(self, *, target, args=(), kwargs=None, daemon=None):
+            self.target, self.args = target, args
+            started.append((target, args))
+        def start(self):
+            pass
+
+    monkeypatch.setattr(app.threading, "Thread", FakeThread)
+    monkeypatch.setattr(app, "build_cv_now", lambda *args: None)
+    monkeypatch.setattr(cover_page, "_write", lambda *args: None)
+    assert app.recover_local_tasks() == 2
+    assert {args[0] for _target, args in started} == {queued_cv, doing_cover}
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (apply_task,)).fetchone()[0] == "queued"
+
+    assert {target for target, _args in started} == {app.build_cv_now, cover_page._write}
+
+
 def test_action_automations_are_never_stale(demo):
     c = automation.conn()
     old = (dt.datetime.now() - dt.timedelta(days=30)).replace(microsecond=0).isoformat()
