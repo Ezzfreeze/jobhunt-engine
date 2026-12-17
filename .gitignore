@@ -1,4 +1,4 @@
-# personal data - lives in ~/.jobhunt by default, but never commit it if you point JOBHUNT_HOME here
+# personal data - lives in ~/.legwork by default, but never commit it if you point LEGWORK_HOME here
 data/
 reports/
 cv/

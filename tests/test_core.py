@@ -1,6 +1,6 @@
 import json
 
-from jobhunt import cli, db, paths, score, tools
+from legwork import cli, db, paths, score, tools
 
 
 def test_paths_follow_env(home):
@@ -67,7 +67,7 @@ def test_cv_import_never_invents(home, tmp_path):
     cv = tmp_path / "cv.txt"
     cv.write_text("Jo Bloggs\njo@example.com\n\nWarehouse Supervisor - Acme Logistics  Jan 2020 - Present\n"
                   "- Led a shift of 12\n- Ran daily huddles\n\nSkills: Excel, SQL, health and safety\n", encoding="utf-8")
-    from jobhunt import cvimport
+    from legwork import cvimport
     res = cvimport.import_cv(cv)
     content = json.loads(paths.cv_content_path().read_text(encoding="utf-8"))
     exp = content["variants"]["dream"]["experience"]

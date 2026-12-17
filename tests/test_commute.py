@@ -1,13 +1,13 @@
 """Commute check: parsing office days, the verdicts, the pre-read skip and the /commute page.
 
-No network and no real JobHunt home: the database tests use an in-memory SQLite database built from
-the real schema, and the CLI test points JOBHUNT_HOME at a throwaway directory under pytest's temp
+No network and no real Legwork home: the database tests use an in-memory SQLite database built from
+the real schema, and the CLI test points LEGWORK_HOME at a throwaway directory under pytest's temp
 dir. Advert text in the page test is deliberately hostile HTML so the escaping is checked.
 """
 import json
 import sqlite3
 
-from jobhunt import advert_read, commute, score
+from legwork import advert_read, commute, score
 
 PREFS = {
     "location": {
@@ -371,7 +371,7 @@ def test_needs_browser_list_and_coverage_ignore_too_far():
     c.commit()
     p = prefs()
     # needs_browser_list() opens the shared home database by default, so the in-memory one has to
-    # be handed to it explicitly (like coverage() below) - otherwise it reads a real ~/.jobhunt.
+    # be handed to it explicitly (like coverage() below) - otherwise it reads a real ~/.legwork.
     assert "bham" not in {j["job_id"] for j in advert_read.needs_browser_list(limit=0, prefs=p, c=c)}
     assert advert_read.needs_browser_list(limit=0, prefs=p, c=c) == []   # the only blocked one is too far
     assert advert_read.coverage(prefs=p, c=c)["unread"] == 3             # the other three, not the too-far one
@@ -379,7 +379,7 @@ def test_needs_browser_list_and_coverage_ignore_too_far():
 
 # ------------------------------------------------------------------ the /commute page
 def test_commute_page_escapes_advert_text():
-    from jobhunt import commute_page
+    from legwork import commute_page
     c = _cand_db()
     # a hostile advert: the title is rendered on the page, the description must never be
     c.execute("UPDATE jobs SET title=?, description=? WHERE job_id='bham'",
@@ -399,7 +399,7 @@ def test_commute_page_escapes_advert_text():
 
 
 def test_commute_route_and_nav_are_registered():
-    from jobhunt import ui
+    from legwork import ui
     assert "commute" in [k for k, _href, _label, _ic in ui.NAV]
     assert "/commute" in [href for _k, href, _l, _i in ui.NAV]
     assert ui.ICONS["commute"].startswith("<svg")
@@ -408,8 +408,8 @@ def test_commute_route_and_nav_are_registered():
 
 
 def test_cli_commute_prints_verdicts(tmp_path, monkeypatch):
-    from jobhunt import cli, db
-    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path / "home"))
+    from legwork import cli, db
+    monkeypatch.setenv("LEGWORK_HOME", str(tmp_path / "home"))
     c = db.init_db()
     c.execute("INSERT INTO jobs (job_id, source, title, company, location, workstyle, description, "
               "score, excluded, status, first_seen) VALUES ('bham','seed','Process Analyst','Acme Ltd',"
@@ -423,8 +423,8 @@ def test_cli_commute_prints_verdicts(tmp_path, monkeypatch):
 
 
 def test_cli_commute_json_output(tmp_path, monkeypatch, capsys):
-    from jobhunt import cli, db
-    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path / "home"))
+    from legwork import cli, db
+    monkeypatch.setenv("LEGWORK_HOME", str(tmp_path / "home"))
     c = db.init_db()
     c.execute("INSERT INTO jobs (job_id, source, title, company, location, workstyle, description, "
               "score, excluded, status, first_seen) VALUES ('bham','seed','Process Analyst','Acme Ltd',"

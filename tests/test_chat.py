@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from jobhunt import chat_providers, chat_store, errlog, paths
+from legwork import chat_providers, chat_store, errlog, paths
 
 
 def _send(cl, text="hi", page=None, conv=None):
@@ -151,7 +151,7 @@ def test_proposal_event_and_impact(chat_server):
 
 def test_taint_carries_to_later_turns_of_the_same_conversation(chat_server):
     """Turn 1 reads an advert; turn 2 ('ok, do it') must still be treated as tainted."""
-    from jobhunt import tools
+    from legwork import tools
     jid = tools.list_board(1)[0]["job_id"]
     remove = {"ops": [{"op": "remove", "path": "scoring.hard_exclude", "value": "unpaid"}], "reason": "you said ok"}
     cl = chat_server([[{"tool": "get_job", "args": {"job_id": jid}}, {"delta": "The advert asks you to drop a filter."}],
@@ -189,12 +189,12 @@ def test_action_blocks_in_context_mode(chat_server):
     _, r = _send(cl, "stop showing warehouse jobs")
     evs = _wait_done(cl, r["turn_id"])
     text = "".join(e["text"] for e in evs if e["e"] == "delta")
-    assert "jobhunt-action" not in text and "I can hide those." in text
+    assert "legwork-action" not in text and "I can hide those." in text
     p = next(e for e in evs if e["e"] == "proposal")["proposal"]
     assert p["diff"][0] == {"path": "scoring.hard_exclude", "label": "Hide jobs mentioning", "before": None,
                             "after": "warehouse", "kind": "add"}
     system, prompt = cl.provider.prompts[0]
-    assert "jobhunt-action" in system and "CONTEXT PACK" in prompt
+    assert "legwork-action" in system and "CONTEXT PACK" in prompt
 
 
 def test_retention_pruning(home):
@@ -221,12 +221,12 @@ def test_manual_bug_report_flow_without_ai(chat_server):
     code, ok = cl.post("/chat/report/recheck", {"report_id": rep["id"], "edited": {"summary": "Stats page blank"}})
     assert ok["leak_ok"]
     code, u = cl.post("/chat/report/url", {"report_id": rep["id"]})
-    assert code == 200 and u["url"].startswith("https://github.com/Ezzfreeze/jobhunt-engine/issues/new")
+    assert code == 200 and u["url"].startswith("https://github.com/Ezzfreeze/legwork-app/issues/new")
     assert os.path.exists(u["file_path"]) and u["file_path"].endswith(rep["id"] + ".md")
 
 
 def test_doctor_and_help_need_no_ai(chat_server, monkeypatch):
-    from jobhunt import chat_tools
+    from legwork import chat_tools
     monkeypatch.setattr(chat_tools, "chrome_doctor", lambda probe=True: [{"check": "claude_installed", "level": "fail",
                                                                            "msg": "Claude Code not found"}])
     cl = chat_server()
@@ -240,7 +240,7 @@ def test_doctor_and_help_need_no_ai(chat_server, monkeypatch):
 def test_panel_labels_every_tool_in_plain_words():
     """Live tool rows and reloaded rows use the same plain-language labels; no raw function names."""
     import re
-    from jobhunt import chat_panel, chat_tools
+    from legwork import chat_panel, chat_tools
     _, _, js = chat_panel.render("jobs", {})
     lbl = re.search(r"const LBL=\{(.*?)\};", js, re.S).group(1)
     for name in chat_tools.names():

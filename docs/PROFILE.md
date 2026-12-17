@@ -12,7 +12,7 @@ Two rules hold everywhere:
 
 The card shows the facts every tailored CV is built from: name and contact, roles with their bullet points, skills, certificates and education, plus how many **TODO** or **UNVERIFIED** items still need checking.
 
-- **Upload a new CV** (`.pdf`, `.docx` or `.txt`, up to 5 MB). Your chosen AI reads it, or the rule-based importer if there's no AI. It then goes through the same fact-check as `jobhunt setup`: anything that can't be traced back to the file is dropped or flagged.
+- **Upload a new CV** (`.pdf`, `.docx` or `.txt`, up to 5 MB). Your chosen AI reads it, or the rule-based importer if there's no AI. It then goes through the same fact-check as `legwork setup`: anything that can't be traced back to the file is dropped or flagged.
 - You then see **what changed** compared with your current facts:
   - new roles, changed dates, new bullet points, skills, certificates and contact details are **ticked**;
   - anything in your current facts that isn't in the new file is **listed but unticked**, under a folded line, so a sparse CV never wipes out work you corrected by hand;
@@ -24,7 +24,7 @@ The card shows the facts every tailored CV is built from: name and contact, role
 
 ## What you want
 
-Your interview answers (from `jobhunt setup`) are listed as editable answers.
+Your interview answers (from `legwork setup`) are listed as editable answers.
 - Change any answer and press **Preview changes**. Your AI (or simple rules for the standard questions) works out what that changes in your settings, for example "pay floor £30,000 → £32,000" or "+ 3 searches". Confirm to save.
 - **Re-take the questions** writes a fresh set: tailored to your CV if you have an AI connected, otherwise the standard 10.
 - Without an AI, only answers to the standard questions can be mapped. Answers to custom questions are saved, but Legwork won't guess at settings from them.
@@ -52,18 +52,18 @@ Suggestions with a change attached open the same preview and confirm step.
 ## In the terminal
 
 ```bash
-jobhunt profile                         # show CV facts, settings, suggestions
-jobhunt profile set floor 32000         # change one setting (shows the change, asks first; --yes to skip)
-jobhunt profile set main-titles "process analyst, data analyst"
-jobhunt profile history                 # list saved versions
-jobhunt profile restore 20261212-171627-123456
-jobhunt setup --update --cv new_cv.pdf  # re-read a CV and pick which changes to keep
+legwork profile                         # show CV facts, settings, suggestions
+legwork profile set floor 32000         # change one setting (shows the change, asks first; --yes to skip)
+legwork profile set main-titles "process analyst, data analyst"
+legwork profile history                 # list saved versions
+legwork profile restore 20261212-171627-123456
+legwork setup --update --cv new_cv.pdf  # re-read a CV and pick which changes to keep
 ```
 
 Setting keys: `floor`, `target`, `town`, `radius`, `remote`, `hybrid`, `main-titles`, `stopgap-titles`, `exclude-employers`, `exclude-sectors`, `template`, `palette`, `photo`.
 
 ## Security
 
-- The page's actions only accept requests from the dashboard itself. They must come from the same origin **and** carry a custom `X-JobHunt` header, which a form on another website can't add.
+- The page's actions only accept requests from the dashboard itself. They must come from the same origin **and** carry a custom `X-Legwork` header, which a form on another website can't add.
 - Uploads are limited to 5 MB and `.pdf`, `.docx` or `.txt`. File names are cleaned (no paths), and files are stored under `profile/uploads/` in your Legwork home.
 - Template previews are shown in a sandboxed frame with a restrictive content-security policy.

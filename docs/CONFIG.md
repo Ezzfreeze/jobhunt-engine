@@ -1,8 +1,8 @@
 # Configuration reference
 
-All your settings live in **`~/.jobhunt/profile/preferences.json`**. `jobhunt init` writes it, and you can edit it in any text editor. Run `jobhunt where` to see the exact path, and set the `JOBHUNT_HOME` environment variable to keep everything in a different folder.
+All your settings live in **`~/.legwork/profile/preferences.json`**. `legwork init` writes it, and you can edit it in any text editor. Run `legwork where` to see the exact path, and set the `LEGWORK_HOME` environment variable to keep everything in a different folder.
 
-After editing, run `jobhunt score` to re-score the board with the new settings, and `jobhunt doctor` to check the file is valid. Until you create a file, Legwork uses the fictional example shipped with the package (`src/jobhunt/resources/preferences.example.json`).
+After editing, run `legwork score` to re-score the board with the new settings, and `legwork doctor` to check the file is valid. Until you create a file, Legwork uses the fictional example shipped with the package (`src/legwork/resources/preferences.example.json`).
 
 ## `candidate`
 
@@ -60,7 +60,7 @@ Hybrid adverts often name their office days in the text: "2 days a week in Birmi
 
 - **Before the AI read:** `too_far` roles are dropped from the candidate list, so no fetch and no AI read is spent on them. The run note says `N skipped: office days too far`.
 - **On the board:** they stay visible but the pre-score is capped at 25 and the flag `office days too far (2 days/week in Birmingham)` is added. Nothing is ever excluded - a deliberate search still finds them.
-- **Where to look:** the **Commute** page (`/commute`, under **More**) shows the counts, the too-far and occasional roles with the reason the check parsed, and how to switch it off. `jobhunt commute [--job ID]` prints the same verdicts in the terminal.
+- **Where to look:** the **Commute** page (`/commute`, under **More**) shows the counts, the too-far and occasional roles with the reason the check parsed, and how to switch it off. `legwork commute [--job ID]` prints the same verdicts in the terminal.
 - `remote_ok: false` makes remote-only roles `too_far`; `hybrid_ok: false` does the same for hybrid; `relocate: true` ignores distance entirely.
 - Switch it all off with `"location": {"commute_check": false}`.
 
@@ -88,7 +88,7 @@ How likely you are to land a role. This is 60% of the score.
 | `sectors_with_years` | Sectors where you have real years of experience |
 | `dream_years_ok` | Adverts asking for more years than this on the main track count against you |
 
-A `jobhunt review` (or an assistant's `record_review`) of the full advert **overrides** the keyword likelihood for that job.
+A `legwork review` (or an assistant's `record_review`) of the full advert **overrides** the keyword likelihood for that job.
 
 ## `scoring`
 
@@ -111,7 +111,7 @@ The score is capped by likelihood: under 20% means at most 30 (off the board), a
 | Field | Meaning |
 |---|---|
 | `min_score_to_list` | The board bar (default 45). Roles below it are hidden |
-| `top_n` | How many top picks `jobhunt run` prints |
+| `top_n` | How many top picks `legwork run` prints |
 
 ## `harvest`
 
@@ -125,15 +125,15 @@ Keep it to about 10–20 searches. Each one is a request to every site, and the 
 
 `portal_limit` (default `10`) is how many results each [community-portals job board](JOB_BOARDS.md) returns per search. The same `searches` drive those boards: a `"local"` search passes `location.search_town` (if the board supports `--location`), and a `"remote"` search passes `location.remote_search_location`.
 
-Installed job boards themselves live in `~/.jobhunt/portals/` with their own registry, `portals.json`. Manage them with `jobhunt sources`, not by editing this file.
+Installed job boards themselves live in `~/.legwork/portals/` with their own registry, `portals.json`. Manage them with `legwork sources`, not by editing this file.
 
 ## `sources`
 
 Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. Reed's API key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
 
-**Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `jobhunt doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
+**Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `legwork doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
 
-**Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. Adzuna issues one exact `what_phrase` request per configured unique title and passes `scoring.title_exclude` as `what_exclude`; the daily call budget and top-priority paging remain in force. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) the two top-priority title searches may page to pages 2-3. `jobhunt doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
+**Call budget.** `sources.<name>.monthly_call_limit` and `daily_call_limit` cap the HTTP requests an API source makes (counted per calendar day in the local database). Adzuna defaults to 4500 a month and 145 a day (its plan allows 5000 a month and 500 a day; higher values are clamped to those); Reed to no monthly limit and 100 a day; other sources have no limit. Roles from every source, API or not, go through the same `employer_exclude` / `hard_exclude` lists when scored. Adzuna issues one exact `what_phrase` request per configured unique title and passes `scoring.title_exclude` as `what_exclude`; the daily call budget and top-priority paging remain in force. When a limit is reached the source stops for the run with a note, not an error. With a daily limit of 100 or more (the Adzuna default) the two top-priority title searches may page to pages 2-3. `legwork doctor` and the Automations page show usage, e.g. `Adzuna: 37 / 4500 calls this month`.
 
 ---
 
@@ -159,17 +159,17 @@ Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email 
 | `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`Legwork/Alerts`) |
 | `since_days` | only emails newer than this many days are read (default 3) |
 
-**The password never lives in this file.** Create an app password with your provider and put it in the environment variable `JOBHUNT_IMAP_PASSWORD` (Windows: `setx JOBHUNT_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export JOBHUNT_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `jobhunt doctor` never prints it.
+**The password never lives in this file.** Create an app password with your provider and put it in the environment variable `LEGWORK_IMAP_PASSWORD` (Windows: `setx LEGWORK_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export LEGWORK_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `legwork doctor` never prints it.
 
 **What it does, and does not, touch.** It logs in, opens `folder` read-only, searches `SINCE` your `since_days` date, fetches each message with `BODY.PEEK` so nothing is marked as read, and logs out. No other folder is opened and nothing is deleted, flagged, moved or sent. It parses the job links out of the HTML/text with a generic parser (title from the link text, tracking parameters stripped from the URL) and skips anything it cannot read confidently.
 
-Read it now with `jobhunt alerts imap` (`--dry-run` shows what would be imported and writes nothing). `jobhunt run` runs it automatically after the harvest when it is on and the password is set. Each run writes `data/seed_imap_<date>.json` and logs an `imap_alerts` row on the Automations page.
+Read it now with `legwork alerts imap` (`--dry-run` shows what would be imported and writes nothing). `legwork run` runs it automatically after the harvest when it is on and the password is set. Each run writes `data/seed_imap_<date>.json` and logs an `imap_alerts` row on the Automations page.
 
 ---
 
 # Your CV facts: `cv_content.json`
 
-`~/.jobhunt/profile/cv_content.json` holds **every word** that can appear on your CV. The builder only chooses which facts to show and in what order for a job. It never writes new ones. Create it with `jobhunt init --from-cv your_cv.pdf` or by copying the example (`src/jobhunt/resources/cv_content.example.json`).
+`~/.legwork/profile/cv_content.json` holds **every word** that can appear on your CV. The builder only chooses which facts to show and in what order for a job. It never writes new ones. Create it with `legwork init --from-cv your_cv.pdf` or by copying the example (`src/legwork/resources/cv_content.example.json`).
 
 | Field | Meaning |
 |---|---|
@@ -192,7 +192,7 @@ Default look for generated CVs. Leave it out to keep the original classic PDF.
 
 | Field | Meaning |
 |---|---|
-| `template` | Design name from `jobhunt templates`, e.g. `"modern"` |
+| `template` | Design name from `legwork templates`, e.g. `"modern"` |
 | `palette` | Colour palette for that design, e.g. `"teal"` (defaults to the design's first) |
 | `photo` | Path to a headshot (`.jpg`/`.png`/`.webp`), or `""` for none (the default; see the UK note in [CV_TEMPLATES.md](CV_TEMPLATES.md)) |
 | `photo_shape` | `"round"` or `"square"` |
@@ -202,7 +202,7 @@ Designs you save in CV Studio are templates named `my-...`; use them like any ot
 
 ## `ai` (optional): task-based AI routing
 
-The AI selected during `jobhunt setup` is saved as `ai.default` and used for every AI task unless an individual task override is set in `ai.tasks`. Inspect or edit routing with `jobhunt ai` and `jobhunt ai set <task|default> <spec>`; dashboard changes are on Profile → AI & models and are previewed and snapshotted.
+The AI selected during `legwork setup` is saved as `ai.default` and used for every AI task unless an individual task override is set in `ai.tasks`. Inspect or edit routing with `legwork ai` and `legwork ai set <task|default> <spec>`; dashboard changes are on Profile → AI & models and are previewed and snapshotted.
 
 Provider specs are `claude`, `codex`, `gemini`, `antigravity`, `ollama[:model]`, `rules` / `template` (no AI), or an OpenAI-compatible object with `provider`, `model`, `base_url` and optional `api_key_env`. Task keys: `reads`, `browser_reads`, `cover_letters`, `interview_prep`, `cv_design`, `insights_wording`, `chat` and `handoffs`.
 
@@ -210,11 +210,11 @@ Existing `ai.worker`, `review.provider` and `cover_letter.provider` settings rem
 
 ## `review` (optional): automatic advert reading
 
-After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
+After every `legwork run` (and the dashboard's Run buttons), your AI reads the full advert of each role that could reach the board, then rescores it. See [ADVERT_READING.md](ADVERT_READING.md).
 
 | Field | Default | Meaning |
 |---|---|---|
-| `auto` | `true` | Read automatically at the end of every run. `false` = only when you run `jobhunt read` or press "Read new adverts now" |
+| `auto` | `true` | Read automatically at the end of every run. `false` = only when you run `legwork read` or press "Read new adverts now" |
 | `provider` | (your hand-off AI) | `claude`, `codex`, `gemini`, `antigravity`, `ollama`, or `rules` (no AI). A local Ollama model is a good choice for bulk reads |
 | `model` | | Model name for the provider (e.g. an Ollama model) |
 | `pre_bar_offset` | `10` | Roles scoring at least the board bar minus this on title alone get read, so borderline roles get a fair look |
@@ -230,7 +230,7 @@ After every `jobhunt run` (and the dashboard's Run buttons), your AI reads the f
 | `failed_retry_days` | `2` | A failed fetch or read is tried again after this many days (separate from `reread_days`) |
 | `triage_max` | `300` | Maximum unread titles an AI may triage each day before full advert reads; title-only failures keep roles visible |
 
-The environment variable `JOBHUNT_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
+The environment variable `LEGWORK_AUTO_READ=0` turns automatic reading off for one shell (the test suite uses it).
 
 ## `digest` (optional): the morning card
 
@@ -275,4 +275,4 @@ Packs are built when an application reaches screening, assessment or interview. 
 | `follow_up_days` | `7` | Days after the interview for the follow-up reminder in the applications list |
 | `banned_phrases` | `[]` | Extra phrases never to use, on top of any your `profile/notes.md` bans (e.g. "never say 'made redundant'") |
 
-`candidate.notice` (if set) is used for the notice/availability line. `JOBHUNT_AUTO_PREP=0` turns automatic packs off for one shell.
+`candidate.notice` (if set) is used for the notice/availability line. `LEGWORK_AUTO_PREP=0` turns automatic packs off for one shell.

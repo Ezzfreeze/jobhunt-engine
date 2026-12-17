@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from jobhunt import automation, chat_store, chat_tools, paths, proposals, score
+from legwork import automation, chat_store, chat_tools, paths, proposals, score
 
 
 @pytest.fixture()
@@ -97,7 +97,7 @@ def test_expiry(c):
 
 
 def test_backup_rotation(c):
-    from jobhunt import tools
+    from legwork import tools
     for _ in range(25):
         with tools.prefs_lock():
             tools.write_prefs_atomic(score.load_prefs())
@@ -113,7 +113,7 @@ def test_read_only_and_dismiss(c):
 
 
 def test_apply_handoff_and_automation(c, monkeypatch):
-    from jobhunt import db, dispatch, tools
+    from legwork import db, dispatch, tools
     kicked = []
     monkeypatch.setattr(dispatch, "kick_async", lambda: kicked.append(1))
     jid = tools.list_board(1)[0]["job_id"]

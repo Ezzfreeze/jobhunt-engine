@@ -27,7 +27,7 @@ def fake_get(calls, n=1):
 
 # ------------------------------------------------------------------ keys
 def test_keys_fall_back_to_env_and_prefs_win(monkeypatch):
-    from jobhunt import sources
+    from legwork import sources
     monkeypatch.setenv("ADZUNA_APP_ID", "envid"); monkeypatch.setenv("ADZUNA_APP_KEY", "envkey1")
     vals, origin = sources.resolve_keys("adzuna", {"enabled": True, "app_id": "", "app_key": ""})
     assert vals == {"app_id": "envid", "app_key": "envkey1"} and origin == "env"
@@ -40,7 +40,7 @@ def test_keys_fall_back_to_env_and_prefs_win(monkeypatch):
 
 
 def test_reed_uses_env_key_and_never_prints_it(monkeypatch, capsys):
-    from jobhunt import sources
+    from legwork import sources
     monkeypatch.setenv("REED_API_KEY", "reed-secret-123")
     seen = []
 
@@ -54,7 +54,7 @@ def test_reed_uses_env_key_and_never_prints_it(monkeypatch, capsys):
 
 
 def test_redactor_scrubs_configured_keys(monkeypatch):
-    from jobhunt import redact
+    from legwork import redact
     monkeypatch.setenv("ADZUNA_APP_KEY", "abcd1234efgh")
     r = redact.Redactor()
     assert "abcd1234efgh" not in r.scrub("error calling x with abcd1234efgh in it")
@@ -62,7 +62,7 @@ def test_redactor_scrubs_configured_keys(monkeypatch):
 
 
 def test_doctor_reports_api_state_without_key(monkeypatch, home):
-    from jobhunt import ops, paths
+    from legwork import ops, paths
     paths.prefs_path().parent.mkdir(parents=True, exist_ok=True)
     paths.prefs_path().write_text(json.dumps({"sources": {"adzuna": {"enabled": True}, "reed": {"enabled": False}}}))
     monkeypatch.setenv("ADZUNA_APP_ID", "idvalue1"); monkeypatch.setenv("ADZUNA_APP_KEY", "keyvalue99")
@@ -77,7 +77,7 @@ CFG = {"enabled": True, "app_id": "i", "app_key": "k"}
 
 
 def test_daily_limit_stops_and_priority_order(monkeypatch, capsys):
-    from jobhunt import sources
+    from legwork import sources
     calls = []
     monkeypatch.setattr(sources, "_get_json", fake_get(calls))
     out = sources.fetch_adzuna(PREFS, dict(CFG, daily_call_limit=2))
@@ -90,7 +90,7 @@ def test_daily_limit_stops_and_priority_order(monkeypatch, capsys):
 
 
 def test_monthly_limit_and_rollover(monkeypatch):
-    from jobhunt import sources, apibudget
+    from legwork import sources, apibudget
     calls = []
     monkeypatch.setattr(sources, "_get_json", fake_get(calls))
     day = {"d": datetime.date(2026, 12, 30)}
@@ -109,12 +109,12 @@ def test_monthly_limit_and_rollover(monkeypatch):
 
 
 def test_max_days_old_small_after_a_recent_run(monkeypatch):
-    from jobhunt import sources
+    from legwork import sources
     calls = []
     monkeypatch.setattr(sources, "_get_json", fake_get(calls))
     sources.fetch_adzuna(PREFS, dict(CFG, daily_call_limit=1))
     assert "max_days_old=14" in calls[0]                     # first ever run
-    from jobhunt import apibudget
+    from legwork import apibudget
     apibudget.record("adzuna", 1, datetime.date.today() - datetime.timedelta(days=1))
     calls.clear()
     monkeypatch.setattr(apibudget, "today", lambda: datetime.date.today() + datetime.timedelta(days=1))
@@ -123,13 +123,13 @@ def test_max_days_old_small_after_a_recent_run(monkeypatch):
 
 
 def test_paging_only_with_a_big_daily_limit(monkeypatch):
-    from jobhunt import sources
+    from legwork import sources
     calls = []
     monkeypatch.setattr(sources, "_get_json", fake_get(calls, n=50))
     sources.fetch_adzuna(PREFS, dict(CFG, daily_call_limit=14))
     assert all("/search/1?" in c for c in calls)
     calls.clear()
-    from jobhunt import apibudget
+    from legwork import apibudget
     monkeypatch.setattr(apibudget, "today", lambda: datetime.date.today() + datetime.timedelta(days=3))
     sources.fetch_adzuna(PREFS, dict(CFG, daily_call_limit=145, monthly_call_limit=4500))
     pages = [c.split("/search/")[1][0] for c in calls]
@@ -137,17 +137,17 @@ def test_paging_only_with_a_big_daily_limit(monkeypatch):
 
 
 def test_reed_budget_is_optional_but_honoured(monkeypatch):
-    from jobhunt import sources
+    from legwork import sources
     calls = []
     monkeypatch.setattr(sources, "_get_json", lambda url, headers=None, timeout=25: (calls.append(url), {"results": []})[1])
     sources.fetch_reed(PREFS, {"enabled": True, "api_key": "k", "daily_call_limit": 2})
     assert len(calls) == 2
     calls.clear()
-    from jobhunt import apibudget
+    from legwork import apibudget
     monkeypatch.setattr(apibudget, "today", lambda: datetime.date.today() + datetime.timedelta(days=1))
     sources.fetch_reed(PREFS, {"enabled": True, "api_key": "k"})
     assert len(calls) == 4                                   # default 145/day is far above this
-    from jobhunt import apibudget as ab
+    from legwork import apibudget as ab
     assert ab.limits("reed", {}) == (None, 100) and ab.limits("adzuna", {}) == (4500, 145)
     assert ab.limits("adzuna", {"daily_call_limit": 900, "monthly_call_limit": 9000}) == (5000, 500)
     assert ab.summary("reed", {}) .startswith("Reed: ")
@@ -155,7 +155,7 @@ def test_reed_budget_is_optional_but_honoured(monkeypatch):
 
 
 def test_api_results_pass_through_employer_exclude():
-    from jobhunt import score
+    from legwork import score
     prefs = score.load_prefs()
     prefs["scoring"]["employer_exclude"] = ["Fictional Recruit"]
     job = {"source": "reed", "title": "Trainee Data Analyst", "company": "Fictional Recruit Ltd", "location": "Bristol",
@@ -173,13 +173,13 @@ def test_api_results_pass_through_employer_exclude():
     ("someone@example.org", "email-alert"),
 ])
 def test_alert_sender_labels(sender, label):
-    from jobhunt import email_ingest, jobs_page
+    from legwork import email_ingest, jobs_page
     assert email_ingest.source_for_sender(sender) == label
     assert label in jobs_page.SRC and label in jobs_page.FRESH
 
 
 def test_alert_email_text_ingests_with_label(tmp_path):
-    from jobhunt import email_ingest
+    from legwork import email_ingest
     raw = ("Fictional Analyst :: Example Council :: Bristol :: £32,000 :: https://example.org/a/1\n"
            "Records Officer :: Sample University :: Remote :: :: https://example.org/a/2\n")
     rows = email_ingest.parse_lines(raw)
@@ -191,7 +191,7 @@ def test_alert_email_text_ingests_with_label(tmp_path):
 
 
 def test_alerts_sweep_prompt_names_new_senders():
-    from jobhunt import dispatch
+    from legwork import dispatch
     p = dispatch.SWEEP_PROMPTS["alerts"]
     for w in ("Civil Service", "Totaljobs", "CV-Library", "CharityJob", "jobs.ac.uk", "civilservice-alert", "jobsacuk-alert"):
         assert w in p
@@ -199,7 +199,7 @@ def test_alerts_sweep_prompt_names_new_senders():
 
 # ------------------------------------------------------------------ portal args
 def test_portal_search_args_and_cap(tmp_path, monkeypatch):
-    from jobhunt import portals
+    from legwork import portals
     from test_portals import make_portal, result   # tests/ is on sys.path under pytest (no package)
     d = make_portal(tmp_path, board="nhsjobs-search", enabled="true")
     skill = (d / "SKILL.md").read_text(encoding="utf-8") + "\n- `--distance <miles>` - radius.\n- `--pattern <p>` - pattern.\n"
@@ -225,6 +225,6 @@ def test_portal_search_args_and_cap(tmp_path, monkeypatch):
 
 
 def test_portal_default_cap_is_six():
-    from jobhunt import portals
+    from legwork import portals
     s = [["dream", f"t{i}", "local"] for i in range(10)]
     assert len(portals.ordered_searches(s)) == 6

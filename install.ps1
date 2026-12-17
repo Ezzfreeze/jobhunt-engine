@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:CurrentStep = 'validate installer options'
-$script:InstallSource = 'https://github.com/Ezzfreeze/jobhunt-engine@main'
+$script:InstallSource = 'https://github.com/Ezzfreeze/jobhunt-engine@main' # REPO-RENAME: update after repository rename
 $sourceParts = $script:InstallSource -split '@', 2
 $RepoUrl = $sourceParts[0]
 if ([string]::IsNullOrWhiteSpace($Branch)) { $Branch = $sourceParts[1] }
@@ -31,8 +31,8 @@ if ($InstallDir -match '[%*?]') {
     exit 1
 }
 $UserHome = [System.IO.Path]::GetFullPath([Environment]::GetFolderPath('UserProfile'))
-$DataHome = if ([string]::IsNullOrWhiteSpace($env:JOBHUNT_HOME)) { Join-Path $UserHome '.jobhunt' } else { [System.IO.Path]::GetFullPath($env:JOBHUNT_HOME) }
-$DemoHome = if ([string]::IsNullOrWhiteSpace($env:JOBHUNT_DEMO_HOME)) { Join-Path $UserHome '.jobhunt-demo' } else { [System.IO.Path]::GetFullPath($env:JOBHUNT_DEMO_HOME) }
+$DataHome = if ([string]::IsNullOrWhiteSpace($env:LEGWORK_HOME)) { Join-Path $UserHome '.legwork' } else { [System.IO.Path]::GetFullPath($env:LEGWORK_HOME) }
+$DemoHome = if ([string]::IsNullOrWhiteSpace($env:LEGWORK_DEMO_HOME)) { Join-Path $UserHome '.legwork-demo' } else { [System.IO.Path]::GetFullPath($env:LEGWORK_DEMO_HOME) }
 if ([System.StringComparer]::OrdinalIgnoreCase.Equals($InstallDir.TrimEnd('\'), [System.IO.Path]::GetPathRoot($InstallDir).TrimEnd('\')) -or
     [System.StringComparer]::OrdinalIgnoreCase.Equals($InstallDir, $UserHome) -or
     [System.StringComparer]::OrdinalIgnoreCase.Equals($InstallDir, $DataHome) -or
@@ -169,7 +169,7 @@ function Uninstall-Legwork {
     if ($remaining.Count -gt 0) {
         Write-Host "Legwork was uninstalled; unrecognized files were left untouched in $InstallDir."
     } else {
-        Write-Host 'Legwork was uninstalled. Your Legwork data was left alone at %USERPROFILE%\.jobhunt (or JOBHUNT_HOME).'
+        Write-Host 'Legwork was uninstalled. Your Legwork data was left alone at %USERPROFILE%\.legwork (or LEGWORK_HOME).'
     }
 }
 
@@ -283,7 +283,7 @@ try {
         $sourcePath = ''
         $git = Get-Command git -ErrorAction SilentlyContinue
         if ($null -ne $git) {
-            Invoke-PipInstall "jobhunt-engine[mcp,import] @ git+$RepoUrl@$Branch"
+            Invoke-PipInstall "legwork-app[mcp,import] @ git+$RepoUrl@$Branch"
             $installKind = 'git'
         } else {
             $parts = ([uri]$RepoUrl).AbsolutePath.Trim('/').Split('/')
@@ -291,7 +291,7 @@ try {
             $owner = $parts[0]
             $repo = $parts[1] -replace '\.git$', ''
             $archive = "https://github.com/$owner/$repo/archive/refs/heads/$Branch.zip"
-            Invoke-PipInstall "jobhunt-engine[mcp,import] @ $archive"
+            Invoke-PipInstall "legwork-app[mcp,import] @ $archive"
             $installKind = 'zip'
         }
     }
@@ -368,7 +368,7 @@ try {
 
     $script:CurrentStep = 'run doctor and open the demo'
     Write-Host 'Step 6/6: Run the offline install check, then offer the fictional demo.'
-    & $script:Python.Exe -m jobhunt.cli doctor --offline
+    & $script:Python.Exe -m legwork.cli doctor --offline
     if ($LASTEXITCODE -ne 0) { Stop-Step 'legwork doctor --offline reported a problem.' }
     $openDemo = $false
     if (-not $NoDemo) {

@@ -84,7 +84,7 @@ One surprising result does not break the model, and Legwork does not chase it:
 ## Track record: calibrating against your own outcomes
 
 Over time, Legwork compares the likelihoods it gave with what actually happened to you, and adjusts.
-This is the **Track record** page (`/track-record`, or `jobhunt track-record`). Full detail is on
+This is the **Track record** page (`/track-record`, or `legwork track-record`). Full detail is on
 [Track record](TRACK_RECORD.md).
 
 In short:
@@ -106,7 +106,7 @@ the reason.
 
 ## Settings that change the number
 
-These live in `~/.jobhunt/profile/preferences.json`. See [Configuration](CONFIG.md).
+These live in `~/.legwork/profile/preferences.json`. See [Configuration](CONFIG.md).
 
 | Key | What it does |
 |---|---|
@@ -118,4 +118,4 @@ These live in `~/.jobhunt/profile/preferences.json`. See [Configuration](CONFIG.
 | `review.essential_cap` | The cap when an essential is missing (default 35) |
 | `scoring.track_record` | `false` turns calibration off |
 
-After changing anything, run `jobhunt score` and `jobhunt doctor`.
+After changing anything, run `legwork score` and `legwork doctor`.

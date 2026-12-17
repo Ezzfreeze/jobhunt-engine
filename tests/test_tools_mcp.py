@@ -3,7 +3,7 @@ import inspect
 
 import pytest
 
-from jobhunt import tools
+from legwork import tools
 
 
 def test_get_profile_hides_keys(in_demo):
@@ -35,7 +35,7 @@ def test_application_and_outcome(in_demo):
 
 
 def test_closed_job_disappears_from_board_and_prepared_pipeline_has_note(in_demo):
-    from jobhunt import app, db, jobs_page, score
+    from legwork import app, db, jobs_page, score
     jid = tools.list_board(1)[0]["job_id"]
     prepared = tools.log_application(job_id=jid, stage="prepared")
     res = tools.mark_closed(jid, "This vacancy has now been closed", url="https://example.test/closed", source="person")
@@ -56,7 +56,7 @@ def test_no_submit_tool_exists():
 
 def test_mcp_server_registers_tools(in_demo):
     pytest.importorskip("mcp")
-    from jobhunt import mcp_server
+    from legwork import mcp_server
     srv = mcp_server.build_server()
     listed = asyncio.run(srv.list_tools())
     names = {t.name for t in listed}

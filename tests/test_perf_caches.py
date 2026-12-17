@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from jobhunt import (
+from legwork import (
     advert_read,
     ai_session,
     automation,
@@ -73,7 +73,7 @@ def test_read_json_cached_hits_and_invalidates_on_edit_and_racy_write(tmp_path, 
 def test_prefs_and_cv_content_invalidate_after_save_restore_and_home_switch(tmp_path, monkeypatch):
     h1 = tmp_path / "h1"
     h2 = tmp_path / "h2"
-    monkeypatch.setenv("JOBHUNT_HOME", str(h1))
+    monkeypatch.setenv("LEGWORK_HOME", str(h1))
     prefs = score.load_prefs()
     prefs["salary"]["floor"] = 31000
     profile.save_prefs(prefs, "test save")
@@ -94,8 +94,8 @@ def test_prefs_and_cv_content_invalidate_after_save_restore_and_home_switch(tmp_
     profile.restore(snap_id)
     assert score.load_prefs()["salary"]["floor"] == 34000
 
-    # Switching JOBHUNT_HOME never leaks h1's cached prefs into h2
-    monkeypatch.setenv("JOBHUNT_HOME", str(h2))
+    # Switching LEGWORK_HOME never leaks h1's cached prefs into h2
+    monkeypatch.setenv("LEGWORK_HOME", str(h2))
     assert score.load_prefs()["salary"]["floor"] != 36000
 
 

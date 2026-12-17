@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from jobhunt import cv_render  # noqa: E402
+from legwork import cv_render  # noqa: E402
 
 
 def pdf_pages(pdf, scale=1.3):
@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--keep-pdf")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    content = json.loads((ROOT / "src/jobhunt/resources/cv_content.example.json").read_text(encoding="utf-8"))
+    content = json.loads((ROOT / "src/legwork/resources/cv_content.example.json").read_text(encoding="utf-8"))
     tmp = Path(a.keep_pdf or tempfile.mkdtemp(prefix="cvgal-")); tmp.mkdir(parents=True, exist_ok=True)
     thumbs, report = [], []
     for m in cv_render.list_templates():

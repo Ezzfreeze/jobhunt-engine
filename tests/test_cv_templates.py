@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from jobhunt import cv_render, cvbuild, jsonresume, paths
+from legwork import cv_render, cvbuild, jsonresume, paths
 
 
 def _content():
@@ -153,7 +153,7 @@ def test_no_template_keeps_the_original_renderer(home, monkeypatch):
 
 
 def test_cli_templates_and_export(home, tmp_path, capsys):
-    from jobhunt import cli
+    from legwork import cli
     assert cli.main(["templates"]) == 0
     assert "ATS-safe" in capsys.readouterr().out
     out = tmp_path / "r.json"

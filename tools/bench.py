@@ -2,7 +2,7 @@
 """Reproducible local dashboard benchmark using a disposable fictional home.
 
 Run from the repository root with ``python tools/bench.py``. The script never
-uses the caller's normal JobHunt home; it creates and deletes its own scratch
+uses the caller's normal Legwork home; it creates and deletes its own scratch
 home under the platform temporary directory.
 """
 from __future__ import annotations
@@ -94,10 +94,10 @@ def install_query_counter():
 
 def synthesize(home: Path, seed: int = 710):
     """Extend demo data via the application's DB helpers, with deterministic synthetic rows."""
-    os.environ["JOBHUNT_HOME"] = str(home)
+    os.environ["LEGWORK_HOME"] = str(home)
     if str(ROOT / "src") not in sys.path:
         sys.path.insert(0, str(ROOT / "src"))
-    from jobhunt import advert_read, automation, db, outcomes, score
+    from legwork import advert_read, automation, db, outcomes, score
 
     prefs = score.load_prefs()
     c = db.init_db()
@@ -289,12 +289,12 @@ def fetch(port, route):
 
 
 def run_benchmark(home: Path, profile_page=None, profile_out=None):
-    os.environ["JOBHUNT_HOME"] = str(home)
+    os.environ["LEGWORK_HOME"] = str(home)
     if str(ROOT / "src") not in sys.path:
         sys.path.insert(0, str(ROOT / "src"))
     install_query_counter()
     QueryCounter.request_counts.clear()
-    from jobhunt import app
+    from legwork import app
     from http.server import ThreadingHTTPServer
 
     with socket.socket() as sock:
@@ -312,7 +312,7 @@ def run_benchmark(home: Path, profile_page=None, profile_out=None):
         "/", "/jobs", "/pipeline", "/automations", "/insights", "/track-record",
         "/profile", "/alerts-setup",
     ]
-    if importlib.util.find_spec("jobhunt.commute") is not None:
+    if importlib.util.find_spec("legwork.commute") is not None:
         routes.append("/commute")
     endpoints = routes + ["/state", "/apply-queue/section", "/tasks", "/trust"]
 
@@ -418,13 +418,13 @@ def main():
     args = parser.parse_args()
     results_dir = Path(args.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="jobhunt-perf-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="legwork-perf-") as temp_dir:
         home = Path(temp_dir) / "scratch-home"
         env = os.environ.copy()
-        env["JOBHUNT_HOME"] = str(home)
+        env["LEGWORK_HOME"] = str(home)
         env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
         subprocess.run(
-            [sys.executable, "-m", "jobhunt", "demo", "--no-serve", "--home", str(home)],
+            [sys.executable, "-m", "legwork", "demo", "--no-serve", "--home", str(home)],
             cwd=str(ROOT), env=env, check=True, stdout=subprocess.DEVNULL,
         )
         fixture = synthesize(home)

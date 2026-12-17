@@ -3,7 +3,7 @@
 set -eu
 umask 077
 
-INSTALL_SOURCE='https://github.com/Ezzfreeze/jobhunt-engine@main'
+INSTALL_SOURCE='https://github.com/Ezzfreeze/jobhunt-engine@main' # REPO-RENAME: update after repository rename
 REPO_URL=${INSTALL_SOURCE%@*}
 DEFAULT_BRANCH=${INSTALL_SOURCE##*@}
 BRANCH=$DEFAULT_BRANCH
@@ -59,8 +59,8 @@ esac
 if [ -z "$INSTALL_DIR" ]; then
     INSTALL_DIR=${XDG_DATA_HOME:-"$HOME/.local/share"}/legwork
 fi
-DATA_HOME=${JOBHUNT_HOME:-"$HOME/.jobhunt"}
-DEMO_HOME=${JOBHUNT_DEMO_HOME:-"$HOME/.jobhunt-demo"}
+DATA_HOME=${LEGWORK_HOME:-"$HOME/.legwork"}
+DEMO_HOME=${LEGWORK_DEMO_HOME:-"$HOME/.legwork-demo"}
 SYSTEM_KIND=unix
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
     SYSTEM_KIND=windows
@@ -234,7 +234,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     fi
     rmdir "$BIN_DIR" 2>/dev/null || :
     rmdir "$INSTALL_DIR" 2>/dev/null || :
-    printf 'Legwork was uninstalled. Your Legwork data was left alone at %s/.jobhunt (or JOBHUNT_HOME).\n' "$HOME"
+    printf 'Legwork was uninstalled. Your Legwork data was left alone at %s/.legwork (or LEGWORK_HOME).\n' "$HOME"
     exit 0
 fi
 
@@ -270,7 +270,7 @@ if [ -n "${LEGWORK_INSTALL_SOURCE:-}" ]; then
     (cd "$SOURCE_DIR" && "$PIP" install --upgrade '.[mcp,import]') || fail 'pip install from LEGWORK_INSTALL_SOURCE failed'
     INSTALL_KIND=local
 elif command -v git >/dev/null 2>&1; then
-    "$PIP" install --upgrade "jobhunt-engine[mcp,import] @ git+$REPO_URL@$BRANCH" || fail 'pip install from the Git repository failed'
+    "$PIP" install --upgrade "legwork-app[mcp,import] @ git+$REPO_URL@$BRANCH" || fail 'pip install from the Git repository failed'
     INSTALL_KIND=git
 else
     repo_path=${REPO_URL#https://github.com/}
@@ -278,7 +278,7 @@ else
     repo=${repo_path#*/}
     repo=${repo%.git}
     archive="https://github.com/$owner/$repo/archive/refs/heads/$BRANCH.zip"
-    "$PIP" install --upgrade "jobhunt-engine[mcp,import] @ $archive" || fail 'pip install from the GitHub archive failed'
+    "$PIP" install --upgrade "legwork-app[mcp,import] @ $archive" || fail 'pip install from the GitHub archive failed'
     INSTALL_KIND=zip
 fi
 
@@ -351,7 +351,7 @@ PY
 
 STEP='run doctor and open the demo'
 printf '%s\n' 'Step 5/5: Run the offline install check, then offer the fictional demo.'
-"$VENV_PYTHON" -m jobhunt.cli doctor --offline || fail 'legwork doctor --offline reported a problem'
+"$VENV_PYTHON" -m legwork.cli doctor --offline || fail 'legwork doctor --offline reported a problem'
 OPEN_DEMO=0
 if [ "$NO_DEMO" -eq 0 ]; then
     if [ "$YES" -eq 1 ] || [ ! -t 0 ]; then

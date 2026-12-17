@@ -4,13 +4,13 @@ import urllib.parse
 
 import pytest
 
-from jobhunt import advert_read, apply_queue, cli, dispatch, email_ingest, imap_alerts, profile, profile_page, score, sources
-from jobhunt import suspicious, triage
+from legwork import advert_read, apply_queue, cli, dispatch, email_ingest, imap_alerts, profile, profile_page, score, sources
+from legwork import suspicious, triage
 
 
 @pytest.fixture()
 def board(home):
-    from jobhunt import db, demo
+    from legwork import db, demo
 
     demo.build(home)
     c = advert_read.conn()
@@ -91,7 +91,7 @@ def test_triage_batches_caches_and_drops_with_reason(board, monkeypatch):
     assert board.execute("SELECT reason FROM fit_feedback WHERE job_id=?", (ids[0],)).fetchone()[0] == \
         "off-target title (triage): wrong role"
     assert triage.run(board, prefs)["triaged"] == 0
-    from jobhunt import fit_feedback
+    from legwork import fit_feedback
     assert fit_feedback.restore_triage(ids[0])["restored"]
     assert board.execute("SELECT status FROM jobs WHERE job_id=?", (ids[0],)).fetchone()[0] == "new"
 
@@ -160,13 +160,13 @@ def test_flag_cli_and_mcp_restore(board, capsys):
     jid = insert_job(board, title="Project Coordinator")
     assert cli.main(["flag", jid, "--evidence", "Own-domain account wall"]) == 0
     assert "Flagged" in capsys.readouterr().out
-    from jobhunt import tools
+    from legwork import tools
     assert tools.restore_flag(jid)["ok"]
     assert board.execute("SELECT status FROM jobs WHERE job_id=?", (jid,)).fetchone()[0] == "new"
 
 
 def test_suspicious_status_hidden_and_check_chip_visible(board):
-    from jobhunt import jobs_page
+    from legwork import jobs_page
 
     normal = insert_job(board, title="Project Coordinator", company="Acme")
     flagged = insert_job(board, title="Project Coordinator", company="CV Bridge", url="https://cv-bridge.co.uk/job")
@@ -184,7 +184,7 @@ def test_suspicious_status_hidden_and_check_chip_visible(board):
 
 
 def test_queue_likelihood_uses_discover_decoration_path(board, monkeypatch):
-    from jobhunt import track_record
+    from legwork import track_record
 
     jid = insert_job(board, title="Business Analyst", description="Power BI SQL reporting", score_value=60)
     apply_queue.queue(jid)
@@ -202,7 +202,7 @@ def test_queue_likelihood_uses_discover_decoration_path(board, monkeypatch):
 
 
 def test_title_exclusion_validation_preview_snapshot_and_whole_phrase(board, monkeypatch, home):
-    from jobhunt import db, rescore_db
+    from legwork import db, rescore_db
 
     dental = insert_job(board, title="Dental Nurse", company="Clinic")
     unrelated = insert_job(board, title="Nurse Coordinator", company="Hospital")
@@ -223,7 +223,7 @@ def test_title_exclusion_validation_preview_snapshot_and_whole_phrase(board, mon
 
 
 def test_profile_page_has_blocked_title_editor_and_server_count(board):
-    from jobhunt import profile_page
+    from legwork import profile_page
 
     body, _ = profile_page.build()
     assert "Never show me these jobs" in body
@@ -232,7 +232,7 @@ def test_profile_page_has_blocked_title_editor_and_server_count(board):
 
 
 def test_not_for_me_title_block_proposal_requires_confirmed_save(board):
-    from jobhunt import jobs_page
+    from legwork import jobs_page
 
     jid = insert_job(board, title="Dental Nurse - Private Clinic")
     phrase = profile.title_block_candidate("Dental Nurse - Private Clinic")
@@ -247,7 +247,7 @@ def test_not_for_me_title_block_proposal_requires_confirmed_save(board):
 
 def test_wizard_asks_once_for_blocked_titles(monkeypatch):
     from types import SimpleNamespace
-    from jobhunt import setup as setup_module
+    from legwork import setup as setup_module
 
     prompts = []
     wizard = setup_module.Wizard(SimpleNamespace(yes=False, dry_run=True, force=True, provider="none", cv=None,
@@ -265,9 +265,9 @@ def test_dispatch_apply_prompt_has_account_wall_and_ats_allowlist(board, monkeyp
     jid = insert_job(board, title="Project Coordinator", company="CV Bridge")
     board.execute("INSERT INTO agent_tasks(job_id,action,status) VALUES (?,'apply','queued')", (jid,))
     task = board.execute("SELECT * FROM agent_tasks WHERE job_id=?", (jid,)).fetchone()
-    monkeypatch.setattr(dispatch, "cli_hint", lambda: "jobhunt cli")
+    monkeypatch.setattr(dispatch, "cli_hint", lambda: "legwork cli")
     prompt = dispatch.prompt_for(board, task, "claude")
-    for term in ("account", "payment", "jobhunt flag", "Workday", "Greenhouse", "Lever", "Ashby",
+    for term in ("account", "payment", "legwork flag", "Workday", "Greenhouse", "Lever", "Ashby",
                  "Teamtailor", "SuccessFactors", "Oracle", "Workable", "PeopleHR", "iCIMS",
                  "SmartRecruiters", "Jobvite", "TalentLink", "NHS Jobs", "Civil Service Jobs"):
         assert term.lower() in prompt.lower()
@@ -308,7 +308,7 @@ def test_alert_relink_dry_run_and_repair_uses_per_job_ids(board, monkeypatch, tm
     messages = [message_from_string(INDEED_ALERT)]
     monkeypatch.setattr(imap_alerts, "fetch", lambda prefs, **kwargs: messages)
     prefs = {"alerts": {"enabled": True, "imap_user": "fake@example.test"}}
-    from jobhunt import indeed_relink
+    from legwork import indeed_relink
     dry = indeed_relink.relink(prefs, dry_run=True, c=board)
     assert dry["relinked"] == 2 and dry["written"] is False
     assert board.execute("SELECT url FROM jobs WHERE job_id=?", (first,)).fetchone()[0].endswith("jobs?q=coordinator")
@@ -327,7 +327,7 @@ def test_alerts_relink_cli_is_registered():
 def test_mcp_server_registers_flag_and_restore(board):
     pytest.importorskip("mcp")
     import asyncio
-    from jobhunt import mcp_server, tools
+    from legwork import mcp_server, tools
 
     server = mcp_server.build_server()
     names = {tool.name for tool in asyncio.run(server.list_tools())}

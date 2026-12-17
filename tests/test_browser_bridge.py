@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from jobhunt import browser_bridge as bridge
+from legwork import browser_bridge as bridge
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / "extension"
@@ -95,7 +95,7 @@ def test_dashboard_handler_serves_ext_routes_with_token_loopback_and_origin_chec
     import urllib.error
     import urllib.request
 
-    from jobhunt import browser_bridge
+    from legwork import browser_bridge
 
     base = dashboard_server
     no_token = urllib.request.Request(base + "/ext/status")
@@ -120,7 +120,7 @@ def test_dashboard_handler_serves_ext_routes_with_token_loopback_and_origin_chec
         urllib.request.urlopen(non_extension)
     assert denied_origin.value.code == 403
 
-    handler = __import__("jobhunt.app", fromlist=["Handler"]).Handler
+    handler = __import__("legwork.app", fromlist=["Handler"]).Handler
     original = handler._ext_dispatch
     def non_loopback(self):
         self.client_address = ("192.0.2.15", 12345)
@@ -144,15 +144,15 @@ def test_action_rejects_companion_operations_without_page_token(home, dashboard_
     req = urllib.request.Request(dashboard_server + "/action", data=json.dumps({"action": "companion_token"}).encode(),
                                  headers={"Content-Type": "application/json",
                                           "Origin": dashboard_server,
-                                          "X-JobHunt-Token": "wrong"}, method="POST")
+                                          "X-Legwork-Token": "wrong"}, method="POST")
     with pytest.raises(urllib.error.HTTPError) as denied:
         urllib.request.urlopen(req)
     assert denied.value.code == 403
 
 
 def test_dashboard_only_exposes_companion_token_after_click_action(home):
-    from jobhunt import automation, automations_page, db, ui
-    from jobhunt import web_guard
+    from legwork import automation, automations_page, db, ui
+    from legwork import web_guard
 
     c = db.init_db()
     automation.ensure_tables(c)
@@ -281,3 +281,21 @@ def test_content_script_contains_never_submit_and_password_gates():
     assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
     assert "active: false" in background and "state.openedTabs" in background
     assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background
+
+
+def test_action_companion_operations_with_page_token(home, dashboard_server):
+    import json
+    import urllib.request
+    from legwork import web_guard
+
+    def post(body):
+        req = urllib.request.Request(dashboard_server + "/action", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Origin": dashboard_server,
+                                              "X-Legwork-Token": web_guard.TOKEN}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+
+    status, body = post({"action": "companion_token"})
+    assert status == 200 and body.get("ok") is True
+    status, body = post({"action": "companion_pause", "paused": True})
+    assert status == 200 and body == {"ok": True, "paused": True}

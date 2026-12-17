@@ -6,12 +6,12 @@ import urllib.request
 
 import pytest
 
-from jobhunt import ai_runner
+from legwork import ai_runner
 
 
 @pytest.fixture()
 def prep_home(home):
-    from jobhunt import demo
+    from legwork import demo
     demo.build(home)
     (home / "profile").mkdir(parents=True, exist_ok=True)
     (home / "profile" / "notes.md").write_text(
@@ -20,7 +20,7 @@ def prep_home(home):
 
 
 def _app(stage="interview"):
-    from jobhunt import outcomes
+    from legwork import outcomes
     c = outcomes.conn()
     r = c.execute("SELECT app_id, job_id FROM applications WHERE stage=? AND job_id IS NOT NULL LIMIT 1", (stage,)).fetchone()
     if r:
@@ -32,7 +32,7 @@ def _app(stage="interview"):
 
 
 def _cv_bullet():
-    from jobhunt import profile
+    from legwork import profile
     f = profile.facts(profile.load_content())
     r = f["roles"][0]
     return r, r["bullets"][0]
@@ -57,7 +57,7 @@ GOOD_DRAFT = {
 
 # ------------------------------------------------------------------ story bank
 def test_story_grounding_flags_invented_facts(prep_home):
-    from jobhunt import stories
+    from legwork import stories
     role, bullet = _cv_bullet()
     fake = ai_runner.FakeProvider(fn=lambda p: {"stories": [
         {"title": "Mapped the process", "role": role["title"], "employer": role["employer"],
@@ -81,7 +81,7 @@ def test_story_grounding_flags_invented_facts(prep_home):
 
 
 def test_story_bank_rules_fallback_and_history(prep_home):
-    from jobhunt import stories, profile
+    from legwork import stories, profile
     res = stories.build(provider=None)
     assert res["method"] == "rules" and res["stories"] and all(not s["flags"] for s in res["stories"])
     stories.save_drafts(res["stories"])
@@ -95,7 +95,7 @@ def test_story_bank_rules_fallback_and_history(prep_home):
 
 
 def test_build_story_bank_tool_only_writes_drafts(prep_home, monkeypatch):
-    from jobhunt import tools, stories, interview_prep
+    from legwork import tools, stories, interview_prep
     monkeypatch.setattr(interview_prep, "pick_provider", lambda *a, **k: ("rules", None))
     stories.save([], "empty")
     out = tools.build_story_bank()
@@ -122,7 +122,7 @@ def _fake_pack_ai(draft=None, review=None, calls=None):
 
 
 def test_prep_prompt_carries_the_trusted_job_record():
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     ctx = {"job": {"title": "Data Analyst", "company": "Acme Ltd", "location": "Plymouth",
                    "salary_text": "£30,000 - £34,000", "source": "indeed", "url": "https://example.test/jobs/1"},
            "app": {"stage": "interview"}, "advert": "advert text", "review": {}, "cv_sent": "CV"}
@@ -141,7 +141,7 @@ def test_prep_prompt_carries_the_trusted_job_record():
 
 
 def test_pack_sections_rules_and_grounding(prep_home):
-    from jobhunt import interview_prep as ip, score
+    from legwork import interview_prep as ip, score
     app_id, _ = _app()
     prov, calls = _fake_pack_ai()
     p = ip.build(ip.key_for(app_id=app_id), provider=prov, read_advert=False)
@@ -162,7 +162,7 @@ def test_pack_sections_rules_and_grounding(prep_home):
 
 
 def test_reviewer_loop_stops_at_max_rounds(prep_home):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     prov, calls = _fake_pack_ai(review={"issues": [{"section": "why", "problem": "cliche", "fix": "plainer"}]})
     p = ip.build(ip.key_for(app_id=app_id), provider=prov, read_advert=False)
@@ -170,7 +170,7 @@ def test_reviewer_loop_stops_at_max_rounds(prep_home):
 
 
 def test_template_when_ai_fails_and_no_invented_claims(prep_home):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
 
     def boom(prompt):
@@ -182,7 +182,7 @@ def test_template_when_ai_fails_and_no_invented_claims(prep_home):
 
 
 def test_edits_kept_on_regenerate_unless_asked(prep_home):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     prov, _ = _fake_pack_ai()
@@ -195,7 +195,7 @@ def test_edits_kept_on_regenerate_unless_asked(prep_home):
 
 
 def test_exports(prep_home):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     ip.build(key, provider=_fake_pack_ai()[0], read_advert=False)
@@ -207,7 +207,7 @@ def test_exports(prep_home):
 
 # ------------------------------------------------------------------ mock interview
 def test_mock_mode_refuses_any_change(prep_home):
-    from jobhunt import interview_prep as ip, chat_tools, chat_store
+    from legwork import interview_prep as ip, chat_tools, chat_store
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     ip.build(key, provider=_fake_pack_ai()[0], read_advert=False)
@@ -225,7 +225,7 @@ def test_mock_mode_refuses_any_change(prep_home):
 
 
 def test_cli_mock_rules_feedback_saves_transcript(prep_home):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     ip.build(key, provider=_fake_pack_ai()[0], read_advert=False)
@@ -239,7 +239,7 @@ def test_cli_mock_rules_feedback_saves_transcript(prep_home):
 
 # ------------------------------------------------------------------ after the interview
 def test_after_interview_logs_and_never_sends(prep_home):
-    from jobhunt import interview_prep as ip, outcomes
+    from legwork import interview_prep as ip, outcomes
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     prov, _ = _fake_pack_ai()
@@ -257,8 +257,8 @@ def test_after_interview_logs_and_never_sends(prep_home):
 
 # ------------------------------------------------------------------ triggers
 def test_auto_trigger_queues_outside_dashboard_and_builds_inside(prep_home, monkeypatch):
-    from jobhunt import interview_prep as ip, tools
-    monkeypatch.setenv("JOBHUNT_AUTO_PREP", "1")
+    from legwork import interview_prep as ip, tools
+    monkeypatch.setenv("LEGWORK_AUTO_PREP", "1")
     app_id, _ = _app("applied")
     res = tools.log_outcome(app_id, "rejected")
     assert "prep" not in res and ip.load_pack(ip.key_for(app_id=app_id)) is None
@@ -273,7 +273,7 @@ def test_auto_trigger_queues_outside_dashboard_and_builds_inside(prep_home, monk
 
 
 def test_get_interview_prep_tool(prep_home):
-    from jobhunt import interview_prep as ip, tools
+    from legwork import interview_prep as ip, tools
     app_id, _ = _app()
     assert "error" in tools.get_interview_prep(app_id=app_id)
     ip.build(ip.key_for(app_id=app_id), provider=_fake_pack_ai()[0], read_advert=False)
@@ -285,7 +285,7 @@ def test_get_interview_prep_tool(prep_home):
 @pytest.fixture()
 def server(prep_home, monkeypatch):
     from http.server import ThreadingHTTPServer
-    from jobhunt import app
+    from legwork import app
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     srv.daemon_threads = True
     port = srv.server_address[1]
@@ -299,7 +299,7 @@ def server(prep_home, monkeypatch):
 def _post(port, body, origin=None, header=True):
     h = {"Content-Type": "application/json"}
     if header:
-        h["X-JobHunt"] = "1"
+        h["X-Legwork"] = "1"
     if origin:
         h["Origin"] = origin
     req = urllib.request.Request(f"http://127.0.0.1:{port}/prep/action", data=json.dumps(body).encode(), headers=h, method="POST")
@@ -316,7 +316,7 @@ def _get(port, path):
 
 
 def test_prep_endpoints_are_origin_checked_and_render(server):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     key = ip.key_for(app_id=app_id)
     ip.build(key, provider=_fake_pack_ai()[0], read_advert=False)
@@ -336,7 +336,7 @@ def test_prep_endpoints_are_origin_checked_and_render(server):
 
 
 def test_jobs_page_shows_prep_link(server):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     ip.build(ip.key_for(app_id=app_id), provider=_fake_pack_ai()[0], read_advert=False)
     code, html = _get(server, "/")
@@ -345,7 +345,7 @@ def test_jobs_page_shows_prep_link(server):
 
 def test_revision_failure_keeps_the_first_draft(prep_home):
     """A failed review/revision call must not throw away a good first draft (seen live on Windows)."""
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, _ = _app()
     n = {"draft": 0}
 
@@ -364,7 +364,7 @@ def test_revision_failure_keeps_the_first_draft(prep_home):
 
 
 def test_post_check_keeps_markdown_shape_and_hides_story_ids(prep_home):
-    from jobhunt import interview_prep as ip, prep_page
+    from legwork import interview_prep as ip, prep_page
     draft = dict(GOOD_DRAFT, brief="## The role\n- **Reporting:** weekly packs (st-3a7515c2).\n- **Dashboards** in Power BI\n\nThe advert is thin.")
     ctx = {"advert": "Reporting and dashboards in Power BI.", "job": {}, "inputs": {}, "events": []}
     out, _ = ip.post_check(draft, ctx, "", [], {})
@@ -375,7 +375,7 @@ def test_post_check_keeps_markdown_shape_and_hides_story_ids(prep_home):
 
 def test_prep_pack_finds_the_cover_letter_feature_files(tmp_path, monkeypatch):
     """The cover-letter feature saves <stem>_<company>_<title>_cover.txt (+ _cover_short.txt): prep must pick the full letter."""
-    from jobhunt import interview_prep, paths
+    from legwork import interview_prep, paths
     monkeypatch.setattr(paths, "cv_dir", lambda: tmp_path)
     (tmp_path / "Alex_Morgan_CV_tidewater-freight_process-analyst_cover_short.txt").write_text("SHORT", encoding="utf-8")
     (tmp_path / "Alex_Morgan_CV_tidewater-freight_process-analyst_cover.txt").write_text("FULL LETTER", encoding="utf-8")

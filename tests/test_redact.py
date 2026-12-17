@@ -1,7 +1,7 @@
 """Redaction golden corpus + leak scan. Fictional data only (Alex Morgan, Bristol)."""
 import pytest
 
-from jobhunt import redact
+from legwork import redact
 
 LIT = {"NAME": ["Alex Morgan", "Morgan", "Alex", "alex.morgan"], "EMAIL": ["alex.morgan@example.com"],
        "PHONE": ["07700 900123"], "PLACE": ["Bristol"], "EMPLOYER": ["Severn Logistics"],
@@ -50,14 +50,14 @@ def test_entropy_string(r):
 
 
 def test_paths(r, home, monkeypatch):
-    out = r.scrub(r"C:\Users\alexm\JobHuntHome\data\x.db and D:\other\thing.txt and \\server\share\f.txt")
+    out = r.scrub(r"C:\Users\alexm\LegworkHome\data\x.db and D:\other\thing.txt and \\server\share\f.txt")
     assert "alexm" not in out and "server" not in out and out.count("<PATH>") >= 2
-    out = r.scrub("/home/alexm/.jobhunt/x and /Users/alexm/y and ~/z and file:///tmp/q")
+    out = r.scrub("/home/alexm/.legwork/x and /Users/alexm/y and ~/z and file:///tmp/q")
     assert "alexm" not in out and "<PATH>" in out
     hp = str(home / "data" / "jobs.db")
-    assert r.scrub(f"db at {hp}") == "db at <JOBHUNT_HOME>/jobs.db"
+    assert r.scrub(f"db at {hp}") == "db at <LEGWORK_HOME>/jobs.db"
     pkg = str(redact.PKG_DIR / "dispatch.py")
-    assert r.scrub(f"File {pkg}") == "File jobhunt/dispatch.py"
+    assert r.scrub(f"File {pkg}") == "File legwork/dispatch.py"
 
 
 def test_company_named_like_a_tag_never_re_tags_the_path(home):
@@ -119,7 +119,7 @@ def test_leak_scan_catches_location_patterns():
 
 
 def test_known_literals_cover_commutable_towns_contact_place_and_roles(in_demo):
-    from jobhunt import paths, tools
+    from legwork import paths, tools
     lit = redact.known_literals(refresh=True)
     low = {p.lower() for p in lit["PLACE"]}
     assert {"keynsham", "portishead", "bristol"} <= low and "remote" not in low

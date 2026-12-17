@@ -7,13 +7,13 @@ Legwork's installer is a small script you can read before running. The one-line 
 **Windows (PowerShell):**
 
 ```powershell
-irm https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Ezzfreeze/legwork-app/main/install.ps1 | iex
 ```
 
 **macOS / Linux (Terminal):**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/legwork-app/main/install.sh | sh
 ```
 
 ## What the installer does
@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/insta
 3. Installs Legwork plus the MCP and CV-import extras into that virtual environment. It uses Git when available and otherwise falls back to a GitHub source archive. Re-running upgrades the install in place.
 4. Adds a per-user `legwork` launcher. Windows uses a command shim and offers a Start-menu shortcut. Unix systems use `~/.local/bin/legwork` and print the PATH line to add to `~/.profile` if needed.
 5. Runs `legwork doctor --offline` so the install check does not probe external job boards.
-6. Asks whether to open the fictional demo. The demo uses its own `~/.jobhunt-demo` data home and does not change a person's real Legwork home. Then it prints the next commands.
+6. Asks whether to open the fictional demo. The demo uses its own `~/.legwork-demo` data home and does not change a person's real Legwork home. Then it prints the next commands.
 
 ## Options
 
@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/Ezzfreeze/jobhunt-engine/main/insta
 
 ## Uninstall
 
-Run `install.ps1 -Uninstall` on Windows, or `sh install.sh --uninstall` on macOS/Linux. Uninstall removes the private package environment and launcher, the Windows shortcut, and the installer-managed per-user PATH entry/line. It intentionally leaves your data home untouched. By default your profile, CV and database live in `~/.jobhunt`; if you set `JOBHUNT_HOME`, they live there instead. Demo data is separate at `~/.jobhunt-demo`.
+Run `install.ps1 -Uninstall` on Windows, or `sh install.sh --uninstall` on macOS/Linux. Uninstall removes the private package environment and launcher, the Windows shortcut, and the installer-managed per-user PATH entry/line. It intentionally leaves your data home untouched. By default your profile, CV and database live in `~/.legwork`; if you set `LEGWORK_HOME`, they live there instead. Existing data in the previous default home is reused for this release; `legwork migrate-home --dry-run` previews moving it. Demo data is separate at `~/.legwork-demo`.
 
 ## Updating
 

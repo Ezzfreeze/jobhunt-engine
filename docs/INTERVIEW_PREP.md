@@ -18,11 +18,11 @@ went and get a thank-you email drafted.
 | `/prep/<application id>/day` | **Day-of page:** a printable, phone-friendly one-pager |
 | `/prep/job/<job id>` | A pack for a job you haven't applied to yet |
 | `/stories` (Profile → Story bank) | Your STAR stories: the real examples the answers point at |
-| `jobhunt prep <app id>` | Build or rebuild from the terminal (`--section questions` rewrites one section, `--out pack.pdf` saves a copy) |
-| `jobhunt prep list` | Every upcoming interview with its readiness |
-| `jobhunt practice <app id>` | Practise in the terminal, with a score per answer |
-| `jobhunt mock <app id>` | A mock interview in the terminal |
-| `jobhunt stories list\|build\|accept\|approve\|edit\|remove` | Manage the story bank |
+| `legwork prep <app id>` | Build or rebuild from the terminal (`--section questions` rewrites one section, `--out pack.pdf` saves a copy) |
+| `legwork prep list` | Every upcoming interview with its readiness |
+| `legwork practice <app id>` | Practise in the terminal, with a score per answer |
+| `legwork mock <app id>` | A mock interview in the terminal |
+| `legwork stories list\|build\|accept\|approve\|edit\|remove` | Manage the story bank |
 | MCP `get_interview_prep`, `build_story_bank` | For your AI assistant. Read-mostly: the story bank tool only writes **drafts** you approve on `/stories` |
 
 ![Prep workspace](screenshots/prep_page.png)
@@ -123,7 +123,7 @@ the pack's questions one at a time, and after each answer gives brief feedback o
 and one thing to improve. **Nothing can be changed in mock mode**: every settings or hand-off tool is refused for that
 conversation. The transcript is saved with the pack.
 
-`jobhunt mock <id>` does the same in the terminal. Without an AI, it gives rules-based feedback (length, whether you
+`legwork mock <id>` does the same in the terminal. Without an AI, it gives rules-based feedback (length, whether you
 said what *you* did, whether you finished with a result).
 
 ## 4. After the interview
@@ -139,7 +139,7 @@ copy it, or press **Open in my mail app**, which opens a pre-filled draft in you
   CLI, or your AI). In the dashboard it builds in the background. From the CLI or the MCP server it's **queued**, and the
   dashboard builds queued packs when it starts (so a closing terminal never leaves a half-built pack).
 - **Daily cap:** `interview_prep.daily_cap` automatic packs a day (default 6). Building one yourself isn't capped.
-- Turn automatic packs off with `interview_prep.auto: false`, or `JOBHUNT_AUTO_PREP=0` for one shell.
+- Turn automatic packs off with `interview_prep.auto: false`, or `LEGWORK_AUTO_PREP=0` for one shell.
 - Every build is a row on the Automations page (`Interview prep`).
 
 ## What's sent to which AI

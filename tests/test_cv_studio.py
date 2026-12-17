@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from jobhunt import ai_runner, cv_designs, cv_render, profile
+from legwork import ai_runner, cv_designs, cv_render, profile
 
 
 TEAL = {"name": "Teal sidebar", "summary": "Two columns with a teal sidebar",
@@ -181,7 +181,7 @@ def test_manage_saved_designs(fake_ai):
 @pytest.fixture()
 def server(fake_ai):
     from http.server import ThreadingHTTPServer
-    from jobhunt import app
+    from legwork import app
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     old = app.PORT
     app.PORT = srv.server_address[1]
@@ -202,7 +202,7 @@ def _post(url, payload, headers):
 
 def test_studio_http_flow(server, fake_ai):
     fake_ai.replies[:] = [TEAL]
-    ok_h = {"Content-Type": "application/json", "X-JobHunt": "1"}
+    ok_h = {"Content-Type": "application/json", "X-Legwork": "1"}
     act = server + "/cv-studio/action"
     body = {"action": "design", "prompt": "teal sidebar", "base": "sidebar"}
     assert _post(act, body, {**ok_h, "Origin": "http://evil.example"})[0] == 403
@@ -224,7 +224,7 @@ def test_studio_http_flow(server, fake_ai):
     code, r = _post(act, {"action": "save", "draft": did, "title": "Teal"}, ok_h)
     assert code == 200 and r["name"] == "my-teal"
     with urllib.request.urlopen(f"{server}/cv-studio/export/my-teal.json", timeout=10) as resp:
-        assert json.loads(resp.read())["jobhunt_cv_design"] == 1
+        assert json.loads(resp.read())["legwork_cv_design"] == 1
     with urllib.request.urlopen(server + "/cv-studio", timeout=10) as resp:
         html_ = resp.read().decode()
     assert "Design with your AI" in html_ and "Your designs" in html_ and 'data-tpl="my-teal"' in html_
@@ -234,7 +234,7 @@ def test_studio_http_flow(server, fake_ai):
 
 # ------------------------------------------------------------------ CLI + MCP
 def test_cli_cv_design_and_templates_mine(fake_ai, capsys):
-    from jobhunt import cli
+    from legwork import cli
     fake_ai.replies[:] = [CLASSIC]
     assert cli.main(["cv-design", "classic serif", "--save", "Serif CLI"]) == 0
     out = capsys.readouterr().out
@@ -244,7 +244,7 @@ def test_cli_cv_design_and_templates_mine(fake_ai, capsys):
 
 
 def test_mcp_tool_drafts_but_never_saves(fake_ai):
-    from jobhunt import tools
+    from legwork import tools
     fake_ai.replies[:] = [TEAL]
     r = tools.design_cv_template("teal sidebar", "sidebar")
     assert r["ok"] and r["draft_id"] and r["preview_html"].endswith(".html") and r["ats_safe"] is False

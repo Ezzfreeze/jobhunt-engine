@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from jobhunt import advert_read, ai_runner, apply_queue as aq, cover_letter as cl, db as dbmod
+from legwork import advert_read, ai_runner, apply_queue as aq, cover_letter as cl, db as dbmod
 
 ADVERT = ("Process Analyst - Tidewater Freight, Bristol (hybrid). We are a regional freight operator moving to a "
           "single WMS. You will map our inbound and dispatch processes end to end, run workshops with shift teams, "
@@ -21,14 +21,14 @@ LETTER = {"salutation": "Dear Hiring Manager,", "sign_off": "Kind regards,", "sh
 @pytest.fixture(scope="module")
 def _demo_template(tmp_path_factory):
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("aq-demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
@@ -36,10 +36,10 @@ def _demo_template(tmp_path_factory):
 def demo(_demo_template, tmp_path, monkeypatch):
     h = tmp_path / "home"
     shutil.copytree(_demo_template, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     monkeypatch.setattr(advert_read._Http, "page", lambda self, url: advert_read.Fetched(origin="test", status="failed",
                                                                                        note="no network in tests"))
-    from jobhunt import cv_render, dispatch
+    from legwork import cv_render, dispatch
     monkeypatch.setattr(cv_render, "find_browser", lambda: None)
     monkeypatch.setattr(cl, "DEFAULTS", dict(cl.DEFAULTS, provider="fake"))
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: None)
@@ -67,7 +67,7 @@ def _fake(monkeypatch, why="I want this role because it uses my Power BI dashboa
     monkeypatch.setattr(ai_runner, "get", lambda key, tools=None, model=None, **_: prov)
     # Routing falls back to auto-detection; CI machines have no AI installed, so pin one
     # (otherwise cover letters resolve to "rules" and the fake is never called).
-    from jobhunt import ai_routing
+    from legwork import ai_routing
     monkeypatch.setattr(ai_routing, "first_detected", lambda *a, **k: "claude")
     return prov
 
@@ -107,7 +107,7 @@ def test_actions_validate_and_respect_read_only(demo):
     assert aq.handle_action({"action": "apply_queue", "job_id": jid, "on": True}, read_only=True)[0] == 403
     assert aq.handle_action({"action": "apply_queue", "job_id": "../x"})[0] == 400
     assert aq.handle_action({"action": "apply_queue_nope", "job_id": jid})[0] == 400
-    code, body = aq.handle_action({"action": "apply_queue", "job_id": jid, "on": True})   # JOBHUNT_AUTO_APPLYQ=0: no thread
+    code, body = aq.handle_action({"action": "apply_queue", "job_id": jid, "on": True})   # LEGWORK_AUTO_APPLYQ=0: no thread
     assert code == 200 and _state(jid)["state"] == "queued"
     assert aq.handle_action({"action": "apply_queue", "job_id": jid, "on": False})[0] == 200
     assert _state(jid)["state"] == "removed"
@@ -116,7 +116,7 @@ def test_actions_validate_and_respect_read_only(demo):
 # ------------------------------------------------------------------ prepare
 def test_prepare_success_builds_files_and_answers(demo, monkeypatch):
     import os
-    from jobhunt import paths
+    from legwork import paths
     (paths.profile_dir() / "candidate.md").write_text("## Hard facts\nRight to work: UK. Notice: 1 month.\n", encoding="utf-8")
     _fake(monkeypatch)
     jid = demo["job_id"]
@@ -152,7 +152,7 @@ def test_prepare_provider_failure_then_retry(demo, monkeypatch):
 
 def test_answers_never_invent_facts(demo, monkeypatch):
     """Strip the facts out of the profile: every answer that depends on them becomes a CHECK marker."""
-    from jobhunt import paths
+    from legwork import paths
     prefs = json.loads(paths.prefs_path().read_text(encoding="utf-8"))
     for k in ("available_from", "base_location", "has_vehicle", "driving_licence"):
         prefs["candidate"].pop(k, None)
@@ -217,7 +217,7 @@ def test_nothing_submits_or_applies(demo, monkeypatch):
 
 
 def test_ready_auto_handoff_uses_prepared_files_and_dedupes(demo, monkeypatch):
-    from jobhunt import dispatch, paths
+    from legwork import dispatch, paths
     jid = demo["job_id"]
     _fake(monkeypatch)
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
@@ -252,12 +252,12 @@ def test_mark_applied_records_like_apply_log(demo, monkeypatch):
 
 
 def test_auto_prepare_pref_off_keeps_jobs_waiting(demo, monkeypatch):
-    from jobhunt import paths
+    from legwork import paths
     prefs = json.loads(paths.prefs_path().read_text(encoding="utf-8"))
     prefs["apply_queue"] = {"auto_prepare": False}
     paths.prefs_path().write_text(json.dumps(prefs), encoding="utf-8")
     assert aq.cfg()["auto_prepare"] is False
-    monkeypatch.delenv("JOBHUNT_AUTO_APPLYQ")
+    monkeypatch.delenv("LEGWORK_AUTO_APPLYQ")
     started = []
     class T:
         def __init__(self, *a, **k):
@@ -274,7 +274,7 @@ def test_auto_prepare_pref_off_keeps_jobs_waiting(demo, monkeypatch):
 
 # ------------------------------------------------------------------ UI
 def test_ui_rows_section_and_routes(demo, monkeypatch):
-    from jobhunt import apply_queue_page as pg, studio
+    from legwork import apply_queue_page as pg, studio
     _fake(monkeypatch)
     jid = demo["job_id"]
     assert "queuebtn" in pg.render_queueslot(jid, None) and 'data-queued="0"' in pg.render_queueslot(jid, None)
@@ -308,12 +308,13 @@ def test_queue_hygiene_closes_completed_application(demo):
 
 
 def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeypatch):
-    from jobhunt import apply_queue_page as page, tools
+    import datetime as _dt
+    from legwork import apply_queue_page as page, tools
     jid = demo["job_id"]
     result = tools.log_application(jid, method="SuccessFactors", stage="prepared")
     c = dbmod.init_db()
     c.execute("UPDATE applications SET applied_at=? WHERE app_id=?",
-              ((dbmod.now()[:10] + "T09:00:00"), result["app_id"]))
+              ((_dt.datetime.now() - _dt.timedelta(hours=1)).isoformat(timespec="seconds"), result["app_id"]))
     c.execute("INSERT INTO agent_tasks (job_id, action, status, result, created_at, updated_at) "
               "VALUES (?, 'apply', 'done', 'stopped on questions page - check commute answer', ?, ?)",
               (jid, dbmod.now(), dbmod.now()))
@@ -323,7 +324,7 @@ def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeyp
     for needle in ("Ready for you to submit", "Waiting", "Some sites log you out", "SuccessFactors",
                    "stopped on questions page", "I submitted it", "Not applying", "Notify me when a form is ready"):
         assert needle in html
-    from jobhunt import dispatch
+    from legwork import dispatch
     monkeypatch.setattr(dispatch, "worker_key", lambda *a, **k: "claude")
     monkeypatch.setattr(dispatch, "worker_exe", lambda key: "C:/bin/claude.exe")
     assert "Queue to apply - prepares CV, cover letter and answers, then fills the form for you to submit" in page.render_queueslot(jid, None)
@@ -343,7 +344,7 @@ def test_dashboard_serves_queue(chat_server, demo, monkeypatch):
     payload = json.loads(state)
     assert payload[jid]["queue"].count("queuebtn") and 'data-queued="1"' in payload[jid]["queue"]
     assert payload["prepared_count"] == 0 and payload["latest_prepared"] is None
-    from jobhunt import tools
+    from legwork import tools
     prepared = tools.log_application(jid, method="SuccessFactors", stage="prepared")
     st, state = client.get("/state")
     payload = json.loads(state)
@@ -353,7 +354,7 @@ def test_dashboard_serves_queue(chat_server, demo, monkeypatch):
 
 # ------------------------------------------------------------------ calm Today layout
 def test_apply_queue_is_compact_rows_with_inline_review(demo, monkeypatch):
-    from jobhunt import apply_queue_page as pg
+    from legwork import apply_queue_page as pg
     _fake(monkeypatch)
     jid = demo["job_id"]
     aq.queue(jid)
@@ -367,7 +368,7 @@ def test_apply_queue_is_compact_rows_with_inline_review(demo, monkeypatch):
 
 
 def test_apply_queue_shows_three_rows_then_show_all(demo, monkeypatch):
-    from jobhunt import apply_queue_page as pg
+    from legwork import apply_queue_page as pg
     c = aq._conn()
     ids = [r[0] for r in c.execute("SELECT job_id FROM jobs WHERE excluded=0 AND job_id NOT IN (SELECT job_id FROM applications WHERE job_id IS NOT NULL) AND COALESCE(status,'') NOT IN ('applied','closed') LIMIT 5")]
     for i in ids:
@@ -380,7 +381,7 @@ def test_apply_queue_shows_three_rows_then_show_all(demo, monkeypatch):
 
 
 def test_hero_summary_counts_and_links(demo):
-    from jobhunt import studio
+    from legwork import studio
     html = studio.hero_summary_html({"ready_submit": 1, "ready_apply": 3, "interviews": 2, "unread": 32})
     assert "1 form ready to submit" in html and "3 ready to apply" in html and "2 interviews" in html and "32 unread" in html
     assert 'href="#ready-submit"' in html and 'href="#aq-ready"' in html and 'href="#pipeline"' in html and 'href="#discover"' in html
@@ -390,7 +391,7 @@ def test_hero_summary_counts_and_links(demo):
 
 
 def test_today_order_hero_first_notify_in_header_or_hero(demo, monkeypatch):
-    from jobhunt import studio
+    from legwork import studio
     body, _ = studio.dashboard([], [], set(), lambda j: "", "Alex")
     assert body.index('class="coastal"') < body.index('id="ready-submit"') < body.index('class="today-grid"') < body.index('id="aq-ready"')
     assert 'id="hero-notify"' in body and body.count("<input type=\"checkbox\" data-notify>") == 2      # hero link + section header, never floating alone

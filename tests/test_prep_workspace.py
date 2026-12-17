@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from jobhunt import ai_runner
+from legwork import ai_runner
 
 from test_interview_prep import GOOD_DRAFT, _app, _get, _post, prep_home, server  # noqa: F401  (fixtures)
 
@@ -13,7 +13,7 @@ def _fake_ai():
 
 
 def _pack(stage="interview", when=None):
-    from jobhunt import interview_prep as ip
+    from legwork import interview_prep as ip
     app_id, job_id = _app(stage)
     key = ip.key_for(app_id=app_id)
     ip.build(key, provider=_fake_ai(), read_advert=False)
@@ -24,7 +24,7 @@ def _pack(stage="interview", when=None):
 
 def test_hub_lists_prep_stage_applications_with_readiness(prep_home):
     import datetime as dt
-    from jobhunt import outcomes, prep_workspace as pw
+    from legwork import outcomes, prep_workspace as pw
     soon = (dt.datetime.now() + dt.timedelta(days=3)).replace(microsecond=0).isoformat()
     app_id, key = _pack("interview", when=soon)
     rows = pw.hub_rows()
@@ -42,7 +42,7 @@ def test_hub_lists_prep_stage_applications_with_readiness(prep_home):
 
 
 def test_readiness_moves_with_review_practice_and_questions(prep_home):
-    from jobhunt import interview_prep as ip, prep_workspace as pw
+    from legwork import interview_prep as ip, prep_workspace as pw
     _, key = _pack()
     p0 = pw.readiness(ip.load_pack(key))["pct"]
     for k in ip.SECTION_KEYS:
@@ -60,7 +60,7 @@ def test_readiness_moves_with_review_practice_and_questions(prep_home):
 
 
 def test_review_and_regenerate_keep_user_edits(prep_home):
-    from jobhunt import interview_prep as ip, prep_workspace as pw
+    from legwork import interview_prep as ip, prep_workspace as pw
     _, key = _pack()
     ip.edit_section(key, "why", "My own words about why.")
     pw.review_section(key, "why", True)
@@ -72,7 +72,7 @@ def test_review_and_regenerate_keep_user_edits(prep_home):
 
 
 def test_practice_scores_are_stored_and_weak_answers_listed(prep_home):
-    from jobhunt import interview_prep as ip, prep_workspace as pw
+    from legwork import interview_prep as ip, prep_workspace as pw
     _, key = _pack()
     ai = ai_runner.FakeProvider(fn=lambda p: {"score": 2, "structure": "No result.", "specifics": "Vague.",
                                               "length": "Too short.", "improvement": "Say what changed."})
@@ -95,7 +95,7 @@ def test_practice_scores_are_stored_and_weak_answers_listed(prep_home):
 
 
 def test_practice_feedback_never_shows_banned_phrases(prep_home):
-    from jobhunt import prep_workspace as pw
+    from legwork import prep_workspace as pw
     _, key = _pack()
     ai = ai_runner.FakeProvider(fn=lambda p: {"score": 3, "structure": "Fine.", "specifics": "Good.",
                                               "length": "OK.", "improvement": "Say you were made redundant. Add a number."})
@@ -104,7 +104,7 @@ def test_practice_feedback_never_shows_banned_phrases(prep_home):
 
 
 def test_day_of_page_renders_and_has_no_banned_phrases(server):
-    from jobhunt import interview_prep as ip, prep_workspace as pw
+    from legwork import interview_prep as ip, prep_workspace as pw
     app_id, key = _pack(when="2030-01-08T10:00")
     ip.edit_section(key, "calm", "You were made redundant but that's fine. You've done this work for real.")
     d = pw.day_of(ip.load_pack(key))
@@ -124,9 +124,11 @@ def test_hub_practice_and_prep_pages_render(server):
     assert _get(server, "/prep/")[0] == 200
 
 
-def test_workspace_actions_are_origin_checked(server):
+def test_workspace_actions_are_origin_checked(server, monkeypatch):
     _, key = _pack()
     ok_origin = f"http://127.0.0.1:{server}"
+    from legwork import interview_prep as ip
+    monkeypatch.setattr(ip, "pick_provider", lambda *args, **kwargs: ("rules", None))
     for body in ({"action": "review", "key": key, "section": "why", "on": True},
                  {"action": "ask", "key": key, "chosen": ["What does good look like?"]},
                  {"action": "practice", "key": key, "qi": 0, "answer": "I mapped it."}):
@@ -141,7 +143,7 @@ def test_workspace_actions_are_origin_checked(server):
 
 def test_mock_mode_still_refuses_changes(prep_home):
     """The chat's mock-mode guard is unchanged: a mock conversation can't propose changes, even for one question."""
-    from jobhunt import interview_prep as ip, chat_tools
+    from legwork import interview_prep as ip, chat_tools
     _, key = _pack()
     cid = ip.start_mock_conv(key)
     res = chat_tools.call("propose_automation", {"automation": "daily_scan", "action": "pause", "reason": "x"},
@@ -150,7 +152,7 @@ def test_mock_mode_still_refuses_changes(prep_home):
 
 
 def test_cli_prep_list_and_practice(prep_home, capsys):
-    from jobhunt import cli, interview_prep as ip, prep_workspace as pw
+    from legwork import cli, interview_prep as ip, prep_workspace as pw
     app_id, key = _pack()
     assert cli.main(["prep", "list"]) == 0
     out = capsys.readouterr().out

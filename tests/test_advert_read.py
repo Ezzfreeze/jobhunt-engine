@@ -5,20 +5,20 @@ import shutil
 
 import pytest
 
-from jobhunt import advert_read, fit_feedback, ai_runner, paths
+from legwork import advert_read, fit_feedback, ai_runner, paths
 
 
 @pytest.fixture(scope="module")
 def _demo_template(tmp_path_factory):
     import os
-    from jobhunt import demo
+    from legwork import demo
     h = tmp_path_factory.mktemp("adread-demo")
-    old = os.environ.get("JOBHUNT_HOME")
+    old = os.environ.get("LEGWORK_HOME")
     demo.build(h)
     if old is None:
-        os.environ.pop("JOBHUNT_HOME", None)
+        os.environ.pop("LEGWORK_HOME", None)
     else:
-        os.environ["JOBHUNT_HOME"] = old
+        os.environ["LEGWORK_HOME"] = old
     return h
 
 
@@ -27,7 +27,7 @@ def demo(_demo_template, tmp_path, monkeypatch):
     """A fresh copy of the demo home per test (these tests write reads/skips)."""
     h = tmp_path / "home"
     shutil.copytree(_demo_template, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     # never touch the network: any page fetch the test didn't fake reports "failed"
     monkeypatch.setattr(advert_read._Http, "page", lambda self, url: advert_read.Fetched(origin="test", status="failed",
                                                                                        note="no network in tests"))
@@ -37,7 +37,7 @@ def demo(_demo_template, tmp_path, monkeypatch):
 
 
 def _prefs(**review):
-    from jobhunt import score
+    from legwork import score
     p = score.load_prefs()
     p["review"] = dict(p.get("review") or {}, **review)
     return p
@@ -165,7 +165,7 @@ def test_adzuna_embedded_description_is_used_before_a_redirect():
 
 
 def test_linkedin_job_id_shapes_and_guest_html_parser():
-    from jobhunt.advert_read import linkedin_job_id, parse_linkedin_guest
+    from legwork.advert_read import linkedin_job_id, parse_linkedin_guest
 
     assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/view/123456789/"}) == "123456789"
     assert linkedin_job_id({"url": "https://www.linkedin.com/jobs/search/?currentJobId=987654321"}) == "987654321"
@@ -220,7 +220,7 @@ def test_linkedin_guest_stops_on_429_and_honours_per_run_cap():
 
 
 def test_browser_companion_read_uses_open_wait_read_close_and_checks_challenge():
-    from jobhunt.advert_read import BrowserCompanion
+    from legwork.advert_read import BrowserCompanion
 
     calls = []
     page_text = "A detailed role description with responsibilities and requirements. " * 12
@@ -265,7 +265,7 @@ def test_companion_reader_stops_after_three_consecutive_failures():
 
 
 def test_companion_reader_feeds_browser_text_through_configured_ai(demo, monkeypatch):
-    from jobhunt import browser_bridge
+    from legwork import browser_bridge
 
     c = _c()
     p = _prefs(min_chars=50, browser_companion_max=1)
@@ -324,7 +324,7 @@ def test_fetch_classifies_closed_phrases_and_ignores_similar_jobs():
 
 
 def test_reader_marks_clear_closed_adverts_before_ai(demo):
-    from jobhunt import automation, db
+    from legwork import automation, db
     c = db.init_db()
     job = dict(c.execute("SELECT * FROM jobs WHERE status='new' ORDER BY score DESC LIMIT 1").fetchone())
     c.execute("UPDATE jobs SET description='', url='https://example.test/jobs/closed-reader' WHERE job_id=?", (job["job_id"],))
@@ -362,7 +362,7 @@ def test_http_404_and_410_close_job_urls_but_not_search_urls():
 
 
 def test_mark_closed_run_appears_by_name_in_automations_log(demo):
-    from jobhunt import automation, tools, automations_page
+    from legwork import automation, tools, automations_page
     jid = advert_read.candidates(_c(), _prefs())[0]["job_id"]
     tools.mark_closed(jid, "Position has been filled", source="person")
     snap = automation.snapshot(automation.conn())
@@ -410,7 +410,7 @@ def test_ai_read_records_review_and_rescore_drops_a_title_only_high(demo):
                 "reason": "needs SAS and a degree", "red_flags": []}
 
     fake = ai_runner.FakeProvider(fn=fn)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
     orig = ar.pick_provider
     ar.pick_provider = lambda name=None, rc=None: ("fake", fake)
     try:
@@ -431,7 +431,7 @@ def test_ai_read_records_review_and_rescore_drops_a_title_only_high(demo):
 def test_budget_cap_is_honest(demo):
     c = _c()
     p = _prefs(min_chars=50, daily_cap=2)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
     fake = ai_runner.FakeProvider(fn=lambda pr: {"likelihood": 50, "reason": "ok"})
     orig = ar.pick_provider
     ar.pick_provider = lambda name=None, rc=None: ("fake", fake)
@@ -449,7 +449,7 @@ def test_budget_cap_is_honest(demo):
 def test_ai_error_leaves_roles_unread_and_says_so(demo):
     c = _c()
     p = _prefs(min_chars=50)
-    import jobhunt.advert_read as ar
+    import legwork.advert_read as ar
 
     def boom(pr):
         raise ai_runner.AIError("timed out")
@@ -478,7 +478,7 @@ def test_needs_browser_and_failed_fetches_are_counted_not_read(demo):
 
 # ------------------------------------------------------------------ not for me
 def test_skip_removes_from_board_and_undo_restores(demo):
-    from jobhunt import app, score, db
+    from legwork import app, score, db
     c = db.init_db()
     prefs = score.load_prefs()
     jid = app.load_scored(c, prefs)[0]["job_id"]
@@ -516,7 +516,7 @@ def test_rules_penalty_only_for_similar_titles(demo):
     p = _prefs()
     job = {"title": "Operations Manager", "company": "Acme", "track": "stopgap", "description": "Run the site team."}
     other = dict(job, title="Data Analyst", track="dream")
-    from jobhunt import score
+    from legwork import score
     base = score.compute_likelihood(dict(job, description="Run the site team."), "stopgap", p)[0]
     assert advert_read.rules_read(job, "Run the site team.", p)["likelihood"] == max(0, base - 12)
     base2 = score.compute_likelihood(dict(other), "dream", p)[0]
@@ -526,7 +526,7 @@ def test_rules_penalty_only_for_similar_titles(demo):
 
 # ------------------------------------------------------------------ board, CLI, MCP, auto hook
 def test_board_chips_sort_and_read_only_filter(demo):
-    from jobhunt import app, score, db, jobs_page
+    from legwork import app, score, db, jobs_page
     c = db.init_db()
     prefs = score.load_prefs()
     scored = app.load_scored(c, prefs)
@@ -551,7 +551,7 @@ def test_board_chips_sort_and_read_only_filter(demo):
 
 
 def test_cli_read_skip_feedback(demo, capsys):
-    from jobhunt import cli
+    from legwork import cli
     assert cli.main(["read", "--provider", "rules", "--limit", "2", "--min-chars", "50", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["read"] == 2 and out["provider"] == "rules"
@@ -567,7 +567,7 @@ def test_cli_read_skip_feedback(demo, capsys):
 
 
 def test_closed_cli_requires_evidence_and_records_it(demo, capsys):
-    from jobhunt import cli
+    from legwork import cli
     with pytest.raises(SystemExit):
         cli.main(["closed", "missing-id"])
     jid = advert_read.candidates(_c(), _prefs())[0]["job_id"]
@@ -579,7 +579,7 @@ def test_closed_cli_requires_evidence_and_records_it(demo, capsys):
 
 
 def test_mcp_tools(demo):
-    from jobhunt import tools
+    from legwork import tools
     r = tools.read_adverts(limit=1, provider="rules")
     assert r["provider"] == "rules"
     jid = tools.list_board(1)[0]["job_id"]
@@ -591,15 +591,15 @@ def test_mcp_tools(demo):
 def test_mcp_server_registers_read_and_skip(demo):
     pytest.importorskip("mcp")
     import asyncio
-    from jobhunt import mcp_server
+    from legwork import mcp_server
     srv = mcp_server.build_server()
     names = {t.name for t in asyncio.run(srv.list_tools())}
     assert {"read_adverts", "skip_job", "mark_closed"} <= names
 
 
 def test_auto_read_runs_after_every_run(demo, monkeypatch):
-    from jobhunt import run_daily
-    monkeypatch.setenv("JOBHUNT_AUTO_READ", "1")
+    from legwork import run_daily
+    monkeypatch.setenv("LEGWORK_AUTO_READ", "1")
     pf = paths.prefs_path()
     data = json.loads(pf.read_text(encoding="utf-8"))
     data["review"] = {"provider": "rules", "min_chars": 50}
@@ -608,18 +608,18 @@ def test_auto_read_runs_after_every_run(demo, monkeypatch):
     seed.write_text("[]", encoding="utf-8")
     res = run_daily.run(seed_only=str(seed))
     assert res["advert_read"] and res["advert_read"]["read"] >= 1 and res["advert_read"]["provider"] == "rules"
-    monkeypatch.setenv("JOBHUNT_AUTO_READ", "0")
+    monkeypatch.setenv("LEGWORK_AUTO_READ", "0")
     assert run_daily.run(seed_only=str(seed))["advert_read"] is None
 
 
 def test_automations_rows_never_stale(demo):
-    from jobhunt import automation
+    from legwork import automation
     keys = {i["key"]: i for i in automation.snapshot(automation.conn())["items"]}
     assert keys["advert_read"]["health"] in ("never", "healthy") and keys["fit_feedback"]["health"] in ("never", "healthy")
 
 
 def test_portal_jobs_are_read_with_the_board_detail_command(monkeypatch):
-    from jobhunt import advert_read, portals
+    from legwork import advert_read, portals
     monkeypatch.setattr(portals, "fill_description", lambda job: "Full NHS advert text. " * 40)
     # other tests clear FETCHERS for isolation; the module registers this one at import time
     f = advert_read.register_fetcher("portal-detail", advert_read._portal_match, advert_read._portal_fetch)
@@ -631,7 +631,7 @@ def test_portal_jobs_are_read_with_the_board_detail_command(monkeypatch):
 
 def test_read_only_filter_starts_off_when_nothing_has_been_read(demo):
     """A fresh board (no adverts read yet) must not open empty behind a 'Read only' filter."""
-    from jobhunt import app, score, db, jobs_page
+    from legwork import app, score, db, jobs_page
     c = db.init_db()
     prefs = score.load_prefs()
     scored = app.load_scored(c, prefs)
@@ -642,7 +642,7 @@ def test_read_only_filter_starts_off_when_nothing_has_been_read(demo):
 # ------------------------------------------------------------------ scoring tightened (2026-12-12)
 def test_rules_read_never_raises_and_caps(demo):
     """The keyword fallback once turned 'matches 2/2 listed skills' into 90%. It must stay conservative."""
-    from jobhunt import advert_read, score
+    from legwork import advert_read, score
     prefs = score.load_prefs()
     job = {"job_id": "x1", "title": "Client Services Coordinator", "company": "Acme", "track": "dream", "score": 80}
     r = advert_read.rules_read(job, "Excellent Excel skills. Stakeholder management.", prefs, profile="excel stakeholder")
@@ -652,7 +652,7 @@ def test_rules_read_never_raises_and_caps(demo):
 
 
 def test_rules_read_caps_unmet_hard_requirements(demo):
-    from jobhunt import advert_read, score
+    from legwork import advert_read, score
     prefs = score.load_prefs()
     job = {"job_id": "x2", "title": "Dutch speaking Client Services Coordinator", "company": "Acme", "track": "dream"}
     advert = "Dutch speaking coordinator. Excel, stakeholder management, reporting, process improvement, SQL, Power BI."
@@ -660,14 +660,14 @@ def test_rules_read_caps_unmet_hard_requirements(demo):
     assert r["likelihood"] <= 25 and any("second language" in g for g in r["essential_missing"])
 
 
-def test_ai_temp_folders_live_in_the_jobhunt_home(demo):
-    from jobhunt import paths
+def test_ai_temp_folders_live_in_the_legwork_home(demo):
+    from legwork import paths
     t = paths.tmp_dir()
     assert t.is_dir() and str(t).startswith(str(paths.home()))
 
 
 def test_unread_roles_are_capped_until_the_advert_is_read():
-    from jobhunt import score
+    from legwork import score
     prefs = score.load_prefs()
     job = {"title": "Compliance Analyst", "company": "Acme", "location": "Remote", "remote": "remote",
            "description": "", "salary_min": 45000}
@@ -680,15 +680,15 @@ def test_unread_roles_are_capped_until_the_advert_is_read():
 
 
 def test_browser_read_sweep_is_registered_with_a_strict_prompt():
-    from jobhunt import automation, dispatch
+    from legwork import automation, dispatch
     assert "browser_read" in {a[0] for a in automation.AUTOMATIONS}
     p = dispatch.SWEEP_PROMPTS["browser_read"]
-    assert "jobhunt read --needs-browser" in p and "jobhunt review" in p and "35 or lower" in p
+    assert "legwork read --needs-browser" in p and "legwork review" in p and "35 or lower" in p
 
 
 def test_keyword_guess_in_old_reasons_is_not_treated_as_a_read():
     import json
-    from jobhunt import rescore_db
+    from legwork import rescore_db
     row = {"reasons_json": json.dumps(["Likelihood 90% - have: excel; gaps: none obvious (read full advert: "
                                        "auto-read (rules): rules read of the full advert (no AI): matches 2/2 listed skills)"]),
            "breakdown_json": json.dumps({"likelihood": 90})}

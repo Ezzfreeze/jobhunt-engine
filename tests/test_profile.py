@@ -1,4 +1,4 @@
-"""Profile page + `jobhunt profile`: diff engine, apply-selected, history, settings, uploads, security."""
+"""Profile page + `legwork profile`: diff engine, apply-selected, history, settings, uploads, security."""
 import json
 import shutil
 import threading
@@ -9,7 +9,7 @@ import urllib.request
 
 import pytest
 
-from jobhunt import ai_runner, interview, paths, profile, profile_cli, profile_page
+from legwork import ai_runner, interview, paths, profile, profile_cli, profile_page
 
 
 @pytest.fixture()
@@ -17,7 +17,7 @@ def prof(in_demo, tmp_path, monkeypatch):
     """A private copy of the demo home (tests write to it) with no AI."""
     h = tmp_path / "home"
     shutil.copytree(in_demo, h)
-    monkeypatch.setenv("JOBHUNT_HOME", str(h))
+    monkeypatch.setenv("LEGWORK_HOME", str(h))
     monkeypatch.setattr(profile_page, "PROVIDER", lambda: None)
     return h
 
@@ -305,16 +305,16 @@ def test_studio_and_profile_save_independently(prof):
 
 def test_template_adapter_guard(prof, monkeypatch):
     import sys
-    import jobhunt
-    monkeypatch.setitem(sys.modules, "jobhunt.cv_render", None)   # simulate "not installed"
-    monkeypatch.delattr(jobhunt, "cv_render", raising=False)       # (the real module may already be imported)
+    import legwork
+    monkeypatch.setitem(sys.modules, "legwork.cv_render", None)   # simulate "not installed"
+    monkeypatch.delattr(legwork, "cv_render", raising=False)       # (the real module may already be imported)
     assert profile.templates() is None and profile.template_preview("x") is None
     fake = types.SimpleNamespace(list_templates=lambda: [{"name": "modern", "label": "Modern", "ats_safe": False,
                                                           "palettes": [{"name": "navy"}], "photo": True}],
                                  preview=lambda c, t, p, ph: f"<html>{t}-{p}</html>")
-    monkeypatch.setitem(sys.modules, "jobhunt.cv_render", fake)
-    import jobhunt
-    monkeypatch.setattr(jobhunt, "cv_render", fake, raising=False)
+    monkeypatch.setitem(sys.modules, "legwork.cv_render", fake)
+    import legwork
+    monkeypatch.setattr(legwork, "cv_render", fake, raising=False)
     t = profile.templates()
     assert t == [{"name": "modern", "label": "Modern", "ats_safe": False, "photo": True, "palettes": ["navy"],
                   "description": ""}]
@@ -324,7 +324,7 @@ def test_template_adapter_guard(prof, monkeypatch):
 @pytest.fixture()
 def server(prof):
     from http.server import ThreadingHTTPServer
-    from jobhunt import app
+    from legwork import app
     srv = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
     port = srv.server_address[1]
     old = app.PORT
@@ -346,7 +346,7 @@ def _post(url, body, headers):
 
 def test_profile_http_security_and_flow(server):
     body = json.dumps({"action": "settings_preview", "form": {"floor": "31000"}}).encode()
-    ok_h = {"Content-Type": "application/json", "X-JobHunt": "1"}
+    ok_h = {"Content-Type": "application/json", "X-Legwork": "1"}
     assert _post(server + "/profile/action", body, {**ok_h, "Origin": "http://evil.example"})[0] == 403
     assert _post(server + "/profile/action", body, {"Content-Type": "application/json"})[0] == 403   # no header
     code, r = _post(server + "/profile/action", body, ok_h)
@@ -355,14 +355,14 @@ def test_profile_http_security_and_flow(server):
     b = "----jhtest"
     mp = (f"--{b}\r\nContent-Disposition: form-data; name=\"cv\"; filename=\"../x/cv.txt\"\r\n"
           f"Content-Type: text/plain\r\n\r\nAlex Morgan\r\nSkills: SQL\r\n--{b}--\r\n").encode()
-    code, r = _post(server + "/profile/upload", mp, {"Content-Type": f"multipart/form-data; boundary={b}", "X-JobHunt": "1"})
+    code, r = _post(server + "/profile/upload", mp, {"Content-Type": f"multipart/form-data; boundary={b}", "X-Legwork": "1"})
     assert code == 200 and r["ok"]
     _wait(r["job"])
     with urllib.request.urlopen(server + "/profile/job/" + r["job"], timeout=10) as resp:
         j = json.loads(resp.read())
     assert j["state"] == "done" and "_new_content" not in j["result"]
     code, r = _post(server + "/profile/upload", mp.replace(b"cv.txt", b"cv.exe"),
-                    {"Content-Type": f"multipart/form-data; boundary={b}", "X-JobHunt": "1"})
+                    {"Content-Type": f"multipart/form-data; boundary={b}", "X-Legwork": "1"})
     assert code == 400
     with urllib.request.urlopen(server + "/profile", timeout=10) as resp:
         html = resp.read().decode()
@@ -386,7 +386,7 @@ def test_cli_setup_update(prof, tmp_path, monkeypatch):
     cv = tmp_path / "cv.txt"
     cv.write_text("Alex Morgan\nalex.morgan@example.com\nProcess Analyst  Acme Ltd  Jan 2026 - Present\n"
                   "- Ran the weekly KPI pack.\nSkills: SQL, Tableau\n", encoding="utf-8")
-    from jobhunt import cli
+    from legwork import cli
     rc = cli.main(["setup", "--update", "--cv", str(cv), "--provider", "none", "--yes"])
     assert rc in (0, 1)
     rc = cli.main(["setup", "--update", "--cv", str(tmp_path / "missing.pdf"), "--provider", "none", "--yes"])

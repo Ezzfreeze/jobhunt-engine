@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from jobhunt import ai_routing, ai_runner
+from legwork import ai_routing, ai_runner
 
 
 def test_precedence_override_default_legacy_and_detection(monkeypatch):
@@ -51,7 +51,7 @@ def test_rules_and_template_return_no_provider(monkeypatch):
 
 
 def test_cover_letters_and_cv_design_follow_default_not_review(home, monkeypatch):
-    from jobhunt import cover_letter, cv_designs, score
+    from legwork import cover_letter, cv_designs, score
     prefs = {"ai": {"default": "claude"}, "review": {"provider": "codex"}}
     monkeypatch.setattr(score, "load_prefs", lambda: prefs)
     monkeypatch.setattr(ai_runner, "get", lambda key, *a, **kw: SimpleNamespace(key=key))
@@ -60,7 +60,7 @@ def test_cover_letters_and_cv_design_follow_default_not_review(home, monkeypatch
 
 
 def test_setup_saves_default(home, monkeypatch):
-    from jobhunt import ai_detect, cli, paths
+    from legwork import ai_detect, cli, paths
     monkeypatch.setattr(ai_detect, "detect", lambda **kw: [])
     assert cli.main(["setup", "--yes", "--provider", "none", "--town", "Bristol"]) == 0
     import json
@@ -69,7 +69,7 @@ def test_setup_saves_default(home, monkeypatch):
 
 
 def test_ai_panel_renders_routing_rows(home, monkeypatch):
-    from jobhunt import automation, automations_page, db
+    from legwork import automation, automations_page, db
     monkeypatch.setattr(ai_routing.ai_detect, "detect", lambda **kw: [])
     c = db.init_db()
     automation.ensure_tables(c)
@@ -83,7 +83,7 @@ def test_ai_panel_renders_routing_rows(home, monkeypatch):
 
 
 def test_cli_table_and_confirmed_set(home, monkeypatch, capsys):
-    from jobhunt import cli, paths, profile
+    from legwork import cli, paths, profile
     monkeypatch.setattr(ai_routing.ai_detect, "detect", lambda **kw: [])
     assert cli.main(["ai"]) == 0
     output = capsys.readouterr().out
@@ -94,7 +94,7 @@ def test_cli_table_and_confirmed_set(home, monkeypatch, capsys):
 
 
 def test_ai_cli_gateway_spec_parses():
-    from jobhunt import cli
+    from legwork import cli
     args = cli.build_parser().parse_args(["ai", "set", "reads",
         '{"provider":"openai-compat","model":"m","base_url":"https://example/v1","api_key_env":"KEY"}', "--yes"])
     assert args.spec.startswith("{")

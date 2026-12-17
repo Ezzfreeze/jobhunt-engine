@@ -4,30 +4,30 @@
    List reduced from 395 to 25 due to restriction <25>
 
    ncalls  tottime  percall  cumtime  percall filename:lineno(function)
-        1    0.021    0.021    0.113    0.113 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\jobs_page.py:124(build)
-        1    0.001    0.001    0.068    0.068 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1472(predict_many)
-      382    0.008    0.000    0.067    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:1365(_predict_one)
-      382    0.005    0.000    0.036    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:508(extract_features)
-    10913    0.005    0.000    0.025    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\ui.py:193(<lambda>)
+        1    0.021    0.021    0.113    0.113 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\jobs_page.py:124(build)
+        1    0.001    0.001    0.068    0.068 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:1472(predict_many)
+      382    0.008    0.000    0.067    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:1365(_predict_one)
+      382    0.005    0.000    0.036    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:508(extract_features)
+    10913    0.005    0.000    0.025    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\ui.py:193(<lambda>)
     11677    0.011    0.000    0.021    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\html\__init__.py:12(escape)
      2293    0.003    0.000    0.021    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\__init__.py:299(loads)
-        1    0.001    0.001    0.021    0.021 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:64(load_scored)
-        1    0.003    0.003    0.021    0.021 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\studio.py:80(dashboard)
+        1    0.001    0.001    0.021    0.021 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\app.py:64(load_scored)
+        1    0.003    0.003    0.021    0.021 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\studio.py:80(dashboard)
      2293    0.005    0.000    0.017    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py:333(decode)
     61502    0.017    0.000    0.017    0.000 {method 'get' of 'dict' objects}
-        1    0.003    0.003    0.016    0.016 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:82(build_state)
-      382    0.006    0.000    0.015    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:48(hydrate)
-        1    0.000    0.000    0.014    0.014 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\app.py:189(shell_ctx)
-       49    0.000    0.000    0.012    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\tools\bench.py:65(execute)
+        1    0.003    0.003    0.016    0.016 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\app.py:82(build_state)
+      382    0.006    0.000    0.015    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\app.py:48(hydrate)
+        1    0.000    0.000    0.014    0.014 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\app.py:189(shell_ctx)
+       49    0.000    0.000    0.012    0.000 C:\Users\danie\Desktop\legwork-app-perf\tools\bench.py:65(execute)
        49    0.012    0.000    0.012    0.000 {function QueryCounter.execute at 0x00000185115A0D60}
-      382    0.002    0.000    0.012    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:481(_real_read_likelihood)
-      382    0.004    0.000    0.011    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:236(detect_employer_type)
+      382    0.002    0.000    0.012    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:481(_real_read_likelihood)
+      382    0.004    0.000    0.011    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:236(detect_employer_type)
     58583    0.011    0.000    0.011    0.000 {method 'replace' of 'str' objects}
      3492    0.008    0.000    0.010    0.000 {method 'join' of 'str' objects}
-      382    0.001    0.000    0.008    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\rescore_db.py:29(prior_read)
-      382    0.005    0.000    0.008    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\track_record.py:603(active_factor_keys)
+      382    0.001    0.000    0.008    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\rescore_db.py:29(prior_read)
+      382    0.005    0.000    0.008    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\track_record.py:603(active_factor_keys)
      2293    0.008    0.000    0.008    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py:344(raw_decode)
-      764    0.002    0.000    0.008    0.000 C:\Users\danie\Desktop\jobhunt-engine-perf\src\jobhunt\jobs_page.py:96(compact_pay)
+      764    0.002    0.000    0.008    0.000 C:\Users\danie\Desktop\legwork-app-perf\src\legwork\jobs_page.py:96(compact_pay)
      1912    0.001    0.000    0.007    0.000 C:\Users\danie\AppData\Local\Programs\Python\Python312\Lib\re\__init__.py:179(sub)
 
 
