@@ -1,5 +1,6 @@
 """Automations control page (/automations): every sweep, its health, history, re-trigger and pause."""
 import datetime as dt
+import sys
 
 from . import ui
 from .ui import e
@@ -215,7 +216,7 @@ def _imap_card(prefs=None) -> str:
         f'<label>Lookback days (job alerts)<input class="pf-in" id="im-days" type="number" min="1" max="30" value="{st["since_days"]}"></label>'
         f'<label class="full"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">App Password {pwd_badge}</span>'
         f'<input class="pf-in" id="im-pass" type="password" autocomplete="new-password" placeholder="{e(pwd_ph)}">'
-        '<span class="hint">Spaces are stripped automatically. Saved to your Windows User environment variable <code>LEGWORK_IMAP_PASSWORD</code> — never written to preferences.json.</span></label>'
+        '<span class="hint">Spaces are stripped automatically. Saved as <code>LEGWORK_IMAP_PASSWORD</code> in your private local credential store — never written to preferences.json.</span></label>'
         f'<label class="pf-tog full"><input type="checkbox" id="im-enabled" {"checked" if st["enabled"] else ""}>Enable read-only IMAP (unattended confirmation detection &amp; alert emails)</label>'
         '</div>'
         f'<div class="im-acts">'
@@ -334,7 +335,7 @@ def every(i, sched):
         opts = "".join(f'<option {"selected" if f"{h:02d}:30" == t else ""}>{h:02d}:30</option>' for h in range(5, 11))
         if t not in [f"{h:02d}:30" for h in range(5, 11)]:
             opts = f"<option selected>{e(t)}</option>" + opts
-        return f'<select class="sel" data-time title="Daily start time (changes the Windows task)">{opts}</select>'
+        return f'<select class="sel" data-time title="Daily start time (updates the platform scheduler)">{opts}</select>'
     opts = "".join(f'<option value="{h}" {"selected" if h == i["cadence"] else ""}>{"weekly" if h == 168 else f"{h}h"}</option>' for h in CADENCES)
     return f'<select class="sel" data-cadence="{i["key"]}" title="How often it should run">{opts}</select>'
 
@@ -378,7 +379,7 @@ def build(snap, prefs=None):
                 ask_q = f"Why is '{i['name']}' {HEALTH[i['health']][0].lower()}? Check get_automations, recent_errors and doctor_report, explain what went wrong, and tell me how to fix it."
                 act = f'<button class="btn sm ghost" data-askrun="{e(ask_q)}">Ask AI</button> ' + act
             alerts.append((HEALTH[i["health"]], i["name"], why, why + " " + fix, act))
-    if snap["late"] and not sched.get("wake"):
+    if sys.platform == "win32" and snap["late"] and not sched.get("wake"):
         lt = snap["late"]
         times = ", ".join(r["started_at"][11:16] for r in lt[:3])
         alerts.append((("Late", "c-amber"), "Daily scan & score",
@@ -471,11 +472,16 @@ def build(snap, prefs=None):
  <table class="t dense fixed"><colgroup><col style="width:136px"><col style="width:168px"><col style="width:108px"><col style="width:72px"><col><col style="width:88px"></colgroup><thead><tr><th>When</th><th>Automation</th><th>Result</th><th class="r">New</th><th>Note</th><th>Trigger</th></tr></thead>
  <tbody>{log_rows or '<tr><td colspan=6 class="empty">No runs yet</td></tr>'}</tbody></table></section>"""
 
-    sched_ok = sched.get("state") == "Ready" and sched.get("result") == "0"
+    from . import scheduler as _scheduler
+    on_windows = _scheduler.backend() == "schtasks"
+    sched_ok = sched.get("state") == "Ready" and (sched.get("result") == "0" or not on_windows)
+    scheduler_name = _scheduler.name()
+    schedule_detail = (f"Last ran {ui.when(sched.get('last'))} · exit {sched.get('result', '?')}" if on_windows
+                       else f"Daily at {sched['time']}" if sched.get("time") else (sched.get("error") or "Not installed"))
     conns = [
         _gmail_connection(prefs),
         ("Chrome", "claude-in-chrome", "Reed · Indeed · LinkedIn harvests", ("Connected", "c-green")),
-        ("Task Scheduler", TASK_NAME, f"Last ran {ui.when(sched.get('last'))} · exit {sched.get('result', '?')}",
+        (scheduler_name, TASK_NAME, schedule_detail,
          ("Ready", "c-green") if sched_ok else ("Disabled", "c-gray") if sched.get("state") == "Disabled" else ("Check", "c-amber")),
         ("AI hand-off", _worker_label(), "Apply + AI sweeps start in your AI as soon as you click",
          (f"{snap['queue']} queued", "c-blue" if snap["queue"] else "c-gray")),

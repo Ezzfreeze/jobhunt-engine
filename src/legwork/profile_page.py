@@ -495,7 +495,7 @@ def _ai_card(prefs: dict) -> str:
         '<label>API key env variable<input class="pf-in" id="aip-env" placeholder="EXPLABS_API_KEY">'
         '<span class="hint">Stored in preferences.json by variable name only — never the secret itself.</span></label>'
         '<label>API key value (optional)<input class="pf-in" id="aip-key" type="password" autocomplete="new-password" placeholder="Leave blank if already set">'
-        '<span class="hint">If entered, saved to your Windows User environment variable (never written to preferences.json).</span></label>'
+        '<span class="hint">If entered, saved in your private local credential store (never written to preferences.json).</span></label>'
         '<label class="pf-tog full"><input type="checkbox" id="aip-setdef">Also set as my default AI</label>'
         '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         '<button type="button" class="btn sm" id="aip-test">Test connection</button>'
@@ -1067,6 +1067,8 @@ def handle_action(data: dict) -> tuple[int, dict]:
             if raw_key and str(raw_key).strip():
                 norm_spec = ai_routing.validate_spec(spec)
                 key_saved = ai_routing.save_env_key(norm_spec["api_key_env"], str(raw_key))
+                if not key_saved.get("persisted"):
+                    return 200, {"ok": False, "error": "API key could not be saved to the platform credential store; no changes were made."}
             diff = profile.settings_diff(old, new)
             if diff:
                 norm_spec = ai_routing.validate_spec(spec)
@@ -1101,6 +1103,8 @@ def handle_action(data: dict) -> tuple[int, dict]:
         if a == "ai_env_save":
             from . import ai_routing
             res = ai_routing.save_env_key(str(data.get("env") or ""), str(data.get("value") or ""))
+            if not res.get("persisted"):
+                return 200, {"ok": False, "error": "API key could not be saved to the platform credential store."}
             return 200, res
         if a == "imap_test":
             from . import imap_alerts

@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -601,9 +602,9 @@ def env_key_status(env_name: str) -> dict:
 
 
 def save_env_key(env_name: str, value: str, persist: bool = True) -> dict:
-    """Set an API key in this process and (on Windows) in the user's HKCU\\Environment.
+    """Set an API key in this process and the platform's private credential store.
 
-    Never writes the key to any Legwork file or returns it in the result.
+    Never writes the key to preferences or returns it in the result.
     """
     name = str(env_name or "").strip()
     if not _ENV.fullmatch(name):
@@ -620,9 +621,65 @@ def save_env_key(env_name: str, value: str, persist: bool = True) -> dict:
         raise ValueError("API key contains invalid characters or is too long")
     os.environ[name] = secret
     persisted = False
-    if persist and sys.platform == "win32":
-        persisted = _persist_windows_user_env(name, secret)
+    if persist:
+        if sys.platform == "win32":
+            persisted = _persist_windows_user_env(name, secret)
+        else:
+            persisted = _persist_secret_file({name: secret})
     return {"ok": True, "env": name, "persisted": persisted}
+
+
+def _secret_file() -> Path:
+    from . import paths
+    return paths.home() / "secrets.env"
+
+
+def _persist_secret_file(values: dict[str, str]) -> bool:
+    """Persist credentials in a private per-user file without shell-sourcing its contents."""
+    try:
+        path = _secret_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existing = {}
+        if path.exists():
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+            for line in path.read_text(encoding="utf-8").splitlines():
+                key, sep, val = line.partition("=")
+                if sep and _ENV.fullmatch(key):
+                    existing[key] = val
+        existing.update(values)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix="secrets-", suffix=".tmp", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                for key, val in sorted(existing.items()):
+                    handle.write(f"{key}={val}\n")
+            os.chmod(tmp_name, 0o600)
+            os.replace(tmp_name, path)
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+        finally:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+        return True
+    except OSError:
+        return False
+
+
+def _read_secret_file() -> dict[str, str]:
+    try:
+        out = {}
+        for line in _secret_file().read_text(encoding="utf-8").splitlines():
+            key, sep, val = line.partition("=")
+            if sep and _ENV.fullmatch(key) and val:
+                out[key] = val
+        return out
+    except OSError:
+        return {}
 
 
 def _persist_windows_user_env(name: str, secret: str) -> bool:
@@ -681,16 +738,15 @@ def _read_windows_user_env() -> dict[str, str]:
 
 
 def hydrate_user_env(reader=None, force: bool = False) -> int:
-    """Load saved API/IMAP keys from Windows HKCU\\Environment into ``os.environ``.
+    """Load persisted API and IMAP credentials into the process environment.
 
-    Windows child processes spawned from an already-running parent (Explorer, IDE, Task Scheduler)
-    inherit the parent's old environment snapshot and miss keys persisted in-app until reboot.
-    Only loads credential-named variables (never PATH/HOME or Legwork home variables) and never overwrites
-    an already-set process variable. Skipped automatically inside pytest unless ``force=True``.
+    Existing process values win. Tests inject a reader or monkeypatch the config home; production
+    behavior is the same in every process and does not depend on pytest's environment variables.
     """
-    if not force and os.environ.get("PYTEST_CURRENT_TEST"):
-        return 0
-    items = (reader or _read_windows_user_env)()
+    if reader is not None:
+        items = reader()
+    else:
+        items = _read_windows_user_env() if sys.platform == "win32" else _read_secret_file()
     loaded = 0
     for name, val in (items or {}).items():
         if not name or not val or not _ENV.fullmatch(name):

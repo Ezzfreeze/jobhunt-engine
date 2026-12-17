@@ -23,7 +23,8 @@ Open **Automations → AI & models** (`/automations#ai-models`) to:
    prompt before saving.
 3. **API keys stay out of `preferences.json`**: Legwork stores only the environment variable name (for
    example `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). If you paste a key into the form, Legwork writes it to
-   your user environment variable (on Windows, `HKCU\Environment`) and never writes the secret to any
+   your private local credential store (the Windows user environment on Windows, or `<home>/secrets.env`
+   with mode 0600 on macOS/Linux) and never writes the secret to any
    project or profile file.
 4. **Quick-switch default**: click any saved gateway or CLI pill at the top of **AI & models** to preview
    the diff and switch your default in one step. Every change snapshots your settings so **History** can

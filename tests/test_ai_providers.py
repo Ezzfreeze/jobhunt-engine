@@ -384,6 +384,17 @@ def test_gmail_imap_in_app_setup_test_and_secret_safety(home, monkeypatch):
     assert 'id="gmail-imap"' in html and "Connected · read-only" in html and "Scan confirmations now" in html
 
 
+def test_hydrate_user_env_reads_non_windows_private_store(monkeypatch, home):
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    (home / "secrets.env").parent.mkdir(parents=True, exist_ok=True)
+    (home / "secrets.env").write_text("NEW_SAVED_API_KEY=local-secret\nLEGWORK_IMAP_PASSWORD=mail-secret\nLEGWORK_IMAP_PASSWORD_HOST=imap.gmail.com\n", encoding="utf-8")
+    monkeypatch.delenv("NEW_SAVED_API_KEY", raising=False)
+    monkeypatch.delenv("LEGWORK_IMAP_PASSWORD", raising=False)
+    assert ai_routing.hydrate_user_env() == 2
+    assert os.environ["NEW_SAVED_API_KEY"] == "local-secret"
+    assert os.environ["LEGWORK_IMAP_PASSWORD"] == "mail-secret"
+
+
 def test_hydrate_user_env_loads_persisted_keys_without_clobbering(monkeypatch):
     monkeypatch.delenv("NEW_SAVED_API_KEY", raising=False)
     monkeypatch.delenv("LEGWORK_IMAP_PASSWORD", raising=False)

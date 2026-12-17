@@ -11,8 +11,8 @@ Config lives in ``preferences.json`` under ``alerts``::
     "alerts": {"imap_host": "imap.gmail.com", "imap_user": "", "folder": "Legwork/Alerts",
                "since_days": 3, "enabled": false}
 
-The password is **only** ever read from the ``LEGWORK_IMAP_PASSWORD`` environment variable. It is
-never written to ``preferences.json``, never printed and never logged (it is also scrubbed from
+The password is read from ``LEGWORK_IMAP_PASSWORD`` in the process environment or a private
+platform credential store. It is never written to ``preferences.json``, never printed and never logged (it is also scrubbed from
 logs and bug reports - see ``sources.configured_key_values`` / ``redact.py``).
 
 Safety: login -> SELECT the one folder with ``readonly=True`` -> SEARCH SINCE -> FETCH
@@ -96,9 +96,11 @@ def config(prefs=None):
 
 
 def password_from_env():
-    """The app password, or "". Only ever from the environment - never from preferences."""
-    from . import compat
+    """The app password, or "". Loaded from the process environment or private secret store."""
+    from . import ai_routing, compat
     compat.apply_env_fallbacks()
+    if not os.environ.get(ENV_PASSWORD):
+        ai_routing.hydrate_user_env()
     return (os.environ.get(ENV_PASSWORD) or "").strip()
 
 

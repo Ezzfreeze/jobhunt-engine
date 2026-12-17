@@ -16,6 +16,31 @@ def test_native_manifest_uses_the_interpreter_and_fixed_browser_ids(home):
     assert value["allowed_extensions"] == [native_messaging.FIREFOX_ID]
 
 
+def test_unix_native_manifest_paths_follow_config_directory(home, monkeypatch):
+    monkeypatch.setattr(native_messaging, "_is_windows", lambda: False)
+    monkeypatch.setattr(native_messaging.sys, "platform", "linux")
+    monkeypatch.setattr(native_messaging.Path, "home", lambda: home)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "fake-config"))
+    assert native_messaging.register()["ok"]
+    expected = home / "fake-config" / "google-chrome" / "NativeMessagingHosts" / "app.legwork.bridge.json"
+    assert expected.is_file()
+    assert native_messaging.unregister()["ok"]
+    assert not expected.exists()
+
+
+def test_macos_native_manifest_paths_use_application_support(home, monkeypatch):
+    monkeypatch.setattr(native_messaging, "_is_windows", lambda: False)
+    monkeypatch.setattr(native_messaging.sys, "platform", "darwin")
+    monkeypatch.setattr(native_messaging.Path, "home", lambda: home)
+    dirs = native_messaging._browser_manifest_dirs()
+    assert home / "Library" / "Application Support" / "Google" / "Chrome" / "NativeMessagingHosts" in dirs
+    assert home / "Library" / "Application Support" / "Chromium" / "NativeMessagingHosts" in dirs
+    assert home / "Library" / "Application Support" / "Microsoft Edge" / "NativeMessagingHosts" in dirs
+    assert home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts" in dirs
+    assert home / "Library" / "Application Support" / "Vivaldi" / "NativeMessagingHosts" in dirs
+    assert home / "Library" / "Application Support" / "Mozilla" / "NativeMessagingHosts" in dirs
+
+
 def test_native_register_and_unregister_touch_only_legwork_home(home, monkeypatch):
     monkeypatch.setattr(native_messaging, "_is_windows", lambda: True)
     monkeypatch.setattr(native_messaging, "_registry_paths", lambda: [])
