@@ -272,7 +272,10 @@ def test_extension_builder_outputs_manifests_and_archives(tmp_path):
         if browser == "firefox":
             assert manifest["background"]["scripts"] == ["background.js"]
             assert manifest["browser_specific_settings"]["gecko"]["id"] == "companion@legwork.app"
-            assert manifest["browser_specific_settings"]["gecko"]["strict_min_version"] == "128.0"
+            gecko = manifest["browser_specific_settings"]["gecko"]
+            assert gecko["strict_min_version"] == "140.0"   # first Firefox with data_collection_permissions
+            # AMO refuses new extensions without a data declaration; page text goes to the local app
+            assert gecko["data_collection_permissions"] == {"required": ["websiteContent"]}
         else:
             assert manifest["background"]["service_worker"] == "background.js"
         with zipfile.ZipFile(build_module.DIST / archive_name) as package:
