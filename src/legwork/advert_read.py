@@ -57,6 +57,7 @@ DEFAULTS = {
     "browser_sweeps_per_day": 3,   # max browser sweeps handed over per day (a new one only after the last finished)
     "failed_retry_days": 2,  # a failed fetch/read is tried again after this many days (not reread_days)
     "linkedin_guest_max": 60,  # LinkedIn public guest-endpoint requests per run; 0 disables
+    "indeed_api_max": 0,       # Indeed reads via JobSpy's Indeed client, requests per run (max 40); 0 = off
     "browser_companion_max": 25,  # browser companion pages per run
     "triage_max": 300,          # title triage verdicts per day
 }
@@ -896,7 +897,21 @@ def browser_page_blocked(text: str) -> bool:
     return bool(re.search(r"verify you are human|sign in to|just a moment", text or "", re.I))
 
 
-def fetch_advert(job: dict, rc: dict, http: _Http, linkedin_guest=None) -> Fetched:
+def _indeed_api_fetch(job: dict, indeed_api) -> Fetched | None:
+    """Opt-in Indeed GraphQL read (review.indeed_api_max); None = not handled, use the normal route."""
+    if indeed_api is None:
+        return None
+    try:
+        got = indeed_api.fetch(job)
+    except Exception:  # this route must never break the batch: fall back to the normal route
+        return None
+    if not got:
+        return None
+    return Fetched(text=got.get("text") or "", origin="indeed-api", status=got["status"],
+                   note=got.get("note") or "", final_url=got.get("final_url") or "")
+
+
+def fetch_advert(job: dict, rc: dict, http: _Http, linkedin_guest=None, indeed_api=None) -> Fetched:
     desc = (job.get("description") or "").strip()
     if len(desc) >= int(rc["min_chars"]):
         return Fetched(text=desc, origin="harvested", status="ok")
@@ -908,6 +923,9 @@ def fetch_advert(job: dict, rc: dict, http: _Http, linkedin_guest=None) -> Fetch
                     return got
         except Exception as e:  # a broken plug-in never stops the batch
             return Fetched(origin=f.name, status="failed", note=f"{f.name}: {e}"[:160])
+    indeed = _indeed_api_fetch(job, indeed_api)
+    if indeed is not None:
+        return indeed
     url = job.get("url") or ""
     parsed = urllib.parse.urlsplit(url)
     host = (parsed.hostname or "").lower()
@@ -1297,6 +1315,15 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         wanted = wanted[:left]
     http = http or _Http(pause=float(rc["fetch_pause"]))
     linkedin_guest = LinkedInGuest(rc, http, log=log)
+    indeed_api = None
+    if int(rc.get("indeed_api_max") or 0) > 0:
+        from . import indeed_fetch
+        indeed_api = indeed_fetch.IndeedApi(rc, log=log)
+        try:
+            indeed_api.prefetch([j for j in wanted if len((j.get("description") or "").strip()) < int(rc["min_chars"])
+                                 and _cache_get(c, j["job_id"], rc) is None])
+        except Exception as e:  # a prefetch problem only means per-job requests later
+            log(f"Indeed API prefetch skipped: {e}"[:160])
     companion = None
     try:
         from . import browser_bridge
@@ -1320,15 +1347,18 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     closed = 0
     companion_failures = 0
     guest_attempted = 0
+    indeed_attempted = 0
     try:
         for idx, j in enumerate(wanted, 1):
             lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
             _progress_update(current=lbl)
             f = _cache_get(c, j["job_id"], rc)
             if f is None:
-                f = fetch_advert(j, rc, http, linkedin_guest=linkedin_guest)
+                f = fetch_advert(j, rc, http, linkedin_guest=linkedin_guest, indeed_api=indeed_api)
                 if f.origin == "linkedin-guest":
                     guest_attempted += 1
+                elif f.origin == "indeed-api":
+                    indeed_attempted += 1
                 if (f.status in ("needs_browser", "blocked") and companion is not None
                         and companion_failures < 3):
                     companion_fetched = companion.fetch(j)
@@ -1408,7 +1438,8 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
         for j, f, r, method, err in results:
             gaps = r["essential_missing"] + [g for g in r["gaps"] if g not in r["essential_missing"]]
             label = method.split(":", 1)[1]
-            provenance = f" [{f.note}]" if f.origin in ("linkedin-guest", "browser-companion") and f.note else ""
+            provenance = (f" [{f.note}]" if f.origin in ("linkedin-guest", "browser-companion", "indeed-api") and f.note
+                          else "")
             read_reason = r["reason"] + provenance
             reason = f"auto-read ({label}): {read_reason}" + (f" [red flags: {', '.join(r['red_flags'])}]" if r["red_flags"] else "")
             rescore_db.add(rcon, [j["job_id"], str(r["likelihood"]), reason,
@@ -1447,7 +1478,8 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
 
         n = len(results)
         bits = [f"{n} read", f"{promoted} promoted", f"{dropped} dropped", f"{len(needs_browser)} need browser",
-                f"routes: fetch {max(0, len(wanted) - guest_attempted)}, LinkedIn guest {guest_attempted}, "
+                f"routes: fetch {max(0, len(wanted) - guest_attempted - indeed_attempted)}, LinkedIn guest {guest_attempted}, "
+                f"Indeed API {indeed_attempted}, "
                 f"companion {companion.count if companion else 0}, still browser {len(needs_browser)}"]
         if closed:
             bits.append(f"{closed} closed")
@@ -1487,6 +1519,9 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
                 "fetch_failed": len(failed), "over_cap": len(over_cap), "ai_errors": ai_errors,
                 "provider": key if ai else "rules", "note": note, "candidates": len(cands),
                 "skipped_too_far": n_skip,
+                "routes": {"fetch": max(0, len(wanted) - guest_attempted - indeed_attempted),
+                           "linkedin_guest": guest_attempted, "indeed_api": indeed_attempted,
+                           "companion": companion.count if companion else 0, "still_browser": len(needs_browser)},
                 "jobs": [{"job_id": j["job_id"], "title": j.get("title"), "pre": pre[j["job_id"]],
                           "likelihood": r["likelihood"], "method": m} for j, _f, r, m, _e in results]}
     except Exception as e:
