@@ -504,12 +504,15 @@ def build(snap, prefs=None):
                        if companion_status.get("connected") else '<span class="chip c-gray"><i></i>Not connected</span>')
     if companion_status.get("paused"):
         companion_badge = '<span class="chip c-amber"><i></i>Paused</span>'
+    from .native_messaging import status as native_status
+    native_registered = native_status().get("registered")
+    pairing_button = ('<button type="button" class="btn sm" data-start-pair>Connect browser</button>'
+                      if not companion_status.get("connected") else '<span class="quiet">Connected</span>')
     companion_panel = (
         '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2>'
         '<span class="sub">fast, read-only advert access in your own browser</span><div class="tools">' + companion_badge + '</div></div>'
-        f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)} · Build with <code>python extension/build.py</code>, '
-        'then load the unpacked extension from <code>extension/dist/chrome</code> and paste the token in its popup; the default URL is <code>http://127.0.0.1:8765</code>.</span>'
-        '<div class="acts"><button type="button" class="btn sm" data-copy-companion>Copy pairing token</button>'
+        f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)} · {"Native messaging is registered; install the browser companion to connect automatically." if native_registered else "Build with python extension/build.py and install from a browser store or load the unpacked folder."}</span>'
+        '<div class="acts">' + pairing_button + '<button type="button" class="btn sm" data-copy-companion>Manual token fallback</button>'
         f'<label class="pf-tog"><input type="checkbox" data-companion-pause {"checked" if companion_status.get("paused") else ""}>Pause</label>'
         '<span class="ai-status" data-companion-note role="status"></span></div></div></section>'
     )
@@ -582,9 +585,10 @@ def build(snap, prefs=None):
  window.__autoActiveTab=()=>active;
 })();
 (()=>{
- const tokenButton=document.querySelector('[data-copy-companion]'),pause=document.querySelector('[data-companion-pause]'),note=document.querySelector('[data-companion-note]');
+ const tokenButton=document.querySelector('[data-copy-companion]'),pause=document.querySelector('[data-companion-pause]'),note=document.querySelector('[data-companion-note]'),pairButton=document.querySelector('[data-start-pair]');
  const post=async body=>{const token=document.querySelector('meta[name="jh-token"]')?.content||'';return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':token},body:JSON.stringify(body)}).then(r=>r.json())};
- if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'});if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Pairing token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
+ if(pairButton)pairButton.addEventListener('click',async()=>{pairButton.disabled=true;note.textContent='Waiting for the browser companion…';try{const r=await fetch('/welcome/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},body:JSON.stringify({action:'pair_code'})}).then(r=>r.json());if(!r.ok)throw Error(r.error||'Could not start pairing');window.postMessage({type:'legwork-pair-start',session:r.session,base:location.origin},location.origin);note.textContent='Confirm the connection in your browser extension.';let n=0;const timer=setInterval(async()=>{n++;const token=document.querySelector('meta[name="jh-token"]')?.content||'';const st=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':token},body:JSON.stringify({action:'companion_status'})}).then(x=>x.json()).catch(()=>({}));if(st.connected){clearInterval(timer);note.textContent='Connected';pairButton.textContent='Connected'}if(n>120){clearInterval(timer);pairButton.disabled=false;note.textContent='Pairing expired. Try again.'}},1000)}catch(err){note.textContent=err.message||'Could not pair';pairButton.disabled=false}});
+ if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'});if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Manual token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
  if(pause)pause.addEventListener('change',async()=>{pause.disabled=true;try{const r=await post({action:'companion_pause',paused:pause.checked});if(!r.ok)throw new Error(r.error||'Could not update pause state');note.textContent=pause.checked?'Browser companion paused.':'Browser companion resumed.'}catch(err){pause.checked=!pause.checked;note.textContent=err.message||'Could not update pause state'}finally{pause.disabled=false}});
 })();
 document.querySelectorAll('[data-askrun]').forEach(b=>b.addEventListener('click',()=>{

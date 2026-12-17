@@ -3,6 +3,7 @@
   const api = typeof browser !== "undefined" ? browser : chrome;
   const DEFAULT_BASE = "http://127.0.0.1:8765";
   const POLL_INTERVAL_MS = 1200;
+  const NATIVE_HOST = "app.legwork.bridge";
   const PAUSE_POLL_INTERVAL_MS = 2500;
   const state = { enabled: false, paused: false, lastHeartbeat: null, polling: false, openedTabs: new Set() };
 
@@ -141,8 +142,31 @@
     }
   }
 
+  async function nativeHandshake() {
+    if (!api.runtime.connectNative || !(api.runtime.getManifest().permissions || []).includes("nativeMessaging")) return false;
+    return new Promise(resolve => {
+      let port;
+      try { port = api.runtime.connectNative(NATIVE_HOST); } catch (_) { resolve(false); return; }
+      const timer = setTimeout(() => { try { port.disconnect(); } catch (_) {} resolve(false); }, 2500);
+      port.onMessage.addListener(async message => {
+        clearTimeout(timer);
+        if (!message || message.type !== "hello" || !message.base || !message.token) { try { port.disconnect(); } catch (_) {} resolve(false); return; }
+        try {
+          const base = normaliseBase(message.base);
+          await storageSet({ bridgeUrl: base, token: String(message.token), enabled: true });
+          state.enabled = true;
+          try { port.disconnect(); } catch (_) {}
+          resolve(true);
+        } catch (_) { try { port.disconnect(); } catch (_) {} resolve(false); }
+      });
+      port.onDisconnect.addListener(() => { clearTimeout(timer); resolve(false); });
+      port.postMessage({ type: "hello" });
+    });
+  }
+
   async function startLoop() {
     await settings();
+    if (!state.enabled) await nativeHandshake();
     if (!state.timer) state.timer = setInterval(pollOnce, POLL_INTERVAL_MS);
     pollOnce();
   }
@@ -162,6 +186,18 @@
     }
   }
 
+  if (typeof browser === "undefined") api.runtime.onMessageExternal && api.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+    (async () => {
+      if (message?.type !== "legwork-pair-start" || !sender?.tab?.url || !/^[0-9a-f]{32}$/.test(String(message.code || "")) || !/^[0-9a-f]{64}$/.test(String(message.session || ""))) return { ok: false, error: "Unsupported external message." }
+      const senderUrl = new URL(sender.tab.url);
+      if (senderUrl.protocol !== "http:" || senderUrl.hostname !== "127.0.0.1" || !senderUrl.port || senderUrl.origin !== message.base) return { ok: false, error: "Pairing request must come from the Legwork page on this computer." };
+      await storageSet({ pendingPair: { code: message.code, base: message.base, at: Date.now() } });
+      await callbackCall(api.tabs.create.bind(api.tabs), { url: api.runtime.getURL("pair.html"), active: true });
+      return { ok: true };
+    })().then(sendResponse).catch(error => sendResponse({ ok: false, error: String(error.message || error) }));
+    return true;
+  });
+
   api.runtime.onInstalled.addListener(() => { startLoop(); });
   api.runtime.onStartup && api.runtime.onStartup.addListener(() => { startLoop(); });
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -172,6 +208,27 @@
         await setEnabled(true);
         return bridge("/ext/status");
       }
+      if (message?.type === "legwork-pair-request") {
+        const requestUrl = sender?.url || "";
+        if (!requestUrl.startsWith(api.runtime.getURL("pair.html"))) return { ok: false, error: "Confirm pairing in the Legwork extension page." };
+        const saved = await storageGet(["pendingPair"]); const pending = saved.pendingPair;
+        if (!pending || Date.now() - pending.at > 120000) return { ok: false, error: "Pairing request expired. Start again in Legwork." };
+        const base = normaliseBase(pending.base);
+        const response = await fetch(base + "/ext/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: pending.code }), cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok || !result.ok || !result.token) return { ok: false, error: "Pairing code expired or already used." };
+        await storageSet({ bridgeUrl: base, token: result.token, enabled: true, pendingPair: null });
+        state.enabled = true; if (!state.timer) state.timer = setInterval(pollOnce, POLL_INTERVAL_MS); pollOnce();
+        return { ok: true };
+      }
+      if (message?.type === "legwork-pair-start" && typeof browser !== "undefined" && sender?.tab?.url && /^[0-9a-f]{32}$/.test(String(message.code || "")) && /^[0-9a-f]{64}$/.test(String(message.session || ""))) {
+        const senderUrl = new URL(sender.tab.url);
+        if (senderUrl.protocol !== "http:" || senderUrl.hostname !== "127.0.0.1" || !senderUrl.port || senderUrl.origin !== message.base) return { ok: false, error: "Pairing request must come from the Legwork page on this computer." };
+        await storageSet({ pendingPair: { code: message.code, base: message.base, at: Date.now() } });
+        const url = api.runtime.getURL("pair.html");
+        await callbackCall(api.tabs.create.bind(api.tabs), { url, active: true });
+        return { ok: true };
+      }
       if (message?.type === "legwork-test") return bridge("/ext/status");
       if (message?.type === "legwork-pause") { await setPaused(true); return { ok: true, paused: true }; }
       if (message?.type === "legwork-resume") { await setPaused(false); return { ok: true, paused: false }; }
@@ -179,7 +236,7 @@
       if (message?.type === "legwork-send-tab") return sendTabToBridge(await activeTab());
       if (message?.type === "legwork-popup-state") {
         const cfg = await settings();
-        return { enabled: state.enabled, paused: state.paused, lastHeartbeat: state.lastHeartbeat, bridgeUrl: cfg.base };
+        return { enabled: state.enabled, paused: state.paused, lastHeartbeat: state.lastHeartbeat, bridgeUrl: cfg.base, token: cfg.token };
       }
       return { ok: false, error: "Unknown message." };
     })().then(sendResponse).catch((error) => sendResponse({ ok: false, error: String(error.message || error) }));

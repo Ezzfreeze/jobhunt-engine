@@ -215,6 +215,11 @@ if [ "$UNINSTALL" -eq 1 ]; then
             fi
             ;;
     esac
+    if [ -x "$VENV_DIR/bin/legwork" ]; then
+        LEGWORK_HOME="$DATA_HOME" "$VENV_DIR/bin/legwork" setup --remove-native || printf '%s\n' 'Native messaging cleanup was skipped; remove app.legwork.bridge registrations manually.' >&2
+    elif [ -x "$VENV_DIR/Scripts/legwork.exe" ]; then
+        LEGWORK_HOME="$DATA_HOME" "$VENV_DIR/Scripts/legwork.exe" setup --remove-native || printf '%s\n' 'Native messaging cleanup was skipped; remove app.legwork.bridge registrations manually.' >&2
+    fi
     marker_path_added=$(printf '%s' "$marker" | "$JSON_PYTHON" -I -c 'import json,sys; print("1" if json.load(sys.stdin).get("pathAdded") else "0")')
     if [ "$marker_path_added" = '1' ]; then
         profile_file=$HOME/.profile
@@ -370,4 +375,4 @@ if [ "$OPEN_DEMO" -eq 1 ]; then
 else
     printf '%s\n' 'Demo skipped. You can open it later with: legwork demo'
 fi
-printf '\n%s\n' 'Next: legwork setup  (set up your real profile)' '      legwork serve  (open the dashboard)' 'Uninstall: sh install.sh --uninstall'
+printf '\n%s\n' 'Next: legwork serve  (open the dashboard and finish setup in your browser)' '      legwork demo   (explore with fictional data)' 'Uninstall: sh install.sh --uninstall'

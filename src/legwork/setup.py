@@ -56,6 +56,11 @@ class Wizard:
 
     # -------------------------------------------------- steps
     def run(self) -> int:
+        if getattr(self.a, "remove_native", False):
+            from . import native_messaging
+            result = native_messaging.unregister()
+            self.out("Browser native messaging " + ("removed" if result.get("ok") else "could not be removed: " + str(result.get("error"))))
+            return 0 if result.get("ok") else 1
         self.out("Legwork setup - everything stays on this computer unless you choose an online AI below.")
         if self.dry:
             self.out("(dry run: nothing will be written)")
@@ -191,6 +196,11 @@ class Wizard:
 
         # save
         self.save(prefs, parsed)
+        if not self.dry and not getattr(self.a, "remove_native", False) and not os.environ.get("PYTEST_CURRENT_TEST"):
+            from . import native_messaging
+            native_result = native_messaging.register()
+            self.out("  Browser bridge: " + ("native messaging registered" if native_result.get("registered") else
+                                              "native messaging registration skipped: " + str(native_result.get("error") or "unavailable")))
 
         # 6. connect
         self.section("6. Connect Legwork to your AI tools (MCP)")

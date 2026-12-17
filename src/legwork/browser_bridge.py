@@ -38,7 +38,6 @@ PASSWORD_RE = re.compile(r"(?:^|[\s_-])(?:current-password|new-password|password
 BLOCKED_SCHEMES = frozenset({
     "chrome", "edge", "about", "moz-extension", "chrome-extension", "file",
 })
-_EXTENSION_ORIGIN_RE = re.compile(r"^(?:chrome-extension|moz-extension)://[A-Za-z0-9-]+$", re.IGNORECASE)
 
 _lock = threading.RLock()
 _commands: queue.Queue[dict[str, Any]] = queue.Queue()
@@ -49,6 +48,58 @@ _token_cache: tuple[str, str] | None = None
 _active_model: str | None = None
 _opened_tabs: set[int] = set()
 _companion_paused = False
+_pairing_codes: dict[str, dict[str, Any]] = {}
+_PAIR_CODE_TTL = 120.0
+
+
+def create_pairing_code(now: float | None = None, session: str | None = None) -> tuple[str, str]:
+    """Create a random, single-use pairing code and an opaque status session."""
+    timestamp = time.monotonic() if now is None else float(now)
+    session = session or secrets.token_hex(32)
+    if not re.fullmatch(r"[0-9a-f]{64}", str(session)):
+        raise ValueError("invalid pairing session")
+    code = secrets.token_hex(16)
+    with _lock:
+        for old, item in list(_pairing_codes.items()):
+            if timestamp >= item["expires"]:
+                _pairing_codes.pop(old, None)
+        _pairing_codes[code] = {"session": session, "expires": timestamp + _PAIR_CODE_TTL, "paired": False}
+    return code, session
+
+
+def pairing_status(session: str, now: float | None = None) -> bool:
+    timestamp = time.monotonic() if now is None else float(now)
+    with _lock:
+        for code, item in list(_pairing_codes.items()):
+            if timestamp >= item["expires"]:
+                _pairing_codes.pop(code, None)
+        item = _pairing_codes.get("status:" + str(session))
+        return bool(item and item["session"] == session and item["paired"])
+
+
+def _consume_pairing_code(code: str, now: float | None = None) -> bool:
+    timestamp = time.monotonic() if now is None else float(now)
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9a-f]{32}", code):
+        return False
+    with _lock:
+        item = _pairing_codes.get(code)
+        if not item or timestamp >= item["expires"]:
+            _pairing_codes.pop(code, None)
+            return False
+        item["paired"] = True
+        _pairing_codes.pop(code, None)
+        # Keep a status-only result separate from the consumed bearer credential.
+        _pairing_codes["status:" + item["session"]] = {
+            "session": item["session"], "expires": timestamp + _PAIR_CODE_TTL, "paired": True,
+        }
+        return True
+
+
+def _allowed_extension_origin(origin: str) -> bool:
+    """Allow the fixed Chromium identity and Firefox's browser-assigned extension origin."""
+    return origin == "chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif" or bool(
+        re.fullmatch(r"moz-extension://[A-Za-z0-9-]+", str(origin), re.IGNORECASE)
+    )
 
 
 def get_token() -> str:
@@ -353,21 +404,42 @@ def handle_http(method: str, path: str, headers: dict[str, Any] | None, body: by
     route = parsed.path
     normalised_headers = {str(key).lower(): value for key, value in (headers or {}).items()}
     origin = str(normalised_headers.get("origin", ""))
-    if method == "OPTIONS":
-        if origin and not _EXTENSION_ORIGIN_RE.fullmatch(origin):
-            return 403, {"ok": False, "error": "origin_forbidden"}
-        return 204, {"ok": True}
     if not route.startswith("/ext/"):
         return 404, {"ok": False, "error": "not_found"}
+    if method == "OPTIONS":
+        requested_method = str(normalised_headers.get("access-control-request-method", "")).upper()
+        if route == "/ext/pair" and requested_method != "POST":
+            return 403, {"ok": False, "error": "preflight_method_forbidden"}
+        if origin and not _allowed_extension_origin(origin):
+            return 403, {"ok": False, "error": "origin_forbidden"}
+        return 204, {"ok": True}
+    if origin and not _allowed_extension_origin(origin):
+        return 403, {"ok": False, "error": "origin_forbidden"}
+    if route == "/ext/pair-code" and method == "GET":
+        return 404, {"ok": False, "error": "not_found"}
+    if route == "/ext/pair" and method == "POST":
+        if not origin or not _allowed_extension_origin(origin):
+            return 403, {"ok": False, "error": "extension_origin_required"}
+        try:
+            data = _decode_body(body)
+        except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
+            return 400, {"ok": False, "error": str(exc) or "invalid_json"}
+        code = data.get("code")
+        if not _consume_pairing_code(code):
+            return 403, {"ok": False, "error": "invalid_or_expired_pairing_code"}
+        return 200, {"ok": True, "token": get_token()}
+    if route == "/ext/status":
+        query = urllib.parse.parse_qs(parsed.query)
+        if "session" in query and method == "GET":
+            return 200, {"ok": True, "paired": pairing_status((query.get("session") or [""])[0])}
     if not verify_token(_extract_token(headers or {})):
         return 401, {"ok": False, "error": "unauthorized"}
-    if origin and not _EXTENSION_ORIGIN_RE.fullmatch(origin):
-        return 403, {"ok": False, "error": "origin_forbidden"}
     try:
         data = _decode_body(body)
     except (ValueError, UnicodeError, json.JSONDecodeError) as exc:
         return 400, {"ok": False, "error": str(exc) or "invalid_json"}
 
+    # Existing token-authenticated endpoints keep their bearer and loopback checks.
     if route == "/ext/status" and method == "GET":
         return 200, status(active_model)
     if route == "/ext/control" and method == "POST":
@@ -442,7 +514,7 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(raw)))
-        if origin and _EXTENSION_ORIGIN_RE.fullmatch(origin):
+        if origin and _allowed_extension_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")

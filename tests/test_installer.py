@@ -142,7 +142,8 @@ def test_fresh_serve_page_shows_demo_and_setup_guidance(home, monkeypatch):
             page = response.read().decode("utf-8")
         assert "Welcome to Legwork" in page
         assert "legwork demo" in page
-        assert "legwork setup" in page
+        assert "legwork demo" in page
+        assert "browser setup wizard" in page
         assert not (home / "profile" / "preferences.json").exists()
     finally:
         server.shutdown()

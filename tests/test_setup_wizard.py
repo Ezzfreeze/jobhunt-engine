@@ -41,6 +41,19 @@ def _fake_which(found):
 
 
 # ------------------------------------------------------------------ detection
+def test_browser_wizard_registers_native_host_during_real_setup(home, monkeypatch):
+    from legwork import native_messaging, welcome_page
+
+    calls = []
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "test_browser_wizard")
+    monkeypatch.setattr(native_messaging, "register", lambda: calls.append("registered"))
+    monkeypatch.setattr(welcome_page, "_start_first_scan", lambda: None)
+    assert welcome_page.finish({"name": "Taylor", "town": "Leeds", "radius": 25,
+                                "main_family": "analyst", "stopgap_family": "operations",
+                                "ai_choice": "none"})[0] == 200
+    assert calls == []
+
+
 def test_detect_with_fake_path_and_home(fake_os_home, monkeypatch):
     monkeypatch.setattr(ai_detect, "_which", _fake_which({"claude", "gemini"}))
     monkeypatch.setattr(ai_detect, "_version", lambda exe, timeout=8: "9.9.9")

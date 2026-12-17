@@ -70,6 +70,23 @@ def cmd_setup(a):
     return setup.run(a)
 
 
+def cmd_connect_browser(a):
+    import webbrowser
+    from . import native_messaging
+    base = native_messaging.bridge_url()
+    if not base:
+        return _err("No active Legwork dashboard found. Start `legwork serve` first, then retry.")
+    url = base + "/connect-browser"
+    webbrowser.open(url)
+    print("Browser pairing page opened. Confirm the request in the extension; no bearer token was displayed.")
+    return 0
+
+
+def cmd_native_host(a):
+    from . import native_host
+    return native_host.run()
+
+
 def cmd_profile(a):
     from . import profile_cli
     return profile_cli.run(a)
@@ -147,8 +164,7 @@ def cmd_run(a):
 def cmd_serve(a):
     from . import app
     if not paths.prefs_path().exists():
-        print("First time here? The dashboard shows fictional example data. Run `legwork demo` to explore it, "
-              "or `legwork setup` to create your profile.")
+        print("First time here? The dashboard will open the browser setup wizard. Run `legwork demo` to explore fictional data.")
     app.main(port=a.port, host=a.host, open_browser=not a.no_browser, dispatch_poller=not a.no_dispatch,
              chat_on=not a.no_chat, allow_remote_chat=a.allow_remote_chat)
     return 0
@@ -744,7 +760,12 @@ def cmd_update(a):
 def cmd_doctor(a):
     from . import ops
     print(f"Legwork {__version__}  home: {paths.home()}\n")
-    return ops.doctor(network=not a.offline)
+    rc = ops.doctor(network=not a.offline)
+    if not getattr(a, "offline", False):
+        from . import native_messaging
+        host = native_messaging.status()
+        print("Browser native messaging: " + ("registered" if host["registered"] else "not registered"))
+    return rc
 
 
 def cmd_migrate_home(a):
@@ -891,6 +912,10 @@ def build_parser():
     p.add_argument("--main-family"); p.add_argument("--stopgap-family"); p.add_argument("--exclude", default="")
     p.add_argument("--update", action="store_true",
                    help="with --cv: re-read a new CV and merge the changes you pick into your existing profile")
+    p.add_argument("--remove-native", action="store_true", help="remove the browser native-messaging host registration")
+
+    p = add("native-host", cmd_native_host, "Run the restricted browser companion native-messaging host")
+    add("connect-browser", cmd_connect_browser, "Open the dashboard browser pairing page")
 
     p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
     ps = p.add_subparsers(dest="pact", metavar="<action>")
@@ -1162,7 +1187,7 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None):
         ap.print_help()
         if not paths.prefs_path().exists():
-            print("\nFirst time here? Run `legwork setup` - it finds your AI tools, reads your CV and gets you going.")
+            print("\nFirst time here? Open the dashboard to finish the browser setup wizard, or run `legwork demo` to explore fictional data.")
         return 0
     if a.fn is not cmd_mcp:   # the MCP server installs its own hooks
         from . import errlog

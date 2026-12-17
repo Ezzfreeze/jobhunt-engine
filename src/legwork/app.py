@@ -357,10 +357,37 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._fail(self.path.split("?")[0], e)
 
+    def _welcome_get(self, route_only):
+        from urllib.parse import parse_qs, urlsplit
+        if route_only == "/welcome":
+            from . import ui, welcome_page
+            body = welcome_page.render(welcome_page.load_draft())
+            body += '<p class="welcome-privacy">Finish the browser setup wizard here, or explore the fictional demo with <code>legwork demo</code> before creating a profile.</p>'
+            return self._send(200, ui.shell(None, "Welcome", body, chat=None))
+        if route_only == "/connect-browser":
+            from . import welcome_page
+            if not paths.prefs_path().exists():
+                return self._send(302, "", "text/plain", {"Location": "/welcome"})
+            return self._send(200, welcome_page.pairing_page(f"http://{HOST}:{PORT}"))
+        if route_only == "/welcome/pair-status":
+            from . import browser_bridge
+            session = (parse_qs(urlsplit(self.path).query).get("session") or [""])[0]
+            return self._json(200, {"ok": True, "paired": browser_bridge.pairing_status(session)})
+        if route_only.startswith("/welcome/"):
+            return self._send(404, "Not found", "text/plain")
+        return None
+
     def _get(self):
         route_only = self.path.split("?")[0]
         if route_only.startswith("/ext/") and not web_guard.host_ok(self, PORT):
             return self._send(421, '{"ok":false,"error":"misdirected request"}', "application/json")
+        if route_only == "/welcome" or route_only == "/welcome/pair-status" or route_only == "/connect-browser":
+            return self._welcome_get(route_only)
+        allowed_first_run = {"/welcome", "/welcome/action", "/welcome/pair", "/welcome/pair-status", "/profile/upload"}
+        allowed_profile = route_only.startswith(("/profile/job/", "/profile/template-preview"))
+        allowed_cv_studio_preview = route_only == "/cv-studio/draft-preview" or bool(re.fullmatch(r"/cv-studio/export/my-[a-z0-9_-]{1,60}\.json", route_only))
+        if not paths.prefs_path().exists() and route_only not in allowed_first_run and route_only != "/trust" and not allowed_profile and not allowed_cv_studio_preview and not route_only.startswith("/assets/") and not route_only.startswith("/brand/") and route_only not in ("/favicon.svg", "/favicon.ico"):
+            return self._send(302, "", "text/plain", {"Location": "/welcome"})
         if route_only.startswith("/ext/"):
             self._ext_dispatch()
             return
@@ -400,6 +427,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send(404, "Not found", "text/plain")
             return
+        route_only = self.path.split("?", 1)[0]
         conn = dbmod.init_db()
         try:
             self._get_with_db(conn)
@@ -665,7 +693,7 @@ class Handler(BaseHTTPRequestHandler):
                                                    client_address=self.client_address[0])
         origin = self.headers.get("Origin", "")
         extra = {}
-        if origin and browser_bridge._EXTENSION_ORIGIN_RE.fullmatch(origin):
+        if origin and browser_bridge._allowed_extension_origin(origin):
             extra = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
                      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
                      "Access-Control-Allow-Headers": ", ".join(
@@ -831,6 +859,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ext_dispatch()
             except Exception as exc:
                 return self._fail(route, exc)
+        if route == "/welcome/action":
+            ln = int(self.headers.get("Content-Length", "0") or 0)
+            if not self._origin_ok() or not _mutation_header_ok(self.headers):
+                self._drain()
+                return self._json(403, {"ok": False, "error": "forbidden"})
+            if ln > 64 * 1024:
+                self._drain()
+                return self._json(413, {"ok": False, "error": "request too large"})
+            try:
+                data = json.loads(self.rfile.read(ln) or b"{}")
+            except ValueError:
+                return self._json(400, {"ok": False, "error": "bad JSON"})
+            if not isinstance(data, dict):
+                return self._json(400, {"ok": False, "error": "bad JSON"})
+            from . import welcome_page
+            return self._json(*welcome_page.handle_action(data))
         is_chat = route.startswith("/chat/") or route == "/clientlog"
         ok, code, msg = web_guard.check(self, PORT, chat=is_chat)
         if is_chat and CHAT is None:
@@ -1006,6 +1050,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             data = {}
         action = data.get("action", "draft_cv")
+        if action == "companion_status":
+            if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
+                return self._json(403, {"ok": False, "error": "bad token"})
+            from . import browser_bridge
+            return self._json(200, browser_bridge.status())
         if action in ("companion_pause", "companion_token"):
             if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
                 return self._json(403, {"ok": False, "error": "bad token"})
@@ -1185,6 +1234,12 @@ def main(port=None, host=None, open_browser=False, dispatch_poller=True, chat_on
         from . import dispatch
         dispatch.poller(60)   # hands queued tasks to the user's AI, one at a time
     url = f"http://{HOST}:{PORT}"
+    if HOST == "127.0.0.1":
+        try:
+            from . import native_messaging
+            native_messaging.set_bridge_url(url)
+        except (OSError, ValueError):
+            pass
     if dispatch_poller:
         try:   # jobs queued for the apply queue before the dashboard last closed
             from . import apply_queue

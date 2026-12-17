@@ -200,7 +200,9 @@ def _post(url, payload, headers):
         return e.code, json.loads(e.read() or b"{}")
 
 
-def test_studio_http_flow(server, fake_ai):
+def test_studio_http_flow(server, fake_ai, home):
+    from legwork import profile, wizard
+    profile.save_prefs(wizard.build_prefs(name="Taylor Example", town="Leeds"), "test profile")
     fake_ai.replies[:] = [TEAL]
     ok_h = {"Content-Type": "application/json", "X-Legwork": "1"}
     act = server + "/cv-studio/action"

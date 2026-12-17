@@ -13,8 +13,17 @@ SOURCE = ROOT / "src"
 MANIFESTS = ROOT / "manifests"
 DIST = ROOT / "dist"
 ICONS = ROOT / "icons"
-ASSETS = ("background.js", "content.js", "popup.html", "popup.css", "popup.js")
+ASSETS = (
+    "background.js", "content.js", "popup.html", "popup.css", "popup.js",
+    "pair.html", "pair.js", "pair-content.js",
+)
 ICON_SIZES = (16, 48, 128)
+BUILD_TARGETS = (
+    ("chrome", "manifest.chromium.json", "legwork-chrome.zip"),
+    ("edge", "manifest.chromium.json", "legwork-edge.zip"),
+    ("firefox", "manifest.firefox.json", "legwork-firefox.xpi"),
+    ("opera", "manifest.chromium.json", "legwork-opera.zip"),
+)
 
 
 def _chunk(kind: bytes, data: bytes) -> bytes:
@@ -77,15 +86,14 @@ def _copy_build(browser: str, manifest_name: str, archive_name: str) -> None:
 
 
 def build() -> None:
-    """Build Chromium (Chrome + Edge), Firefox, and Brave distributions."""
+    """Build Chrome, Edge, Firefox, and Opera distributions."""
     missing = [str(SOURCE / asset) for asset in ASSETS if not (SOURCE / asset).is_file()]
     if missing:
         raise FileNotFoundError("Missing extension source asset(s): " + ", ".join(missing))
     _ensure_icons()
     DIST.mkdir(parents=True, exist_ok=True)
-    _copy_build("chrome", "manifest.chromium.json", "legwork-chrome.zip")
-    _copy_build("edge", "manifest.chromium.json", "legwork-edge.zip")
-    _copy_build("firefox", "manifest.firefox.json", "legwork-firefox.xpi")
+    for browser, manifest_name, archive_name in BUILD_TARGETS:
+        _copy_build(browser, manifest_name, archive_name)
 
 
 if __name__ == "__main__":
