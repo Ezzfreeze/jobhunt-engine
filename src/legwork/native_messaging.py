@@ -7,7 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import paths
+from . import extension_status, paths
 from .native_host import HOST_NAME
 
 CHROMIUM_ORIGIN = "chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif/"
@@ -51,9 +51,10 @@ def set_bridge_url(url: str) -> None:
 
 
 def manifest() -> dict:
+    ids = extension_status.extension_ids()
     return {"name": HOST_NAME, "description": "Legwork local browser bridge", "path": executable(),
-            "type": "stdio", "args": ["-m", "legwork", "native-host"], "allowed_origins": [CHROMIUM_ORIGIN],
-            "allowed_extensions": [FIREFOX_ID]}
+            "type": "stdio", "args": ["-m", "legwork", "native-host"],
+            "allowed_origins": ids["chromium_origins"], "allowed_extensions": ids["firefox_ids"]}
 
 
 def _is_windows() -> bool:

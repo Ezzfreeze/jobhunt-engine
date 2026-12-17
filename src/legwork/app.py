@@ -233,14 +233,15 @@ def trust_banner(conn=None) -> str:
     if not need:
         return ""
     sig = f"{need['reason']}"
-    return (f'<div class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status"><div class="tx">'
-            f'<b>One-time step: let Claude work in your Legwork folder.</b> Claude Code asks you to trust a folder '
-            f'before it can work there on its own - until then, Apply and AI sweeps wait in the queue '
-            f'({ui.e(need["reason"])}).<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
+    return (f'<details class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status">'
+            f'<summary><b>One-time step: let Claude work in your Legwork folder.</b> <span>Why is this needed?</span></summary>'
+            f'<div class="tx">Claude Code asks you to trust this folder before it can work there on its own. '
+            f'Until then, Apply and AI sweeps wait in the queue ({ui.e(need["reason"])}).'
+            f'<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
             f'<li>Answer <b>Yes</b> when it asks to trust this folder.</li>'
             f'<li><b>Close that window</b> (type <code>/exit</code>, or click its X).</li></ol></div>'
             f'<button class="btn sm" data-openai>Open Claude here</button>'
-            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></div>')
+            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></details>')
 
 
 def ai_button() -> str:
@@ -371,10 +372,17 @@ class Handler(BaseHTTPRequestHandler):
             body += '<p class="welcome-privacy">Finish the browser setup wizard here, or explore the fictional demo with <code>legwork demo</code> before creating a profile.</p>'
             return self._send(200, ui.shell(None, "Welcome", body, chat=None))
         if route_only == "/connect-browser":
-            from . import welcome_page
+            from . import extension_status, welcome_page
             if not paths.prefs_path().exists():
                 return self._send(302, "", "text/plain", {"Location": "/welcome"})
+            if not extension_status.extension_status()["available"]:
+                from . import ui
+                body = (f'<section class="panel" style="padding:24px"><h1>Browser companion</h1>'
+                        f'<p>{extension_status.COMING_SOON}</p><a href="/">Back to Today</a></section>')
+                return self._send(200, ui.shell(None, "Browser companion", body, chat=None))
             return self._send(200, welcome_page.pairing_page(f"http://{HOST}:{PORT}"))
+        if route_only == "/welcome/later":
+            return self._send(302, "", "text/plain", {"Location": "/"})
         if route_only == "/welcome/pair-status":
             from . import browser_bridge
             session = (parse_qs(urlsplit(self.path).query).get("session") or [""])[0]
@@ -387,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
         route_only = self.path.split("?")[0]
         if route_only.startswith("/ext/") and not web_guard.host_ok(self, PORT):
             return self._send(421, '{"ok":false,"error":"misdirected request"}', "application/json")
-        if route_only == "/welcome" or route_only == "/welcome/pair-status" or route_only == "/connect-browser":
+        if route_only in ("/welcome", "/welcome/pair-status", "/welcome/later", "/connect-browser"):
             return self._welcome_get(route_only)
         allowed_first_run = {"/welcome", "/welcome/action", "/welcome/pair", "/welcome/pair-status", "/profile/upload"}
         allowed_profile = route_only.startswith(("/profile/job/", "/profile/template-preview"))
@@ -411,6 +419,12 @@ class Handler(BaseHTTPRequestHandler):
         if route_only.startswith("/assets/"):
             from . import ui
             cc = "public, max-age=31536000, immutable" if "?" in self.path else "public, max-age=300"
+            if route_only.startswith("/assets/fonts/"):
+                font_name = route_only.rsplit("/", 1)[-1]
+                if font_name not in {"Geist-Variable.woff2", "GeistMono-Variable.woff2"}:
+                    return self._send(404, "Not found", "text/plain")
+                data = paths.read_resource_bytes(f"fonts/{font_name}")
+                return self._send(200, data, "font/woff2", cache_control=cc)
             if route_only == "/assets/app.css":
                 data, _ = ui.base_css_asset()
                 self._send(200, data, "text/css; charset=utf-8", cache_control=cc)

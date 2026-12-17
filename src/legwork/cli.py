@@ -72,7 +72,10 @@ def cmd_setup(a):
 
 def cmd_connect_browser(a):
     import webbrowser
-    from . import native_messaging
+    from . import extension_status, native_messaging
+    if not extension_status.extension_status()["available"]:
+        print(extension_status.COMING_SOON)
+        return 0
     base = native_messaging.bridge_url()
     if not base:
         return _err("No active Legwork dashboard found. Start `legwork serve` first, then retry.")

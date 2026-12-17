@@ -4,6 +4,20 @@ import re
 from legwork import outcomes
 
 
+def test_shell_uses_only_local_font_assets(chat_server):
+    client = chat_server(chat_on=False)
+    status, page = client.get('/')
+    assert status == 200
+    assert b"fonts.googleapis" not in page and b"fonts.gstatic" not in page
+    assert b"/assets/fonts/Geist-Variable.woff2" in page
+    assert b"/assets/fonts/GeistMono-Variable.woff2" in page
+    from urllib.request import urlopen
+    for filename in ("Geist-Variable.woff2", "GeistMono-Variable.woff2"):
+        with urlopen(client.origin + "/assets/fonts/" + filename) as response:
+            assert response.status == 200 and response.headers.get_content_type() == "font/woff2"
+            assert response.read().startswith(b"wOF2")
+
+
 def test_studio_progress(chat_server):
     client = chat_server(chat_on=False)
     status, page = client.get('/')

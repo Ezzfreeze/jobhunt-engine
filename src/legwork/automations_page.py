@@ -1,7 +1,7 @@
 """Automations control page (/automations): every sweep, its health, history, re-trigger and pause."""
 import datetime as dt
 
-from . import ui
+from . import extension_status, ui
 from .ui import e
 from .automation import TASK_NAME
 
@@ -496,26 +496,38 @@ def build(snap, prefs=None):
                    '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
     keys = ('<div class="keyrow"><span class="dim">Job-board API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
             '<a href="https://www.reed.co.uk/developers" target="_blank" rel="noopener">Reed ↗</a></div>')
-    from . import browser_bridge
-    companion_status = browser_bridge.status()
-    last_seen = companion_status.get("last_heartbeat")
-    last_seen_label = ui.ago(dt.datetime.fromtimestamp(last_seen).isoformat()) if last_seen else "never"
-    companion_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected</span>'
-                       if companion_status.get("connected") else '<span class="chip c-gray"><i></i>Not connected</span>')
-    if companion_status.get("paused"):
-        companion_badge = '<span class="chip c-amber"><i></i>Paused</span>'
-    from .native_messaging import status as native_status
-    native_registered = native_status().get("registered")
-    pairing_button = ('<button type="button" class="btn sm" data-start-pair>Connect browser</button>'
-                      if not companion_status.get("connected") else '<span class="quiet">Connected</span>')
-    companion_panel = (
-        '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2>'
-        '<span class="sub">fast, read-only advert access in your own browser</span><div class="tools">' + companion_badge + '</div></div>'
-        f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)} · {"Native messaging is registered; install the browser companion to connect automatically." if native_registered else "Build with python extension/build.py and install from a browser store or load the unpacked folder."}</span>'
-        '<div class="acts">' + pairing_button + '<button type="button" class="btn sm" data-copy-companion>Manual token fallback</button>'
-        f'<label class="pf-tog"><input type="checkbox" data-companion-pause {"checked" if companion_status.get("paused") else ""}>Pause</label>'
-        '<span class="ai-status" data-companion-note role="status"></span></div></div></section>'
-    )
+    companion_status = {}
+    availability = extension_status.extension_status()
+    if availability["available"]:
+        from . import browser_bridge
+        companion_status = browser_bridge.status()
+        last_seen = companion_status.get("last_heartbeat")
+        last_seen_label = ui.ago(dt.datetime.fromtimestamp(last_seen).isoformat()) if last_seen else "never"
+        companion_badge = ('<span class="quiet"><span class="dot" style="background:var(--green-700)"></span>Connected</span>'
+                           if companion_status.get("connected") else '<span class="chip c-gray"><i></i>Not connected</span>')
+        if companion_status.get("paused"):
+            companion_badge = '<span class="chip c-amber"><i></i>Paused</span>'
+        stores = "".join(
+            f'<a class="btn sm" href="{extension_status.safe_store_url(store["url"])}" target="_blank" rel="noopener">Add to {browser.title()}</a>'
+            for browser, store in availability["stores"].items() if store.get("url")
+        )
+        pairing_button = ('<button type="button" class="btn sm" data-start-pair>Connect browser</button>'
+                          if not companion_status.get("connected") else '<span class="quiet">Connected</span>')
+        companion_panel = (
+            '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2>'
+            '<span class="sub">Read job adverts in your browser when a site blocks a direct read.</span><div class="tools">' + companion_badge + '</div></div>'
+            f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)}. Add the companion from your browser store, then connect it here.</span>'
+            '<div class="acts">' + stores + pairing_button + '<button type="button" class="btn sm" data-copy-companion>Copy token</button>'
+            f'<label class="pf-tog"><input type="checkbox" data-companion-pause {"checked" if companion_status.get("paused") else ""}>Pause</label>'
+            '<span class="ai-status" data-companion-note role="status"></span></div></div>'
+            '<details class="keyrow"><summary>Advanced: manual setup</summary><p>Commands for development builds and troubleshooting.</p>'
+            '<code class="mono">python extension/build.py</code> · load the unpacked extension or use a store link above.</details></section>'
+        )
+    else:
+        companion_panel = (
+            '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2></div>'
+            f'<div class="auto-session-bar"><span class="tx">{extension_status.COMING_SOON}</span></div></section>'
+        )
     ai_session_panel = (
         '<section class="panel"><div class="auto-session-bar">'
         '<span class="tx"><b>Interactive terminal session</b> · Watch or steer apply hand-offs with your active CLI worker ('

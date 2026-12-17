@@ -1,0 +1,8 @@
+{
+  "stores": {
+    "chrome": {"url": "", "extension_id": ""},
+    "edge": {"url": "", "extension_id": ""},
+    "firefox": {"url": "", "extension_id": ""},
+    "opera": {"url": "", "extension_id": ""}
+  }
+}

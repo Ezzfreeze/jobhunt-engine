@@ -6,9 +6,10 @@ import re
 
 from . import studio_theme
 
-FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com">'
-         '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-         '<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">')
+FONTS = ('<style>@font-face{font-family:Geist;src:url("/assets/fonts/Geist-Variable.woff2") format("woff2");'
+         'font-style:normal;font-weight:100 900;font-display:swap}'
+         '@font-face{font-family:"Geist Mono";src:url("/assets/fonts/GeistMono-Variable.woff2") format("woff2");'
+         'font-style:normal;font-weight:100 900;font-display:swap}</style>')
 
 CSS = r"""
 :root{--sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
@@ -24,7 +25,7 @@ a{color:inherit;text-decoration:none}
 h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin:0}
 .lede{color:var(--gray-900);font-size:13px;margin:6px 0 0}
 /* primitives */
-.trustbn{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 16px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}
+.trustbn{display:flex;align-items:center;gap:12px;padding:8px 12px;margin:0 0 12px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}.trustbn>summary{cursor:pointer;list-style:none;flex:1}.trustbn>summary::-webkit-details-marker{display:none}.trustbn>summary span{color:var(--gray-700);margin-left:6px}.trustbn:not([open]) .tx,.trustbn:not([open]) .btn[data-openai]{display:none}
 .trustbn .tx{flex:1;min-width:0}.trustbn b{font-weight:600}
 .trustbn .steps{margin:6px 0 0;padding-left:20px}.trustbn .steps li{margin:2px 0}.trustbn code{font-family:var(--mono,monospace);padding:0 4px;border-radius:4px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .trustbn.wait{border-color:var(--blue-700,#2563eb);background:color-mix(in srgb,var(--blue-700,#2563eb) 10%,transparent)}
@@ -334,10 +335,10 @@ document.querySelectorAll('[data-openai]').forEach(b=>b.addEventListener('click'
  body:JSON.stringify({{action:'open_ai_session'}})}}).then(r=>r.json()).catch(()=>({{ok:false,error:'no response'}}));
  toast(r.ok?(r.message||'Opened'):(r.error||'Could not open a terminal'));b.disabled=false;
  if(r.ok&&r.needs_trust)jhWatchTrust()}}));
-function jhBanner(){{let bn=document.getElementById('trustbanner');if(!bn){{bn=document.createElement('div');bn.id='trustbanner';
+function jhBanner(){{let bn=document.getElementById('trustbanner');if(!bn){{bn=document.createElement('details');bn.id='trustbanner';bn.open=true;
  bn.className='trustbn';bn.setAttribute('role','status');const m=document.querySelector('main.content');if(m)m.prepend(bn)}}return bn}}
-function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.dataset.sig='';
- bn.innerHTML='<div class="tx"><span class="pulse"></span><b>Waiting for you in the Claude window&hellip;</b>'+
+function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.open=true;bn.dataset.sig='';
+ bn.innerHTML='<summary><b>One-time step: let Claude work in your Legwork folder.</b></summary><div class="tx"><span class="pulse"></span><b>Waiting for you in the Claude window&hellip;</b>'+
  '<ol class="steps"><li>&#10003; Claude window opened.</li><li>Answer <b>Yes</b> when it asks to trust this folder.</li>'+
  '<li>Then <b>close that window</b> &mdash; type <code>/exit</code> and press Enter, or click its X.</li></ol></div>';
  let n=0;const t=setInterval(async()=>{{n++;if(n>300){{clearInterval(t);return}}

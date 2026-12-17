@@ -14,7 +14,7 @@
   const rows = [...table.querySelectorAll('tr[data-job]')],
     filters = open.querySelector('.ph'),
     modes = ['today', 'discover', 'pipeline'],
-    stages = ['Saved · to submit', 'Applied', 'Interview', 'Offer'];
+    stages = ['Ready for you to submit', 'Applied', 'Interview', 'Offer'];
   let selected = roles.findIndex(j => j.id === new URLSearchParams(location.search).get('job')),
     compact = false,
     dragging = null;
@@ -273,11 +273,14 @@
       r.append(det)
     }
     const actions = el('div', 'jh-tools');
+    const secondary = el('details', 'jh-action-more');
+    secondary.append(el('summary', '', 'More'));
+    const primary = [];
     for (const [selector, label] of [
+        ['.applyslot', 'Application'],
         ['.cvslot', 'CV'],
         ['.coverslot', 'Cover letter'],
         ['.qslot', 'Queue'],
-        ['.applyslot', 'Application'],
         ['.askrow', 'Ask AI'],
         ['.acts > a', 'Open advert'],
         ['.nfm', 'Not for me']
@@ -296,8 +299,17 @@
         control.click();
         action.disabled = control.disabled
       };
-      actions.append(action)
+      if (label === 'Not for me') {
+        primary.push(action);
+      } else if (label === 'Application' || primary.length === 0) {
+        if (!primary.some(node => node.textContent.includes('Prepare application'))) primary.push(action);
+        else secondary.append(action);
+      } else {
+        secondary.append(action)
+      }
     }
+    actions.append(...primary);
+    if (secondary.querySelector('button,a')) actions.append(secondary);
     const descEl = el('p', 'jh-copy', j.description !== undefined ? (j.description || 'Open the advert for the full description.') : j.has_desc ? 'Loading role overview…' : 'Open the advert for the full description.');
     r.append(actions, el('h3', '', 'Role overview'), descEl);
     if (j.description === undefined && j.has_desc && j.id) {
@@ -373,6 +385,7 @@
     }
     groups.forEach(group => group.sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) || (b._ranking_score ?? 0) - (a._ranking_score ?? 0)));
     groups.forEach((group, i) => {
+      if (innerWidth < 640 && group.length === 0) return;
       const lane = el('div', 'jh-lane');
       const heading = el('div', 'jh-line');
       heading.append(el('b', '', stages[i]), el('b', '', group.length));
@@ -423,6 +436,7 @@
 
   function route() {
     const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+    if (innerWidth < 640) compact = true;
     for (const m of modes) $('jh-' + m).hidden = m !== mode;
     document.title = mode[0].toUpperCase() + mode.slice(1) + ' · Legwork';
     classic.hidden = mode === 'today' || (mode === 'discover' && !compact);

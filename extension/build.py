@@ -1,4 +1,4 @@
-"""Build unpacked browser extension folders and reproducible ZIP/XPI packages."""
+"""Build unpacked browser extension folders and store-ready ZIP/XPI packages."""
 from __future__ import annotations
 
 import json
@@ -76,12 +76,19 @@ def _copy_build(browser: str, manifest_name: str, archive_name: str) -> None:
     shutil.copytree(ICONS, destination / "icons")
     manifest = json.loads((MANIFESTS / manifest_name).read_text(encoding="utf-8"))
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    packaged_manifest = dict(manifest)
+    if browser != "firefox":
+        packaged_manifest.pop("key", None)
     archive = DIST / archive_name
     archive.unlink(missing_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as package:
         for file in sorted(destination.rglob("*")):
             if file.is_file():
-                package.write(file, file.relative_to(destination).as_posix())
+                archive_name = file.relative_to(destination).as_posix()
+                if archive_name == "manifest.json":
+                    package.writestr(archive_name, json.dumps(packaged_manifest, indent=2) + "\n")
+                else:
+                    package.write(file, archive_name)
     print(f"Built {browser}: {destination} and {archive}")
 
 

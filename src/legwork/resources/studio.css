@@ -527,6 +527,8 @@
   min-height: 230px
 }
 
+@media(max-width:639px){.jh-lane:has(.jh-card:only-of-type),.jh-lane:not(:has(.jh-card)){min-height:0}.jh-action-more{display:block}.jh-action-more summary{font-size:13px;color:var(--gray-900);cursor:pointer;padding:6px 2px}.jh-action-more[open]{display:flex;flex-wrap:wrap;gap:8px}}
+
 .jh-lane .jh-line {
   padding: 13px 16px;
   margin: 0;

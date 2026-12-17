@@ -19,7 +19,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from . import paths
+from . import extension_status, paths
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -96,8 +96,9 @@ def _consume_pairing_code(code: str, now: float | None = None) -> bool:
 
 
 def _allowed_extension_origin(origin: str) -> bool:
-    """Allow the fixed Chromium identity and Firefox's browser-assigned extension origin."""
-    return origin == "chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif" or bool(
+    """Allow configured Chromium identities and browser-assigned Firefox UUID origins."""
+    ids = extension_status.extension_ids()
+    return origin in {value.rstrip("/") for value in ids["chromium_origins"]} or bool(
         re.fullmatch(r"moz-extension://[A-Za-z0-9-]+", str(origin), re.IGNORECASE)
     )
 
@@ -385,6 +386,10 @@ def _decode_body(body: bytes | str | dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("json_object_required")
     return value
+
+
+def pairing_entry_available() -> bool:
+    return extension_status.extension_status()["available"]
 
 
 def handle_http(method: str, path: str, headers: dict[str, Any] | None, body: bytes | str | dict[str, Any] | None,
