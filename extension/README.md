@@ -17,7 +17,7 @@ This creates unpacked browser folders and distributable archives in `extension/d
 - `firefox/` + `legwork-firefox.xpi`
 - `opera/` + `legwork-opera.zip`
 
-The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 background scripts and requires Firefox 128+. The build generates crisp PNG icons using only the Python standard library.
+The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 background scripts and requires Firefox 140+ (142+ on Android), the first versions that support the `data_collection_permissions` declaration AMO now requires. The build generates crisp PNG icons using only the Python standard library.
 
 ## Availability
 
