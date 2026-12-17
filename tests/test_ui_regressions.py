@@ -86,7 +86,13 @@ def test_action_rejects_bad_or_missing_json_without_enqueuing(chat_server):
 
 
 def test_extension_store_archives_strip_key_and_are_reproducible(tmp_path, monkeypatch):
-    from extension import build
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "legwork_extension_build", Path(__file__).resolve().parents[1] / "extension" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
 
     src = tmp_path / "source"
     manifests = tmp_path / "manifests"
