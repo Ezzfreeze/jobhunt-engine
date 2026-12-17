@@ -771,3 +771,13 @@ def test_linkedin_guest_page_with_sign_in_header_is_still_read():
     second = guest.fetch({"url": "https://www.linkedin.com/jobs/view/222"})
     assert first.status == second.status == "ok" and not guest.stopped
     assert "works allocation plan" in first.text
+
+
+def test_linkedin_guest_parser_survives_valueless_attributes():
+    """Real guest pages contain `<div class>` (an attribute with no value); that crashed the parser."""
+    from legwork.advert_read import parse_linkedin_guest
+    description = "Support the Head of Information Security across systems and data. " * 8
+    html = ('<div class><a href="/x" class>Sign in</a></div>'
+            f'<div class="show-more-less-html__markup show-more-less-html__markup--clamp-after-5\n relative">{description}</div>')
+    text, _ = parse_linkedin_guest(html)
+    assert "Head of Information Security" in text
