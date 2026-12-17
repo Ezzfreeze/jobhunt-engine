@@ -54,10 +54,12 @@ def test_backend_per_platform():
     assert scheduler.backend("sunos5") is None
 
 
-def test_cron_install_pause_resume_and_time_keep_other_lines(linux, monkeypatch):
-    monkeypatch.setenv("LEGWORK_HOME", "/home/me/Legwork & co")
+def test_cron_install_pause_resume_and_time_keep_other_lines(linux, monkeypatch, tmp_path):
+    import shlex
+    odd_home = tmp_path / "Legwork & co"     # a real, writable folder whose name needs shell quoting
+    monkeypatch.setenv("LEGWORK_HOME", str(odd_home))
     assert ops.schedule("06:30", install=True) == 0
-    assert "30 6 * * * LEGWORK_HOME='/home/me/Legwork & co' " in linux.text
+    assert f"30 6 * * * LEGWORK_HOME={shlex.quote(str(odd_home))} " in linux.text
     assert linux.text.rstrip().endswith("# legwork-daily")
     assert "0 1 * * * backup.sh" in linux.text and "MAILTO=me" in linux.text
     assert automation._query_scheduler()["state"] == "Ready"
