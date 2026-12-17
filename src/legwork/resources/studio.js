@@ -562,6 +562,8 @@
     $('compact').hidden = innerWidth < 640;   // phones always get the card list (table rows restyled as cards)
     $('job-reader').parentElement.hidden = compact;
     (compact ? open : $('filter-host')).prepend(filters);
+    const toolbar = document.querySelector('.discover-toolbar');
+    if (toolbar) toolbar.hidden = compact;   // card/table view carries its own count and filters
     if (mode === 'discover') read();
     if (mode === 'pipeline') board()
   }
