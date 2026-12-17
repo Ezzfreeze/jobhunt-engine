@@ -77,9 +77,12 @@ def test_wizard_browser_step_is_quiet_until_extension_available(monkeypatch):
     assert 'id="welcome-later"' in preview
     assert 'id="welcome-next">Next</button>' in preview
     assert 'id="welcome-finish" hidden>Finish</button>' in preview
+    assert 'class="quiet-link">Finish setup later</a>' in preview
+    assert "Skip this step" not in preview
     final_step = welcome_page.render({"step": 7, "answers": {}})
-    assert 'id="welcome-next">Next</button>' in final_step
-    assert 'id="welcome-finish" hidden>Finish</button>' in final_step
+    assert 'id="welcome-next" hidden>Finish</button>' in final_step
+    assert 'id="welcome-finish">Finish</button>' in final_step
+    assert '<div class="welcome-companion">' in final_step   # pairing control is a real button row
 
 
 def test_connect_browser_cli_does_not_open_pairing_before_store_approval(monkeypatch, capsys):
@@ -112,3 +115,35 @@ def test_native_manifest_and_bridge_origins_accept_configured_ids(home, monkeypa
     assert "chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif/" in manifest["allowed_origins"]
     assert "store-firefox@example.test" in manifest["allowed_extensions"]
     assert browser_bridge._allowed_extension_origin("chrome-extension://storechromeid")
+
+
+def test_welcome_later_saves_progress_page_before_setup_and_home_after(chat_server):
+    from legwork import paths
+
+    client = chat_server(chat_on=False)
+    prefs = paths.prefs_path()
+    backup = prefs.read_bytes() if prefs.exists() else None
+    try:
+        if prefs.exists():
+            prefs.unlink()
+        status, page = client.get("/welcome/later")
+        assert status == 200 and b"Continue setup" in page and b'href="/welcome"' in page
+    finally:
+        if backup is not None:
+            prefs.write_bytes(backup)
+    assert client.get("/welcome/later")[0] in (200, 302)
+
+
+def test_pair_code_refused_while_extension_unavailable(monkeypatch):
+    monkeypatch.delenv("LEGWORK_EXTENSION_PREVIEW", raising=False)
+    status, body = welcome_page.handle_action({"action": "pair_code", "step": 7})
+    assert status == 403 and body["error"] == COMING_SOON
+
+
+def test_connect_browser_help_is_quiet_until_available(monkeypatch):
+    from legwork import cli
+
+    monkeypatch.delenv("LEGWORK_EXTENSION_PREVIEW", raising=False)
+    assert COMING_SOON in cli.build_parser().format_help()
+    monkeypatch.setenv("LEGWORK_EXTENSION_PREVIEW", "1")
+    assert "Open the dashboard browser pairing page" in cli.build_parser().format_help()

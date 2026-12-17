@@ -918,7 +918,10 @@ def build_parser():
     p.add_argument("--remove-native", action="store_true", help="remove the browser native-messaging host registration")
 
     p = add("native-host", cmd_native_host, "Run the restricted browser companion native-messaging host")
-    add("connect-browser", cmd_connect_browser, "Open the dashboard browser pairing page")
+    from . import extension_status
+    add("connect-browser", cmd_connect_browser,
+        "Open the dashboard browser pairing page" if extension_status.extension_status()["available"]
+        else extension_status.COMING_SOON)
 
     p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
     ps = p.add_subparsers(dest="pact", metavar="<action>")
