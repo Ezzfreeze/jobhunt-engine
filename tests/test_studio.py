@@ -113,6 +113,7 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
 
     js = resource("studio.js").read_text(encoding="utf-8")
     css = resource("studio.css").read_text(encoding="utf-8")
+    svg = resource("coast.svg").read_text(encoding="utf-8")
     assert "Late one - the board will still be here in the morning" in js
     assert "Late night" in js and "Good ' + period" in js
     assert "setTimeout(() => {" in js and "updateHeroAtNextHour();" in js
@@ -120,10 +121,49 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
     assert ".jh-more-toggle" in js and "items.length - limit" in js
     assert ".jh-gap-tag" in css
 
+    for period in ("dawn", "morning", "afternoon", "evening", "night"):
+        assert f"data-time-period={period}" in css
+        assert f"data-theme=dark] #studio .coastal[data-time-period={period}]" in css
+    for part in ("sky", "sun", "moon", "stars", "clouds", "water", "far-hill", "trees-far",
+                 "lighthouse", "lighthouse-beam"):
+        assert f"class=\"coast-{part}" in svg
+    for part in ("sky", "sun", "moon", "star", "cloud", "water", "far-hill", "tree", "lighthouse", "beam"):
+        assert f"--coast-{part}" in css
+    assert "1.2s" in css
+    assert "opacity:0" in css and "opacity:1" in css
+
     client = chat_server(chat_on=False)
     status, raw = client.get("/")
     assert status == 200
     assert b"data-time-period" in raw
+
+
+def test_cv_slots_show_ready_files_failure_reason_and_retry_timeout():
+    from legwork import jobs_page
+    from legwork.paths import resource
+
+    ready = jobs_page.render_cvslot("job-1", {
+        "draft": "done", "cv_url": "/pdf/job-1", "cv_docx": "/cv/job-1",
+    })
+    assert 'href="/pdf/job-1"' in ready and 'href="/cv/job-1"' in ready
+    assert '>CV ready</span>' in ready and 'aria-label="Open PDF"' in ready
+    failed = jobs_page.render_cvslot("job-1", {"draft": "failed", "draft_error": "PDF renderer is unavailable"})
+    assert "PDF renderer is unavailable" in failed and "Retry" in failed and "draftcv" in failed
+    building = jobs_page.render_cvslot("job-1", {"draft": "queued"})
+    assert "Building your CV" in building
+    from pathlib import Path
+    jobs_source = (Path(__file__).resolve().parents[1] / "src" / "legwork" / "jobs_page.py").read_text(encoding="utf-8")
+    assert "Taking longer than usual" in jobs_source
+    assert "age >= 20" in jobs_source
+
+
+def test_cover_letter_failure_slot_exposes_reason_and_retry():
+    from legwork import jobs_page
+
+    rendered = jobs_page.render_coverslot("job-1", {
+        "cover": {"state": "failed", "error": "No provider is configured"},
+    })
+    assert "No provider is configured" in rendered and "coverbtn" in rendered
 
 
 def test_legwork_entrypoint_and_dashboard_brand(chat_server):
