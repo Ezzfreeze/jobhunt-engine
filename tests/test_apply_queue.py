@@ -308,12 +308,13 @@ def test_queue_hygiene_closes_completed_application(demo):
 
 
 def test_ready_submit_card_shows_age_warning_actions_and_task_note(demo, monkeypatch):
+    import datetime as _dt
     from legwork import apply_queue_page as page, tools
     jid = demo["job_id"]
     result = tools.log_application(jid, method="SuccessFactors", stage="prepared")
     c = dbmod.init_db()
     c.execute("UPDATE applications SET applied_at=? WHERE app_id=?",
-              ((dbmod.now()[:10] + "T09:00:00"), result["app_id"]))
+              ((_dt.datetime.now() - _dt.timedelta(hours=1)).isoformat(timespec="seconds"), result["app_id"]))
     c.execute("INSERT INTO agent_tasks (job_id, action, status, result, created_at, updated_at) "
               "VALUES (?, 'apply', 'done', 'stopped on questions page - check commute answer', ?, ?)",
               (jid, dbmod.now(), dbmod.now()))
