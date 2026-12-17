@@ -190,7 +190,7 @@ def ensure_tables(c: sqlite3.Connection) -> sqlite3.Connection:
     if "applications" in _existing_tables(c):
         cols = {r[1] for r in c.execute("PRAGMA table_info(applications)")}
         if "track_snapshot_json" not in cols:
-            c.execute("ALTER TABLE applications ADD COLUMN track_snapshot_json TEXT")
+            dbmod.add_column(c, "applications", "track_snapshot_json", "TEXT")
     c.commit()
     dbmod.mark_schema_ready(c, "track_record")
     return c

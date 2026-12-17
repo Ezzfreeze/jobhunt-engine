@@ -81,7 +81,7 @@ def ensure_tables(c, path=None):
     c.execute("CREATE TABLE IF NOT EXISTS automation_settings (key TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT)")
     have = {r[1] for r in c.execute("PRAGMA table_info(automation_settings)")}
     if "cadence_h" not in have:
-        c.execute("ALTER TABLE automation_settings ADD COLUMN cadence_h INTEGER")
+        dbmod.add_column(c, "automation_settings", "cadence_h", "INTEGER")
     c.commit()
     dbmod.mark_schema_ready(c, "automation", path)
     return c
