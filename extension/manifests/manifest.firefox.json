@@ -3,7 +3,7 @@
   "name": "Legwork Browser Companion",
   "version": "1.0.0",
   "description": "Read and prepare job applications in your browser. You review and submit yourself.",
-  "permissions": ["tabs", "activeTab", "storage", "nativeMessaging"],
+  "permissions": ["tabs", "storage", "nativeMessaging"],
   "host_permissions": ["http://127.0.0.1/*"],
   "content_scripts": [{
     "matches": ["http://127.0.0.1/*"],
