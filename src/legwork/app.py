@@ -188,7 +188,7 @@ def build_state(conn, scored, prefs=None):
         draft_status = t.get("draft_cv")
         draft = "done" if has_docx else (
             draft_status if draft_status in ("queued", "doing", "failed") else "none")
-        apply_s = {"done": "done", "doing": "doing", "queued": "queued"}.get(t.get("apply"), "none")
+        apply_s = {"done": "done", "doing": "doing", "queued": "queued", "failed": "failed"}.get(t.get("apply"), "none")
         own = 1 if jid in apps else 0
         if own:
             apply_s = apps[jid]  # 'applied' / 'prepared' / later stages from the application log
@@ -205,8 +205,11 @@ def build_state(conn, scored, prefs=None):
             cover = {"state": "none"}
         if cover.get("state") == "failed":
             cover["error"] = t.get("cover_letter_result") or "The cover letter could not be written."
+        if cover.get("state") == "writing":
+            cover["created_at"] = t.get("cover_letter_created_at")
         state[jid] = {"draft": draft, "draft_error": t.get("draft_cv_result"),
-                      "draft_created_at": t.get("draft_cv_created_at"), "apply": apply_s, "cover": cover,
+                      "draft_created_at": t.get("draft_cv_created_at"), "apply": apply_s,
+                      "apply_error": t.get("apply_result"), "apply_created_at": t.get("apply_created_at"), "cover": cover,
                       "cv_url": (f"/pdf/{jid}" if has_pdf else f"/cv/{jid}") if draft == "done" else None,
                       "cv_docx": f"/cv/{jid}" if draft == "done" else None,
                       "applied_here": cc.get((j.get("company") or "").strip().lower(), 0) - own}
@@ -234,14 +237,14 @@ def trust_banner(conn=None) -> str:
         return ""
     sig = f"{need['reason']}"
     return (f'<details class="trustbn" id="trustbanner" data-sig="{ui.e(sig)}" role="status">'
-            f'<summary><b>One-time step: let Claude work in your Legwork folder.</b> <span>Why is this needed?</span></summary>'
+            f'<summary><b>One-time step: let Claude work in your Legwork folder.</b> <span>Why is this needed?</span>'
+            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now" aria-label="Hide for now">&times;</button></summary>'
             f'<div class="tx">Claude Code asks you to trust this folder before it can work there on its own. '
             f'Until then, Apply and AI sweeps wait in the queue ({ui.e(need["reason"])}).'
             f'<ol class="steps"><li>Press <b>Open Claude here</b> - a window opens.</li>'
             f'<li>Answer <b>Yes</b> when it asks to trust this folder.</li>'
             f'<li><b>Close that window</b> (type <code>/exit</code>, or click its X).</li></ol></div>'
-            f'<button class="btn sm" data-openai>Open Claude here</button>'
-            f'<button class="btn xs icon ghost" data-dismiss title="Hide for now">&times;</button></details>')
+            f'<button class="btn sm" data-openai>Open Claude here</button></details>')
 
 
 def ai_button() -> str:
@@ -342,14 +345,22 @@ class Handler(BaseHTTPRequestHandler):
         eid = errlog.record("app", "exception", str(e), e, where=f"http {self.command} {where}",
                             ctx={"route": where})
         try:
-            if where.startswith(("/action", "/chat", "/clientlog", "/state", "/tasks", "/trust")):
+            if where.startswith(("/action", "/chat", "/clientlog", "/state", "/tasks", "/trust")) or where.endswith("/action"):
                 self._json(500, {"ok": False, "error": "internal error", "error_id": eid})
+            elif self.command == "GET" and (where.startswith(("/cover/", "/prep/")) or where in ("/cv-studio", "/profile")):
+                from . import ui
+                body = ('<section class="panel" style="padding:24px"><h1>Something went wrong</h1>'
+                        f'<p>Legwork couldn’t open this page. Error reference: <code>{ui.e(eid)}</code></p>'
+                        '<div class="acts"><a class="btn primary" href="/#today">Go to Today</a>'
+                        '<a class="btn" href="/#discover">Browse roles</a></div></section>')
+                self._send(500, ui.shell(None, "Error", body, chat=None, http_status=500))
             else:
                 from . import ui
-                self._send(500, f'<!doctype html><meta charset="utf-8"><title>Error</title><body style="font:14px system-ui;'
-                                f'background:#0a0a0a;color:#eee;padding:40px">Something went wrong in Legwork. '
-                                f'It was logged as <code>{ui.e(eid)}</code>. Run <code>legwork bug-report --error-id '
-                                f'{ui.e(eid)}</code> or use Ask AI &rarr; Report a problem.</body>')
+                body = ('<section class="panel" style="padding:24px"><h1>Something went wrong</h1>'
+                        f'<p>Legwork couldn’t open this page. Error reference: <code>{ui.e(eid)}</code></p>'
+                        '<div class="acts"><a class="btn primary" href="/#today">Go to Today</a>'
+                        '<a class="btn" href="/#discover">Browse roles</a></div></section>')
+                self._send(500, ui.shell(None, "Error", body, chat=None, http_status=500))
         except Exception:
             pass
 
@@ -382,7 +393,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, ui.shell(None, "Browser companion", body, chat=None))
             return self._send(200, welcome_page.pairing_page(f"http://{HOST}:{PORT}"))
         if route_only == "/welcome/later":
-            return self._send(302, "", "text/plain", {"Location": "/"})
+            if paths.prefs_path().exists():
+                return self._send(302, "", "text/plain", {"Location": "/"})
+            from . import ui
+            body = ('<section class="panel" style="padding:24px;max-width:620px;margin:40px auto">'
+                    '<h1>Setup saved for later</h1>'
+                    '<p>Your answers so far are kept on this computer. Legwork won’t search for roles until '
+                    'setup is finished.</p><div class="acts"><a class="btn primary" href="/welcome">Continue setup</a></div>'
+                    '<p class="welcome-privacy">Want to look around first? Run <code>legwork demo</code> to open a '
+                    'dashboard filled with made-up data.</p></section>')
+            return self._send(200, ui.shell(None, "Setup saved", body, chat=None))
         if route_only == "/welcome/pair-status":
             from . import browser_bridge
             session = (parse_qs(urlsplit(self.path).query).get("session") or [""])[0]
@@ -454,6 +474,14 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             conn.close()
 
+    def _not_found(self, message="We couldn’t find that page"):
+        from . import ui
+        body = (f'<section class="panel" style="padding:24px"><h1>{ui.e(message)}</h1>'
+                '<p>The link may be old or mistyped. Your information is still here.</p>'
+                '<div class="acts"><a class="btn primary" href="/#today">Go to Today</a>'
+                '<a class="btn" href="/#discover">Browse roles</a></div></section>')
+        return self._send(404, ui.shell(None, "Page not found", body, chat=None, http_status=404))
+
     def _get_with_db(self, conn):
         prefs = scoremod.load_prefs()
         if self.path.startswith("/cv/"):
@@ -466,7 +494,9 @@ class Handler(BaseHTTPRequestHandler):
                         self._send(200, f.read(), DOCX_CT,
                                    {"Content-Disposition": f'inline; filename="{os.path.basename(p)}"'})
                     return
-            self._send(404, "CV not found", "text/plain")
+            from . import ui
+            body = '<section class="panel" style="padding:24px"><h1>We couldn’t find that CV</h1><p>The link may be old or the CV may not have been built yet.</p><a class="btn primary" href="/#discover">Back to Discover</a></section>'
+            self._send(404, ui.shell(None, "Not found", body, chat=None, http_status=404))
             return
         if self.path.startswith("/pdf/"):
             jid = self.path[5:].split("?")[0]
@@ -478,7 +508,9 @@ class Handler(BaseHTTPRequestHandler):
                         self._send(200, f.read(), "application/pdf",
                                    {"Content-Disposition": f'inline; filename="{os.path.basename(p)}"'})
                     return
-            self._send(404, "PDF not found", "text/plain")
+            from . import ui
+            body = '<section class="panel" style="padding:24px"><h1>We couldn’t find that PDF</h1><p>The link may be old or the CV may not have been built yet.</p><a class="btn primary" href="/#discover">Back to Discover</a></section>'
+            self._send(404, ui.shell(None, "Not found", body, chat=None, http_status=404))
             return
         if self.path.startswith("/cover/"):
             from . import cover_page
@@ -629,6 +661,8 @@ class Handler(BaseHTTPRequestHandler):
             rows = dbmod.list_tasks(conn, "all")
             self._send(200, json.dumps([dict(r) for r in rows], ensure_ascii=False), "application/json")
             return
+        if self.path.split("?", 1)[0] not in ("/", "/index.html"):
+            return self._not_found()   # unknown route: styled page with a way back, not the board
         scored = load_scored(conn, prefs)
         state = build_state(conn, scored, prefs=prefs)
         from . import outcomes
@@ -700,13 +734,9 @@ class Handler(BaseHTTPRequestHandler):
     def _ext_dispatch(self):
         """Route dashboard-hosted extension API calls through the bridge's security checks."""
         from . import browser_bridge
-        try:
-            length = int(self.headers.get("Content-Length", "0") or 0)
-        except ValueError:
-            return self._json(400, {"ok": False, "error": "bad_length"})
-        if length < 0 or length > browser_bridge.MAX_BODY_BYTES:
-            self._drain(browser_bridge.MAX_BODY_BYTES)
-            return self._json(413, {"ok": False, "error": "request_body_too_large"})
+        length = self._content_length(browser_bridge.MAX_BODY_BYTES)
+        if length is None:
+            return
         body = self.rfile.read(length) if length else b""
         code, payload = browser_bridge.handle_http(self.command, self.path, self.headers, body,
                                                    active_model=_active_model_label(),
@@ -725,25 +755,57 @@ class Handler(BaseHTTPRequestHandler):
     def _origin_ok(self) -> bool:
         """Only accept clicks from this dashboard itself (blocks cross-site POSTs)."""
         origin = self.headers.get("Origin")
-        return not origin or origin in (f"http://{HOST}:{PORT}", f"http://localhost:{PORT}")
+        return not origin or origin in web_guard.origins(PORT)
 
-    def _json(self, code, obj):
-        self._send(code, json.dumps(obj, ensure_ascii=False), "application/json")
-
-    def _drain(self, ceiling=4 * 1024 * 1024):
-        """Read and discard the request body before refusing it. Answering with unread bytes resets the
-        socket on Windows, so the browser (or a test) sees 'connection aborted' instead of our status."""
+    def _content_length(self, cap: int) -> int | None:
+        """Return a valid bounded request length, sending a JSON error otherwise."""
         try:
-            n = int(self.headers.get("Content-Length", "0") or 0)
-            if 0 < n <= ceiling:
-                while n > 0:
-                    chunk = self.rfile.read(min(n, 64 * 1024))
+            raw_length = self.headers.get("Content-Length", "0") or 0
+            length = int(raw_length)
+        except (TypeError, ValueError):
+            length = -1
+        if length < 0:
+            self._drain_before_reject(4 * 1024 * 1024)
+            self._json(400, {"ok": False, "error": "bad Content-Length"})
+            return None
+        if length > cap:
+            self._drain_before_reject(4 * 1024 * 1024)
+            self._json(413, {"ok": False, "error": "request too large"})
+            return None
+        return length
+
+    def _drain_before_reject(self, ceiling: int):
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if 0 < length <= ceiling:
+                remaining = length
+                while remaining:
+                    chunk = self.rfile.read(min(remaining, 64 * 1024))
                     if not chunk:
                         break
-                    n -= len(chunk)
-            elif n > ceiling:
+                    remaining -= len(chunk)
+            else:
                 self.close_connection = True
-        except (ValueError, OSError):
+        except (OSError, TypeError, ValueError):
+            self.close_connection = True
+
+    def _drain(self, ceiling=4 * 1024 * 1024):
+        """Read and discard a bounded request body before refusing it."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except (TypeError, ValueError):
+            self.close_connection = True
+            return
+        if length < 0 or length > ceiling:
+            self.close_connection = True
+            return
+        try:
+            while length > 0:
+                chunk = self.rfile.read(min(length, 64 * 1024))
+                if not chunk:
+                    break
+                length -= len(chunk)
+        except OSError:
             self.close_connection = True
 
     def _prep_get(self, conn):
@@ -786,51 +848,52 @@ class Handler(BaseHTTPRequestHandler):
     def _prep_post(self):
         """POST /prep/action - same-origin AND the X-Legwork header, like /profile/action."""
         from . import prep_page
+        ln = self._content_length(64 * 1024)
+        if ln is None:
+            return
         if not self._origin_ok() or not _mutation_header_ok(self.headers):
-            self._drain()
+            self._drain(64 * 1024)
             return self._json(403, {"ok": False, "error": "forbidden"})
-        ln = int(self.headers.get("Content-Length", "0") or 0)
-        if ln > 64 * 1024:
-            self._drain()
-            return self._json(413, {"ok": False, "error": "request too large"})
         try:
             data = json.loads(self.rfile.read(ln) or b"{}")
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad JSON"})
         if not isinstance(data, dict):
             return self._json(400, {"ok": False, "error": "bad JSON"})
+        if READ_ONLY:
+            return self._json(403, {"ok": False, "error": "this dashboard is read-only"})
         return self._json(*prep_page.handle_action(data))
 
     def _studio_post(self):
         """POST /cv-studio/action - same-origin AND the X-Legwork header, like /profile/action."""
         from . import cv_studio_page
-        ln = int(self.headers.get("Content-Length", "0") or 0)
+        ln = self._content_length(128 * 1024)
+        if ln is None:
+            return
         if not self._origin_ok() or not _mutation_header_ok(self.headers):
-            if 0 < ln <= 128 * 1024:
-                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            self._drain(128 * 1024)
             return self._json(403, {"ok": False, "error": "forbidden"})
-        if ln > 128 * 1024:
-            return self._json(413, {"ok": False, "error": "request too large"})
         try:
             data = json.loads(self.rfile.read(ln) or b"{}")
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad JSON"})
         if not isinstance(data, dict):
             return self._json(400, {"ok": False, "error": "bad JSON"})
+        if READ_ONLY:
+            return self._json(403, {"ok": False, "error": "this dashboard is read-only"})
         return self._json(*cv_studio_page.handle_action(data))
 
     def _profile_post(self):
         """/profile/action (JSON) and /profile/upload (multipart). Same-origin AND the X-Legwork header -
         a plain cross-site form can't set custom headers, so these can't be forged from another site."""
         from . import profile, profile_page
-        ln = int(self.headers.get("Content-Length", "0") or 0)
+        ln = self._content_length(profile.UPLOAD_MAX_BYTES + 64 * 1024 if self.path == "/profile/upload" else 256 * 1024)
+        if ln is None:
+            return
         if not self._origin_ok() or not _mutation_header_ok(self.headers):
-            if 0 < ln <= 256 * 1024:
-                self.rfile.read(ln)   # drain first: answering early resets the socket on Windows
+            self._drain(ln)
             return self._json(403, {"ok": False, "error": "forbidden"})
         if self.path == "/profile/upload":
-            if ln > profile.UPLOAD_MAX_BYTES + 64 * 1024:
-                return self._json(413, {"ok": False, "error": "file is too big (max 5 MB)"})
             ctype = self.headers.get("Content-Type", "")
             if not ctype.startswith("multipart/form-data"):
                 return self._json(400, {"ok": False, "error": "expected a file upload"})
@@ -838,18 +901,20 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 return self._json(400, {"ok": False, "error": "no file in the upload"})
             return self._json(*profile_page.handle_upload(fname, data))
-        if ln > 256 * 1024:
-            return self._json(413, {"ok": False, "error": "request too large"})
         try:
             data = json.loads(self.rfile.read(ln) or b"{}")
-            if (isinstance(data, dict) and str(data.get("action") or "") in SECRET_ACTIONS
-                    and self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1")):
+            if not isinstance(data, dict):
+                return self._json(400, {"ok": False, "error": "bad JSON"})
+            read_only_previews = {"settings_preview", "ai_preview", "nudge_preview", "restore_preview", "title_block_preview",
+                                  "ai_provider_test", "ai_provider_models", "imap_test"}
+            if READ_ONLY and data.get("action") not in read_only_previews:
+                return self._json(403, {"ok": False, "error": "this dashboard is read-only"})
+            if str(data.get("action") or "") in SECRET_ACTIONS and self.client_address[0] not in (
+                    "127.0.0.1", "::1", "::ffff:127.0.0.1"):
                 # API keys and the mail password are only managed from this machine: a LAN client
                 # can forge Origin, so on a LAN-bound dashboard these would otherwise be open
                 return self._json(403, {"ok": False, "error": "keys and email can only be changed on the "
                                                                "computer Legwork runs on"})
-            if isinstance(data, dict) and str(data.get("action") or "") in SECRET_ACTIONS and READ_ONLY:
-                return self._json(403, {"ok": False, "error": "this dashboard is read-only"})
         except ValueError:
             return self._json(400, {"ok": False, "error": "bad JSON"})
         code, res = profile_page.handle_action(data)
@@ -880,13 +945,12 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 return self._fail(route, exc)
         if route == "/welcome/action":
-            ln = int(self.headers.get("Content-Length", "0") or 0)
+            ln = self._content_length(64 * 1024)
+            if ln is None:
+                return
             if not self._origin_ok() or not _mutation_header_ok(self.headers):
-                self._drain()
+                self._drain(64 * 1024)
                 return self._json(403, {"ok": False, "error": "forbidden"})
-            if ln > 64 * 1024:
-                self._drain()
-                return self._json(413, {"ok": False, "error": "request too large"})
             try:
                 data = json.loads(self.rfile.read(ln) or b"{}")
             except ValueError:
@@ -933,18 +997,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._fail(route, e)
 
-    def _body(self):
-        ln = int(self.headers.get("Content-Length", "0") or 0)
+    def _body(self, cap=web_guard.BODY_MAX):
+        length = self._content_length(cap)
+        if length is None:
+            return None
         try:
-            d = json.loads(self.rfile.read(ln) or b"{}")
-        except Exception:
-            d = None
-        return d if isinstance(d, dict) else {}
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except (TypeError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
 
     def _chat(self, route):
         """POST /chat/* and /clientlog (already through web_guard.check)."""
         from . import bugreport, chat_store, chat_tools, proposals
-        d = self._body()
+        d = self._body(web_guard.CLIENTLOG_MAX if route == "/clientlog" else web_guard.BODY_MAX)
+        if d is None:
+            if not self.close_connection:
+                self._json(400, {"ok": False, "error": "bad JSON"})
+            return
         allowed, retry_at = web_guard.rate(route)
         if not allowed:
             self._json(429, {"ok": False, "error": "rate_limited", "retry_at": retry_at})
@@ -969,6 +1039,13 @@ class Handler(BaseHTTPRequestHandler):
             code, res = CHAT.send(d.get("conv_id"), str(d.get("text") or ""), page)
             self._json(code, res)
         elif route == "/chat/stream":
+            # validate before the 200 headers go out: an error after them would corrupt the stream
+            try:
+                after = int(d.get("after") or 0)
+            except (TypeError, ValueError):
+                self._json(400, {"ok": False, "error": "bad after"})
+                return
+            turn_id = str(d.get("turn_id") or "")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
@@ -980,7 +1057,14 @@ class Handler(BaseHTTPRequestHandler):
             def write(b):
                 self.wfile.write(b)
                 self.wfile.flush()
-            CHAT.stream(str(d.get("turn_id") or ""), int(d.get("after") or 0), write)
+            try:
+                CHAT.stream(turn_id, after, write)
+            except Exception as exc:   # headers already sent: report in-band, never a second HTTP response
+                eid = errlog.record("app", "exception", str(exc), exc, where="http POST /chat/stream")
+                try:
+                    write((json.dumps({"e": "error", "error": "internal error", "error_id": eid}) + "\n").encode())
+                except OSError:
+                    pass
         elif route == "/chat/cancel":
             self._json(200, {"ok": CHAT.cancel(str(d.get("turn_id") or ""))})
         elif route == "/chat/consent":
@@ -1060,22 +1144,28 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/action":
             self._send(404, "{}", "application/json")
             return
-        ln = int(self.headers.get("Content-Length", "0") or 0)
-        raw = self.rfile.read(min(ln, 256 * 1024)) if ln else b""   # read first: answering early resets the socket on Windows
+        ln = self._content_length(256 * 1024)
+        if ln is None:
+            return
+        raw = self.rfile.read(ln) if ln else b""
         if not self._origin_ok():
             self._send(403, json.dumps({"ok": False, "error": "forbidden origin"}), "application/json")
             return
         try:
             data = json.loads(raw or b"{}")
-        except Exception:
-            data = {}
-        action = data.get("action", "draft_cv")
+        except (TypeError, ValueError):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict) or not isinstance(data.get("action"), str):
+            return self._json(400, {"ok": False, "error": "action is required"})
+        action = data["action"]
         if action == "companion_status":
             if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
                 return self._json(403, {"ok": False, "error": "bad token"})
             from . import browser_bridge
             return self._json(200, browser_bridge.status())
         if action in ("companion_pause", "companion_token"):
+            if READ_ONLY:
+                return self._json(403, {"ok": False, "error": "Read-only dashboard"})
             if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
                 return self._json(403, {"ok": False, "error": "bad token"})
             ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=_token_header(self.headers))
@@ -1092,6 +1182,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "paused": paused})
             from . import browser_bridge
             return self._json(200, {"ok": True, "token": browser_bridge.get_token()})
+        if READ_ONLY and action not in {"save_job", "pipeline_stage", "refresh"}:
+            return self._json(403, {"ok": False, "error": "Read-only dashboard"})
         if action in ("save_job", "pipeline_stage"):
             from . import pipeline
             ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=pipeline.TOKEN)
@@ -1187,6 +1279,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, json.dumps({"ok": False, "error": "bad action"}), "application/json")
             return
         conn = dbmod.init_db()
+        if action == "apply":
+            from . import ui_actions
+            if ui_actions.task_in_flight(conn, data.get("job_id"), "apply", ui_actions.APPLY_TIMEOUT_SECONDS):
+                return self._json(200, {"ok": True, "state": "already_running"})
         tid = dbmod.enqueue_task(conn, data.get("job_id"), action)
         if action == "draft_cv" and data.get("job_id"):
             # Drafting needs no AI - build it now so the button responds in seconds.

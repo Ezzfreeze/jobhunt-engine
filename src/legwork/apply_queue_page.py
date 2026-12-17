@@ -162,8 +162,10 @@ def _item(it: dict, extra: bool = False) -> str:
         links.append(f'<a class="jh-link" href="/pdf/{e(jid)}" target="_blank" rel="noopener">CV (PDF)</a>')
         links.append(f'<a class="jh-link" href="/cv/{e(jid)}">CV (DOCX)</a>')
         links.append(f'<a class="jh-link" href="/cover/{e(jid)}">Cover letter</a>')
-    if it.get("url"):
-        links.append(f'<a class="jh-link" href="{e(it["url"])}" target="_blank" rel="noopener">Open advert</a>')
+    from urllib.parse import urlsplit
+    advert_url = str(it.get("url") or "")
+    if urlsplit(advert_url).scheme.lower() in ("http", "https") and urlsplit(advert_url).netloc:
+        links.append(f'<a class="jh-link" href="{e(advert_url)}" target="_blank" rel="noopener">Open advert</a>')
     if links:
         out.append('<div class="aq-links">' + "".join(links) + "</div>")
     if st == "ready" and it.get("answers"):

@@ -174,10 +174,12 @@ def _after_card(p: dict) -> str:
                 f'Follow up by <b>{e(a.get("follow_up", ""))}</b> if you haven\'t heard back.</span></div>')
     mail = ""
     if ty.get("body"):
+        mailto = str(ty.get("mailto") or "")
+        mailto_href = e(mailto) if mailto.lower().startswith("mailto:") else ""
         mail = (f'<div class="pp-mail" id="ty-body">Subject: {e(ty.get("subject", ""))}\n\n{e(ty["body"])}</div>'
                 f'<div class="pp-acts"><span class="note">A draft - Legwork never sends email.</span>'
                 f'<button class="btn sm" data-copy-ty>Copy</button>'
-                f'<a class="btn sm" href="{e(ty.get("mailto", "#"))}" data-mailto>Open in my mail app</a></div>')
+                + (f'<a class="btn sm" href="{mailto_href}" data-mailto>Open in my mail app</a>' if mailto_href else "") + '</div>')
     return (f'<section class="panel pp-noprint" id="after"><div class="ph"><h2>How did it go?</h2>'
             f'<span class="sub">logs it and drafts a thank-you</span></div>'
             f'<div class="pp-form"><label>How</label><select id="pa-how"><option value="great">Went well</option>'
@@ -370,8 +372,10 @@ def build(key: str) -> tuple[str, str]:
              ("Work style", job.get("workstyle")), ("Pay", job.get("salary_text"))]
     facts_html = "".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k, v in facts if v)
     adv = job.get("url") or p.get("url")
+    from .jobs_page import safe_href
+    safe_adv = safe_href(adv)
     role_card = (f'<div class="pw-card"><h3>The role</h3><dl>{facts_html}</dl>'
-                 + (f'<div class="links"><a class="btn sm" href="{e(adv)}" target="_blank" rel="noopener">Open the advert</a></div>' if adv else "")
+                 + (f'<div class="links"><a class="btn sm" href="{safe_adv}" target="_blank" rel="noopener">Open the advert</a></div>' if safe_adv else "")
                  + "</div>")
     jid = p.get("job_id")
     docs = ""
@@ -502,17 +506,16 @@ def day_page(key: str) -> tuple[str, str]:
 WS_JS = r"""
 document.querySelectorAll('[data-review-sec]').forEach(c=>c.addEventListener('click',ev=>ev.stopPropagation()));
 document.querySelectorAll('[data-review-sec]').forEach(c=>c.addEventListener('change',async()=>{
- const r=await pact('review',{section:c.dataset.reviewSec,on:c.checked});if(!r.ok){say(r.error||'Not saved');c.checked=!c.checked;return}
+ const r=await pact('review',{section:c.dataset.reviewSec,on:c.checked},c);if(!r.ok){say(r.error||'Not saved');c.checked=!c.checked;return}
  location.reload()}));
 document.querySelectorAll('[data-save-ask]').forEach(b=>b.addEventListener('click',async()=>{
- const chosen=[...document.querySelectorAll('[data-ask]:checked')].map(x=>x.value);const r=await pact('ask',{chosen});
+ const chosen=[...document.querySelectorAll('[data-ask]:checked')].map(x=>x.value);const r=await pact('ask',{chosen},b);
  say(r.ok?'Saved - they are on your day-of page':(r.error||'Not saved'));if(r.ok)location.reload()}));
 """
 
 HUB_JS = r"""
 document.querySelectorAll('[data-hub-build]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Starting…';
- const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
-  body:JSON.stringify({action:'build',key:b.dataset.hubBuild})}).then(r=>r.json()).catch(()=>({ok:false}));
+ const r=await actionRequest('/prep/action',{action:'build',key:b.dataset.hubBuild},{'Content-Type':'application/json','X-Legwork':'1'},b);
  if(!r.ok){b.disabled=false;b.textContent='Start prep';if(window.toast)toast(r.error||'Could not start');return}
  if(window.toast)toast('Your AI is writing the pack…');setTimeout(()=>location.reload(),1500)}));
 """
@@ -549,8 +552,7 @@ document.querySelector('[data-retry]').addEventListener('click',()=>{$('pr-a').v
 document.querySelector('[data-score]').addEventListener('click',async ev=>{const b=ev.currentTarget;const a=$('pr-a').value.trim();
  if(!a){say('Write (or dictate) your answer first');return}b.disabled=true;b.textContent='Scoring…';
  const secs=t0?Math.round((Date.now()-t0)/1000):null;
- const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
-  body:JSON.stringify({action:'practice',key:PR.key,qi,answer:a,seconds:secs})}).then(r=>r.json()).catch(()=>({ok:false,error:'no response'}));
+ const r=await actionRequest('/prep/action',{action:'practice',key:PR.key,qi,answer:a,seconds:secs},{'Content-Type':'application/json','X-Legwork':'1'},b);
  b.disabled=false;b.textContent='Get feedback';clearInterval(tick);tick=null;
  if(!r.ok){say(r.error||'Could not score that');return}
  PR.attempts[String(qi)]=r.attempt;const fb=$('pr-fb');fb.replaceChildren(fbHtml(r.attempt));fb.hidden=false;list();
@@ -565,34 +567,32 @@ def _blob(key, building):
 
 JS = r"""
 const PP=JSON.parse(document.getElementById('ppdata').textContent);
-async function pact(action,payload){const r=await fetch('/prep/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
- body:JSON.stringify(Object.assign({action,key:PP.key},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
- if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+async function pact(action,payload,button=null){return actionRequest('/prep/action',Object.assign({action,key:PP.key},payload||{}),{'Content-Type':'application/json','X-Legwork':'1'},button)}
 const say=t=>{if(window.toast)toast(t);else console.log(t)};
 function poll(){fetch('/prep/status/'+encodeURIComponent(PP.key),{cache:'no-store'}).then(r=>r.json()).then(s=>{
  if(s.status==='building')setTimeout(poll,2500);else location.reload()}).catch(()=>setTimeout(poll,4000))}
 if(PP.building)poll();
 document.querySelectorAll('[data-build]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
- const r=await pact('build');if(!r.ok){say(r.error||'Could not start');b.disabled=false;return}say('Writing your prep pack…');poll()}));
+ const r=await pact('build',{},b);if(!r.ok){say(r.error||'Could not start');b.disabled=false;return}say('Writing your prep pack…');poll()}));
 document.querySelectorAll('[data-regen-sec]').forEach(b=>b.addEventListener('click',async ev=>{ev.preventDefault();b.disabled=true;
- const r=await pact('build',{sections:[b.dataset.regenSec],force:true});if(!r.ok){say(r.error||'Could not start');b.disabled=false;return}say('Rewriting that section…');poll()}));
+ const r=await pact('build',{sections:[b.dataset.regenSec],force:true},b);if(!r.ok){say(r.error||'Could not start');b.disabled=false;return}say('Rewriting that section…');poll()}));
 document.querySelectorAll('[data-edit-sec]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();const k=b.dataset.editSec;
  document.querySelector(`[data-view="${k}"]`).hidden=true;const ed=document.querySelector(`[data-editor="${k}"]`);ed.hidden=false;ed.querySelector('textarea').focus()}));
 document.querySelectorAll('[data-cancel-sec]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.cancelSec;
  document.querySelector(`[data-view="${k}"]`).hidden=false;document.querySelector(`[data-editor="${k}"]`).hidden=true}));
 document.querySelectorAll('[data-save-sec]').forEach(b=>b.addEventListener('click',async()=>{const k=b.dataset.saveSec;
- const t=document.querySelector(`[data-editor="${k}"] textarea`).value;const r=await pact('edit',{section:k,text:t});
+ const t=document.querySelector(`[data-editor="${k}"] textarea`).value;const r=await pact('edit',{section:k,text:t},b);
  if(r.ok)location.reload();else say(r.error||'Not saved')}));
 const v=id=>(document.getElementById(id)||{}).value||'';
 document.querySelectorAll('[data-save-inputs]').forEach(b=>b.addEventListener('click',async()=>{
- const r=await pact('inputs',{when:v('pi-when'),format:v('pi-fmt'),interviewer:v('pi-who'),notes:v('pi-notes')});
+ const r=await pact('inputs',{when:v('pi-when'),format:v('pi-fmt'),interviewer:v('pi-who'),notes:v('pi-notes')},b);
  say(r.ok?'Saved':(r.error||'Not saved'));if(r.ok)location.reload()}));
-document.querySelectorAll('[data-mock]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const r=await pact('mock_start');
+document.querySelectorAll('[data-mock]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const r=await pact('mock_start',{},b);
  b.disabled=false;if(!r.ok){say(r.error||'Could not start');return}
  if(window.jhChat&&window.jhChat.useConv){await window.jhChat.useConv(r.conv_id);window.jhChat.send('Please start the mock interview.')}
  else say('Ask AI is off here - use: legwork mock in a terminal')}));
 document.querySelectorAll('[data-after]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
- const r=await pact('after',{how:v('pa-how'),date:v('pa-date'),next_stage:v('pa-next'),interviewer:v('pa-who'),email:v('pa-email'),notes:v('pa-notes')});
+ const r=await pact('after',{how:v('pa-how'),date:v('pa-date'),next_stage:v('pa-next'),interviewer:v('pa-who'),email:v('pa-email'),notes:v('pa-notes')},b);
  b.disabled=false;if(r.ok)location.reload();else say(r.error||'Not saved')}));
 document.querySelectorAll('[data-copy-ty]').forEach(b=>b.addEventListener('click',()=>{const t=document.getElementById('ty-body').textContent;
  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>say('Copied'),()=>say('Select the text and copy it'))}));

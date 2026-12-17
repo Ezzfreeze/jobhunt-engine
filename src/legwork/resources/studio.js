@@ -273,9 +273,9 @@
       r.append(det)
     }
     const actions = el('div', 'jh-tools');
-    const secondary = el('details', 'jh-action-more');
-    secondary.append(el('summary', '', 'More'));
-    const primary = [];
+    const more = el('details', 'jh-action-more'), secondary = el('div', 'jh-more-list');
+    more.append(el('summary', 'btn', 'More'), secondary);
+    let primary = null, notForMe = null;
     for (const [selector, label] of [
         ['.applyslot', 'Application'],
         ['.cvslot', 'CV'],
@@ -299,17 +299,19 @@
         control.click();
         action.disabled = control.disabled
       };
-      if (label === 'Not for me') {
-        primary.push(action);
-      } else if (label === 'Application' || primary.length === 0) {
-        if (!primary.some(node => node.textContent.includes('Prepare application'))) primary.push(action);
-        else secondary.append(action);
-      } else {
-        secondary.append(action)
-      }
+      // one primary next step (the application when there is one), "Not for me" kept apart, the rest under More
+      if (label === 'Not for me') notForMe = action;
+      else if (!primary) {
+        action.classList.add('primary');
+        primary = action;
+      } else secondary.append(action)
     }
-    actions.append(...primary);
-    if (secondary.querySelector('button,a')) actions.append(secondary);
+    if (primary) actions.append(primary);
+    if (secondary.querySelector('button,a')) actions.append(more);
+    if (notForMe) {
+      notForMe.classList.add('jh-secondary-action');
+      actions.append(notForMe);
+    }
     const descEl = el('p', 'jh-copy', j.description !== undefined ? (j.description || 'Open the advert for the full description.') : j.has_desc ? 'Loading role overview…' : 'Open the advert for the full description.');
     r.append(actions, el('h3', '', 'Role overview'), descEl);
     if (j.description === undefined && j.has_desc && j.id) {
@@ -445,6 +447,7 @@
     classic.querySelector('.head').hidden = mode !== 'discover';
     classic.querySelector('.strip').hidden = true;
     $('compact').textContent = compact ? 'Split view' : 'Table view';
+    $('compact').hidden = innerWidth < 640;   // phones always get the card list (table rows restyled as cards)
     $('job-reader').parentElement.hidden = compact;
     (compact ? open : $('filter-host')).prepend(filters);
     if (mode === 'discover') read();
@@ -454,6 +457,13 @@
     compact = !compact;
     route()
   };
+  let wasNarrow = innerWidth < 640;
+  window.addEventListener('resize', () => {
+    const narrow = innerWidth < 640;
+    if (narrow === wasNarrow) return;   // re-route only when crossing the phone breakpoint
+    wasNarrow = narrow;
+    route()
+  }, {passive: true});
   filters.addEventListener('click', () => queueMicrotask(read));
   filters.addEventListener('input', () => queueMicrotask(read));
   filters.addEventListener('change', () => queueMicrotask(read));
@@ -525,7 +535,7 @@
       if (btn) { btn.disabled = false; btn.textContent = 'Retry read unread'; }
     } else {
       const bits = [`${st.read || 0} read`];
-      if (st.needs_browser) bits.push(`${st.needs_browser} need browser`);
+      if (st.needs_browser) bits.push(`${st.needs_browser} need a browser`);
       if (st.ai_errors) bits.push(`${st.ai_errors} AI error${st.ai_errors === 1 ? '' : 's'}`);
       if (st.over_cap) bits.push(`${st.over_cap} over daily cap`);
       title = `Finished: ${bits.join(' · ')}`;

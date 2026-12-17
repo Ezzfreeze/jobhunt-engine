@@ -7,8 +7,9 @@ import datetime as dt
 import html
 import json
 import re
+from urllib.parse import urlsplit
 
-from . import ui, profile
+from . import ui, profile, ui_actions
 from .ui import e
 from . import report as rp
 
@@ -45,6 +46,16 @@ READ_CHIP = {"pending": ("not read yet", "Estimate from search results - the ful
              "failed": ("not read yet", "Couldn't fetch the advert - open it, or run 'Read new adverts now' later"),
              "needs_browser": ("needs browser read", "This site needs a real browser - Apply hands it to your AI, or open it yourself")}
 
+def safe_href(value: str) -> str:
+    """Escape only absolute HTTP(S) links; unsafe job links render as non-links."""
+    raw = str(value or "").strip()
+    try:
+        parsed = urlsplit(raw)
+        return e(raw) if parsed.scheme.lower() in ("http", "https") and parsed.netloc else ""
+    except ValueError:
+        return ""
+
+
 STAGES = {  # label, kind: live (blue, in flight) / wait (quiet) / closed (dim)
     "offer": ("Offer", "live"), "interview": ("Interview", "live"), "assessment": ("Assessment", "live"),
     "screening": ("Screening", "live"), "prepared": ("Ready to submit", "wait"), "applied": ("Applied", "wait"),
@@ -63,14 +74,10 @@ def render_cvslot(jid, st):
                    if st.get("cv_docx") else ""))
     if st.get("draft") in ("queued", "doing"):
         created = st.get("draft_created_at")
-        timed_out = False
-        try:
-            age = (dt.datetime.now() - dt.datetime.fromisoformat(str(created)[:19])).total_seconds()
-            timed_out = age >= 20
-        except (TypeError, ValueError):
-            pass
+        timed_out = ui_actions.is_timed_out(created)
+        reason = f' <span class="cv-error" role="status">{e(st.get("draft_error"))}</span>' if st.get("draft_error") else ""
         if timed_out:
-            return (f'<span class="cv-error" role="status">Taking longer than usual</span> '
+            return (f'<span class="cv-error" role="status">Taking longer than usual — Retry</span>{reason} '
                     f'<button class="btn xs draftcv" data-job="{e(jid)}">Retry</button>')
         return '<span class="btn xs icon ghost busy" title="Building your CV - a few seconds">Building CV…</span>'
     if st.get("draft") == "failed":
@@ -88,6 +95,9 @@ def render_coverslot(jid, st):
     c = (st or {}).get("cover") or {}
     s = c.get("state")
     if s == "writing":
+        if ui_actions.is_timed_out(c.get("created_at"), timeout=ui_actions.COVER_TIMEOUT_SECONDS):
+            return (f'<span class="cv-error" role="status">Taking longer than usual — Retry</span> '
+                    f'<button class="btn xs coverbtn" data-job="{e(jid)}">Retry letter</button>')
         return f'<span class="btn xs icon ghost busy" title="Writing your letter - your AI drafts it, then checks it">{LETTER}</span>'
     if s == "done":
         tip = "Cover letter ready - open it" + (f" ({c['flags']} sentence(s) to check)" if c.get("flags") else "")
@@ -104,7 +114,16 @@ def render_queueslot(jid, state=None):
 
 
 def render_apply(jid, st):
-    ap = (st or {}).get("apply", "none")
+    st = st or {}
+    ap = st.get("apply", "none")
+    if ap == "failed":
+        reason = e(st.get("apply_error") or "The application could not be prepared.")
+        return (f'<span class="cv-error" role="status">{reason}</span> '
+                f'<button class="btn xs applybtn" data-job="{e(jid)}">Retry</button>')
+    if ap in ("queued", "doing") and ui_actions.is_timed_out(st.get("apply_created_at"), timeout=ui_actions.APPLY_TIMEOUT_SECONDS):
+        reason = f' <span class="cv-error" role="status">{e(st.get("apply_error"))}</span>' if st.get("apply_error") else ""
+        return (f'<span class="cv-error" role="status">Taking longer than usual — Retry</span>{reason} '
+                f'<button class="btn xs applybtn" data-job="{e(jid)}">Retry</button>')
     label = {"applied": "Applied", "prepared": "Ready - you submit", "done": "Prepared", "queued": "Apply queued - your AI starts shortly", "doing": "With your AI - you submit"}.get(ap)
     if label:
         return f'<span class="btn xs icon ghost busy" title="{label}">{SEND}</span>'
@@ -293,14 +312,18 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         also = _dupes.also_on(j, SRC)
         alsochip = (f'<span class="tg" title="Also listed on {e(", ".join(also))}">also on: {e(", ".join(also[:3]))}</span>'
                     if also else "")
-        eurl = e(j.get("url") or "#")
+        raw_url = j.get("url") or ""
+        eurl = safe_href(raw_url) or "#"
         etitle = e(j.get("title") or "Role")
         ework = e(j["workstyle"])
         qstr = e((str(j.get("title") or "") + " " + str(j.get("company") or "") + " " + str(j.get("location") or "")).lower())
+        role_link = f'<a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a>' if raw_url and eurl != "#" else f'<span class="tt">{etitle}</span>'
+        advert_link = (f'<a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>'
+                       if raw_url and eurl != "#" else "")
         rows.append(f"""<tr style="--fade:{fade:.2f}" data-job="{ejid}" data-read="{1 if rstate == 'read' else 0}" data-rank="{j.get('_ranking_score', j.get('score', 0))}" data-track="{j['track']}" data-work="{ework}" data-pay="{pay_num}"
  data-fresh="{1 if src in FRESH else 0}" data-q="{qstr}">
  <td class="r mono" title="{e(bdt)}"><span class="role-likelihood" title="{e(likelihood_tip)}">{e(label)}</span></td>
- <td class="role"><div class="trunc"><a class="tt" href="{eurl}" target="_blank" rel="noopener">{etitle}</a> <span class="dimmer">{meta}</span></div>
+ <td class="role"><div class="trunc">{role_link} <span class="dimmer">{meta}</span></div>
   <div class="sub2 trunc" title="{e(full_why)} (source: {e(SRC.get(src, src or 'seed'))})">{rchip}{alsochip}{legitimacy_chip}<span class="tg">{ework}</span><span class="tg">{'Dream' if j['track'] == 'dream' else 'Stop-gap'}</span><span class="whyt">{e(why)}</span></div>{track_html}</td>
  <td class="mono r factors-col" title="{e(bdt)}">{e(factors_display)}</td>
  <td class="r mono" title="{e(pay)}">{e(cpay)}</td>
@@ -308,7 +331,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
   <span class="coverslot" data-job="{ejid}">{render_coverslot(jid, st)}</span>
   <span class="qslot" data-job="{ejid}">{_render_queueslot(jid, qstates.get(jid))}</span>
   <span class="applyslot" data-job="{ejid}">{render_apply(jid, st)}</span>
-  <a class="btn xs icon ghost" href="{eurl}" target="_blank" rel="noopener" title="Open the advert">{EXT}</a>
+  {advert_link}
   <button class="btn xs icon ghost nfm" data-job="{ejid}" data-title="{e(j.get('title') or '')}" title="Not for me - take it off the board and say why">{NOPE}</button>
   {block_button}</span></td></tr>""")
 
@@ -354,7 +377,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
         url = a.get("url") or ""
         title = e(a.get("title") or "Role")
         cls = "tt" if kind == "live" else "tt quietlink"
-        link = f'<a class="{cls}" href="{e(url)}" target="_blank" rel="noopener">{title}</a>' if url.startswith("http") else f'<span class="{cls}">{title}</span>'
+        safe_url = safe_href(url)
+        link = f'<a class="{cls}" href="{safe_url}" target="_blank" rel="noopener">{title}</a>' if safe_url else f'<span class="{cls}">{title}</span>'
         age_fade = f' style="opacity:{max(.5, 1 - max(0, k - len(live)) * .05):.2f}"' if kind == "wait" else ""
         quiet_row = (' class="closedrow" hidden' if kind == "closed" else
                      ' class="olderrow" hidden' if kind == "wait" and k >= len(live) + 8 else "")
@@ -436,7 +460,7 @@ function apply(){const s=(q.value||'').toLowerCase();let n=0;rows.forEach(r=>{co
  if(segs.length&&seg==='read'&&d.read==='0')ok=false;if(segs.length&&seg==='unread'&&d.read!=='0')ok=false;
  r.hidden=!ok;if(ok)n++});document.getElementById('none').hidden=n>0||!rows.length;
  document.getElementById('cnt').textContent=segs.length?n+' shown':n+' of '+rows.length+' shown'}
-document.querySelectorAll('.fbtn').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply();const hidden=document.getElementById('hidden-roles');if(hidden)hidden.hidden=f!=='flagged'}));
+document.querySelectorAll('.fg [data-f]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.fg [data-f]').forEach(x=>x.classList.remove('on'));b.classList.add('on');f=b.dataset.f;apply();const hidden=document.getElementById('hidden-roles');if(hidden)hidden.hidden=f!=='flagged'}));
 q.addEventListener('input',apply);
 if(ro){segs.forEach(b=>b.addEventListener('click',ev=>{setSeg(b.dataset.rs,!ev.isTrusted);apply()}));
  ro.addEventListener('change',()=>{setSeg(ro.checked?'read':'all');apply()});setSeg(seg,true);apply()}
@@ -470,9 +494,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.nfm');if(!b){
  document.body.appendChild(pop);const rc=b.getBoundingClientRect();pop.style.top=(window.scrollY+rc.bottom+6)+'px';
  pop.style.left=Math.max(8,window.scrollX+rc.right-300)+'px';inp.focus();
  pop.addEventListener('keydown',k=>{if(k.key==='Escape')closePop();if(k.key==='Enter')ok.click()})});
-function post(job,action,btn){btn.disabled=true;fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:job,action})})
- .then(r=>r.json()).then(()=>{toast(action==='draft_cv'?'Building your CV - a few seconds':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})
- .catch(()=>{btn.disabled=false;toast('Could not queue - is the app running?')})}
+function post(job,action,btn){btn.disabled=true;
+ actionRequest('/action',{job_id:job,action},{'Content-Type':'application/json'},btn).then(data=>{
+  if(!data.ok){btn.disabled=false;toast(data.error||'Could not queue');return}
+  toast(action==='draft_cv'?'Building your CV - a few seconds':action==='cover_letter'?'Writing your letter - your AI drafts it, then checks every claim':'Handed to your AI - it prepares the application and stops before Submit');setTimeout(refresh,500)})}
 document.addEventListener('click',ev=>{const b=ev.target.closest('.draftcv,.applybtn');if(b)post(b.dataset.job,b.classList.contains('draftcv')?'draft_cv':'apply',b)});
 document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if(!b)return;b.disabled=true;const on=b.dataset.queued!=='1';
  fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'apply_queue',on})})
@@ -480,11 +505,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.queuebtn');if
  toast(on?'Queued - your CV, letter and answers are prepared; a browser AI fills the form for you to submit':'Removed from the queue');
  window.dispatchEvent(new Event('aq-changed'));setTimeout(refresh,300)})
  .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
-document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(!b)return;b.disabled=true;
- fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job_id:b.dataset.job,action:'cover_letter'})})
- .then(r=>r.json()).then(d=>{if(!d.ok){toast(d.error||'Could not start');b.disabled=false;return}
- toast('Writing your letter - your AI drafts it, then checks every claim');setTimeout(refresh,500)})
- .catch(()=>{b.disabled=false;toast('Could not reach the app')})});
+document.addEventListener('click',ev=>{const b=ev.target.closest('.coverbtn');if(b)post(b.dataset.job,'cover_letter',b)});
 function refresh(){fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(m=>{const on=[...document.querySelectorAll('.cvslot[data-job]')].map(x=>x.dataset.job);
  const live=Object.keys(m).filter(j=>m[j]&&m[j].cvslot);
  if(on.length!==live.length||on.some(j=>!live.includes(j))){location.reload();return}

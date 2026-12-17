@@ -25,7 +25,7 @@ a{color:inherit;text-decoration:none}
 h1{font-size:32px;line-height:1.15;font-weight:600;letter-spacing:-0.04em;margin:0}
 .lede{color:var(--gray-900);font-size:13px;margin:6px 0 0}
 /* primitives */
-.trustbn{display:flex;align-items:center;gap:12px;padding:8px 12px;margin:0 0 12px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}.trustbn>summary{cursor:pointer;list-style:none;flex:1}.trustbn>summary::-webkit-details-marker{display:none}.trustbn>summary span{color:var(--gray-700);margin-left:6px}.trustbn:not([open]) .tx,.trustbn:not([open]) .btn[data-openai]{display:none}
+.trustbn{display:flex;align-items:center;gap:12px;padding:8px 12px;margin:0 0 12px;border:1px solid var(--amber-700);border-radius:8px;background:color-mix(in srgb,var(--amber-700) 10%,transparent);font-size:13px}.trustbn{flex-wrap:wrap}.trustbn>summary{cursor:pointer;list-style:none;flex:1 1 100%;display:flex;align-items:center;gap:6px}.trustbn>summary [data-dismiss]{margin-left:auto}.trustbn>summary::-webkit-details-marker{display:none}.trustbn>summary span{color:var(--gray-700);margin-left:6px}.trustbn:not([open]) .tx,.trustbn:not([open]) .btn[data-openai]{display:none}
 .trustbn .tx{flex:1;min-width:0}.trustbn b{font-weight:600}
 .trustbn .steps{margin:6px 0 0;padding-left:20px}.trustbn .steps li{margin:2px 0}.trustbn code{font-family:var(--mono,monospace);padding:0 4px;border-radius:4px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .trustbn.wait{border-color:var(--blue-700,#2563eb);background:color-mix(in srgb,var(--blue-700,#2563eb) 10%,transparent)}
@@ -275,9 +275,11 @@ def studio_assets() -> tuple[bytes, str, bytes, str]:
 
 
 def shell(active, title, body, crumbs=None, top_right="", status=None, counts=None, extra_head="", script="", banner="",
-          chat=None):
+          chat=None, http_status=200):
     """`chat` = None (no panel) or {"token", "read_only", "ai_name", ...page context} for the Ask AI side panel."""
     status = status or {}
+    from . import ui_actions
+    action_js = ui_actions.JS
     _, app_css_v = base_css_asset()
     styles = f'<link rel="stylesheet" href="/assets/app.css?v={app_css_v}">'
     chat_html = chat_tag = ask = ""
@@ -311,7 +313,7 @@ def shell(active, title, body, crumbs=None, top_right="", status=None, counts=No
             + "".join(f'<div class="row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in status.get("rows", [])))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(page_title)}</title>{FAVICON}
-{studio_theme.HEAD}{FONTS}{styles}{extra_head}</head><body>
+{studio_theme.HEAD}{FONTS}{styles}{extra_head}</head><body data-http-status="{http_status}">
 <div class="app"><div class="main"><header class="top"><div class="jh-bar">
 <a class="jh-brand" href="/#today">{MARK}<span>Legwork</span></a>
 <nav class="jh-tabs" aria-label="Workspace">
@@ -353,6 +355,7 @@ function jhWatchTrust(){{const bn=jhBanner();bn.className='trustbn wait';bn.open
    toast('Claude is set up - thanks!')}}}},2000)}}
 (function(){{const bn=document.getElementById('trustbanner');if(!bn)return;let k='jh-trust-dismissed';
  try{{if(sessionStorage.getItem(k)===bn.dataset.sig){{bn.remove();return}}}}catch(e){{}}
- const x=bn.querySelector('[data-dismiss]');if(x)x.addEventListener('click',()=>{{try{{sessionStorage.setItem(k,bn.dataset.sig)}}catch(e){{}}bn.remove()}});}})();
+ const x=bn.querySelector('[data-dismiss]');if(x)x.addEventListener('click',ev=>{{ev.preventDefault();try{{sessionStorage.setItem(k,bn.dataset.sig)}}catch(e){{}}bn.remove()}});}})();
+{action_js}
 {script}
 </script>{chat_tag}</body></html>"""

@@ -17,6 +17,8 @@ SHORT = {"reed": "Reed", "indeed": "Indeed", "linkedin": "LI", "alerts": "Alerts
 ATTN = ("warn", "stale", "failed", "never")
 
 CSS = r"""
+.auto-soon{margin:4px 2px 16px;color:var(--gray-700);font-size:12px}
+.auto-view details.keyrow summary{cursor:pointer}.auto-view details.keyrow p{margin:6px 0 0}
 .auto-view .panel{border-radius:17px;min-width:0;overflow-x:auto}
 .auto-view .ph h2{font:400 23px/1.25 Georgia,serif;letter-spacing:-.035em}
 .auto-view .ph .sub,.auto-view .alert .aw{white-space:normal;overflow-wrap:anywhere}
@@ -490,8 +492,10 @@ def build(snap, prefs=None):
     conn_rows = "".join(f'<tr><td><div class="trunc"><span style="font-weight:500">{e(n)}</span> <span class="mono dimmer">{e(a)}</span></div>'
                         f'<div class="sub2 trunc">{e(d)}</div></td><td class="r" style="width:124px">{_conn_status(c)}</td></tr>'
                         for n, a, d, c in conns)
-    boards_hint = ('<div class="keyrow"><span class="dim">Add a job board:</span> <code class="mono">legwork sources add-portal &lt;folder URL&gt;</code> '
-                   '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></div>')
+    boards_hint = ('<details class="keyrow"><summary class="dim">Advanced: add another job board</summary>'
+                   '<p>Boards shared by other job seekers can be added from a terminal: '
+                   '<code class="mono">legwork sources add-portal &lt;folder URL&gt;</code> '
+                   '<a href="https://github.com/ai-job-search-dev/community-portals/tree/main/portals" target="_blank" rel="noopener">community-portals ↗</a></p></details>')
     alerts_hint = ('<div class="keyrow"><span class="dim">Email alerts:</span> '
                    '<a href="/alerts-setup">Set up free job-board alerts + the Gmail filters file ↗</a></div>')
     keys = ('<div class="keyrow"><span class="dim">Job-board API keys:</span> <a href="https://developer.adzuna.com/" target="_blank" rel="noopener">Adzuna ↗</a>'
@@ -524,14 +528,11 @@ def build(snap, prefs=None):
             '<code class="mono">python extension/build.py</code> · load the unpacked extension or use a store link above.</details></section>'
         )
     else:
-        companion_panel = (
-            '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2></div>'
-            f'<div class="auto-session-bar"><span class="tx">{extension_status.COMING_SOON}</span></div></section>'
-        )
+        companion_panel = f'<p class="auto-soon" id="browser-companion">{extension_status.COMING_SOON}</p>'
     ai_session_panel = (
         '<section class="panel"><div class="auto-session-bar">'
-        '<span class="tx"><b>Interactive terminal session</b> · Watch or steer apply hand-offs with your active CLI worker ('
-        + e(_worker_label()) + ').</span>'
+        '<span class="tx"><b>Interactive terminal session</b> · Open your AI (' + e(_worker_label()) + ') in a window '
+        'to watch or guide what it prepares. It never submits an application.</span>'
         '<button type="button" class="btn sm" data-openai>Open AI session</button></div></section>'
     ) if _worker_label() != "none found" else ""
     connections = f"""<section class="panel" id="connections"><div class="ph"><h2>Connections &amp; job sources</h2><span class="sub">{len(conns)}</span></div>
@@ -564,7 +565,7 @@ def build(snap, prefs=None):
     body = f"""<style>{CSS}{profile_page.AI_CSS}</style><div class="auto-view"><div class="head"><div><h1>Automations</h1>
  <p class="lede">Sweeps, AI models, inbox connections, and run history.</p></div></div>
 {tabs}
-<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{waiting_banner}{companion_panel}{strip}{alert_panel}{table}</div>
+<div class="auto-pane" id="pane-sweeps" role="tabpanel" aria-labelledby="tab-sweeps">{waiting_banner}{companion_panel if availability["available"] else ""}{strip}{alert_panel}{table}{"" if availability["available"] else companion_panel}</div>
 <div class="auto-pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>{ai_panel}{ai_session_panel}</div>
 <div class="auto-pane" id="pane-email" role="tabpanel" aria-labelledby="tab-email" hidden>{imap_panel}{connections}</div>
 <div class="auto-pane" id="pane-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>{panel}{log}</div>
@@ -598,10 +599,10 @@ def build(snap, prefs=None):
 })();
 (()=>{
  const tokenButton=document.querySelector('[data-copy-companion]'),pause=document.querySelector('[data-companion-pause]'),note=document.querySelector('[data-companion-note]'),pairButton=document.querySelector('[data-start-pair]');
- const post=async body=>{const token=document.querySelector('meta[name="jh-token"]')?.content||'';return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':token},body:JSON.stringify(body)}).then(r=>r.json())};
+ const post=async(body,button=null)=>actionRequest('/action',body,{'Content-Type':'application/json','X-Legwork-Token':document.querySelector('meta[name="jh-token"]')?.content||''},button);
  if(pairButton)pairButton.addEventListener('click',async()=>{pairButton.disabled=true;note.textContent='Waiting for the browser companion…';try{const r=await fetch('/welcome/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},body:JSON.stringify({action:'pair_code'})}).then(r=>r.json());if(!r.ok)throw Error(r.error||'Could not start pairing');window.postMessage({type:'legwork-pair-start',session:r.session,base:location.origin},location.origin);note.textContent='Confirm the connection in your browser extension.';let n=0;const timer=setInterval(async()=>{n++;const token=document.querySelector('meta[name="jh-token"]')?.content||'';const st=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':token},body:JSON.stringify({action:'companion_status'})}).then(x=>x.json()).catch(()=>({}));if(st.connected){clearInterval(timer);note.textContent='Connected';pairButton.textContent='Connected'}if(n>120){clearInterval(timer);pairButton.disabled=false;note.textContent='Pairing expired. Try again.'}},1000)}catch(err){note.textContent=err.message||'Could not pair';pairButton.disabled=false}});
- if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'});if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Manual token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
- if(pause)pause.addEventListener('change',async()=>{pause.disabled=true;try{const r=await post({action:'companion_pause',paused:pause.checked});if(!r.ok)throw new Error(r.error||'Could not update pause state');note.textContent=pause.checked?'Browser companion paused.':'Browser companion resumed.'}catch(err){pause.checked=!pause.checked;note.textContent=err.message||'Could not update pause state'}finally{pause.disabled=false}});
+ if(tokenButton)tokenButton.addEventListener('click',async()=>{tokenButton.disabled=true;try{const r=await post({action:'companion_token'},tokenButton);if(!r.ok)throw new Error(r.error||'Could not retrieve pairing token');await navigator.clipboard.writeText(r.token);note.textContent='Manual token copied. Paste it into the extension popup.'}catch(err){note.textContent=err.message||'Could not copy token'}finally{tokenButton.disabled=false}});
+ if(pause)pause.addEventListener('change',async()=>{pause.disabled=true;try{const r=await post({action:'companion_pause',paused:pause.checked},pause);if(!r.ok)throw new Error(r.error||'Could not update pause state');note.textContent=pause.checked?'Browser companion paused.':'Browser companion resumed.'}catch(err){pause.checked=!pause.checked;note.textContent=err.message||'Could not update pause state'}finally{pause.disabled=false}});
 })();
 document.querySelectorAll('[data-askrun]').forEach(b=>b.addEventListener('click',()=>{
  if(!window.jhChat){toast('Ask AI panel is off');return}
@@ -610,21 +611,21 @@ document.querySelectorAll('[data-askrun]').forEach(b=>b.addEventListener('click'
  if(inp){inp.value=b.dataset.askrun||'';inp.dispatchEvent(new Event('input',{bubbles:true}));inp.focus()}
 }));
 document.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',async()=>{
- b.disabled=true;await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',automation:b.dataset.cancel})});
- toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));
+ b.disabled=true;
+ const r=await actionRequest('/action',{action:'cancel',automation:b.dataset.cancel},{'Content-Type':'application/json'},b);
+ if(!r.ok){b.disabled=false;toast(r.error||'Could not cancel queued run');return}toast('Queued run cancelled');setTimeout(()=>location.reload(),700)}));
 document.querySelectorAll('[data-cadence]').forEach(sl=>sl.addEventListener('change',async()=>{
- const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cadence',automation:sl.dataset.cadence,hours:+sl.value})}).then(r=>r.json()).catch(()=>({ok:false}));
- toast(r.ok?'Schedule updated':'Could not update');setTimeout(()=>location.reload(),600)}));
+ const r=await actionRequest('/action',{action:'cadence',automation:sl.dataset.cadence,hours:+sl.value},{'Content-Type':'application/json'},sl);
+ toast(r.ok?'Schedule updated':(r.error||'Could not update'));if(r.ok)setTimeout(()=>location.reload(),600)}));
 document.querySelectorAll('[data-time]').forEach(sl=>sl.addEventListener('change',async()=>{
- const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'time',time:sl.value})}).then(r=>r.json()).catch(()=>({ok:false}));
- toast(r.ok?'Daily scan now runs at '+sl.value:'Could not change: '+(r.error||'error'));setTimeout(()=>location.reload(),800)}));
+ const r=await actionRequest('/action',{action:'time',time:sl.value},{'Content-Type':'application/json'},sl);
+ toast(r.ok?'Daily scan now runs at '+sl.value:'Could not change: '+(r.error||'error'));if(r.ok)setTimeout(()=>location.reload(),800)}));
 document.querySelectorAll('[data-wake]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;
- const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'wake'})}).then(r=>r.json()).catch(()=>({ok:false}));
- toast(r.ok?'Wake-to-run enabled':'Could not change: '+(r.error||'error'));setTimeout(()=>location.reload(),900)}));
+ const r=await actionRequest('/action',{action:'wake'},{'Content-Type':'application/json'},b);
+ toast(r.ok?'Wake-to-run enabled':'Could not change: '+(r.error||'error'));b.disabled=false;if(r.ok)setTimeout(()=>location.reload(),900)}));
 document.querySelectorAll('[data-toggle]').forEach(b=>b.addEventListener('click',async()=>{
- b.disabled=true;const on=b.dataset.on==='1';const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},
- body:JSON.stringify({action:on?'pause':'resume',automation:b.dataset.toggle})}).then(r=>r.json()).catch(()=>({ok:false}));
- toast(r.ok?(on?'Paused':'Resumed'):('Could not change: '+(r.error||'error')));setTimeout(()=>location.reload(),700)}));
+ b.disabled=true;const on=b.dataset.on==='1';const r=await actionRequest('/action',{action:on?'pause':'resume',automation:b.dataset.toggle},{'Content-Type':'application/json'},b);
+ toast(r.ok?(on?'Paused':'Resumed'):('Could not change: '+(r.error||'error')));b.disabled=false;if(r.ok)setTimeout(()=>location.reload(),700)}));
 (()=>{const t=document.createElement('div');t.id='tip';document.body.appendChild(t);
 document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',ev=>{t.textContent=el.dataset.tip;t.style.opacity=1;
 t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY+14)+'px'});el.addEventListener('mouseleave',()=>t.style.opacity=0)})})();
@@ -632,9 +633,7 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
  const setSt=(txt,cls)=>{const s=g('im-status');s.textContent=txt||'';s.className='ai-status'+(cls?' '+cls:'')};
  const readForm=()=>({enabled:g('im-enabled').checked,imap_user:g('im-user').value.trim(),imap_host:g('im-host').value.trim(),
   folder:g('im-folder').value.trim(),since_days:g('im-days').value});
- async function ipost(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
-  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
-  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+ async function ipost(action,payload,button=null){return actionRequest('/profile/action',Object.assign({action},payload||{}),{'Content-Type':'application/json','X-Legwork':'1'},button)}
  box.querySelectorAll('[data-improv]').forEach(c=>c.addEventListener('click',()=>{
   box.querySelectorAll('[data-improv]').forEach(x=>x.classList.remove('on'));c.classList.add('on');
   const mode=c.dataset.improv;
@@ -643,14 +642,14 @@ t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top
  }));
  g('im-pass').addEventListener('input',()=>{if(g('im-pass').value.trim())g('im-enabled').checked=true});
  g('im-test').addEventListener('click',async()=>{const b=g('im-test');b.disabled=true;setSt('Testing read-only IMAP login…','');
-  const r=await ipost('imap_test',{form:readForm(),password:g('im-pass').value.trim()||null});b.disabled=false;
+  const r=await ipost('imap_test',{form:readForm(),password:g('im-pass').value.trim()||null},b);b.disabled=false;
   setSt(r.ok?(r.note||'Connected'):(r.error||'Connection failed'),r.ok?'ok':'err')});
  g('im-save').addEventListener('click',async()=>{const b=g('im-save');b.disabled=true;setSt('Saving…','');
-  const r=await ipost('imap_save',{form:readForm(),password:g('im-pass').value.trim()||null});
+  const r=await ipost('imap_save',{form:readForm(),password:g('im-pass').value.trim()||null},b);
   if(!r.ok){setSt((r.errors||[r.error]).join(' · ')||'Could not save','err');b.disabled=false;return}
   toast('Email settings saved');setTimeout(()=>location.reload(),450)});
  const sb=g('im-scan');if(sb)sb.addEventListener('click',async()=>{sb.disabled=true;setSt('Scanning INBOX for application confirmations…','');
-  const r=await ipost('imap_scan_confirmations',{dry_run:false});sb.disabled=false;
+  const r=await ipost('imap_scan_confirmations',{dry_run:false},sb);sb.disabled=false;
   if(!r.ok){setSt(r.error||'Scan failed','err');return}
   const rec=(r.recorded||[]).length,m=(r.matched||[]).length,sc=r.scanned||0;
   setSt(`Scanned ${sc} email(s): ${m} confirmation(s) matched, ${rec} newly recorded.`,'ok');

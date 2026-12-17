@@ -28,17 +28,20 @@ def _job(job_id):
     return dict(r) if r else None
 
 
-def task_status(job_id) -> str | None:
-    r = dbmod.init_db().execute("SELECT status FROM agent_tasks WHERE job_id=? AND action='cover_letter' "
+def task_status(job_id) -> dict | None:
+    r = dbmod.init_db().execute("SELECT status, created_at FROM agent_tasks WHERE job_id=? AND action='cover_letter' "
                                 "ORDER BY task_id DESC LIMIT 1", (job_id,)).fetchone()
-    return r["status"] if r else None
+    return dict(r) if r else None
 
 
 def status(job_id) -> dict:
     job = _job(job_id)
     if not job:
         return {"state": "none", "error": "no such job"}
-    st = cl.state(job, task_status(job_id))
+    task = task_status(job_id)
+    st = cl.state(job, task.get("status") if task else None)
+    if st.get("state") == "writing" and task:
+        st["created_at"] = task.get("created_at")
     if st["state"] == "failed":
         r = dbmod.init_db().execute("SELECT result FROM agent_tasks WHERE job_id=? AND action='cover_letter' "
                                     "ORDER BY task_id DESC LIMIT 1", (job_id,)).fetchone()
@@ -78,6 +81,9 @@ def start(job_id, tone=None, length=None, angle="", force=False, sync=False) -> 
     if job_id in _running:
         return 200, {"ok": True, "state": "writing"}
     conn = dbmod.init_db()
+    from . import ui_actions
+    if ui_actions.task_in_flight(conn, job_id, "cover_letter", ui_actions.COVER_TIMEOUT_SECONDS):
+        return 200, {"ok": True, "state": "writing"}
     tid = dbmod.enqueue_task(conn, job_id, "cover_letter")
     kw = {"tone": tone if tone in cl.TONES else None, "length": length if length in cl.LENGTHS else None,
           "angle": str(angle or "")[:300], "force": bool(force)}
@@ -110,13 +116,17 @@ def handle_get(handler) -> None:
     path = handler.path.split("?")[0]
     parts = [p for p in path.split("/") if p]          # ["cover", id, (kind)]
     if len(parts) < 2:
-        return handler._send(404, "not found", "text/plain")
+        from . import ui
+        body = '<section class="panel" style="padding:24px"><h1>We couldn’t find that letter</h1><p>The link may be old or mistyped.</p><a class="btn primary" href="/#discover">Back to Discover</a></section>'
+        return handler._send(404, ui.shell(None, "Not found", body, chat=None, http_status=404))
     jid, kind = parts[1], (parts[2] if len(parts) > 2 else "")
     if kind == "status":
         return handler._send(200, json.dumps(status(jid)), "application/json")
     job = _job(jid)
     if not job:
-        return handler._send(404, "no such job", "text/plain")
+        from . import ui
+        body = '<section class="panel" style="padding:24px"><h1>We couldn’t find that letter</h1><p>The link may be old or mistyped.</p><a class="btn primary" href="/#discover">Back to Discover</a></section>'
+        return handler._send(404, ui.shell(None, "Not found", body, chat=None, http_status=404))
     if kind in ("docx", "pdf", "txt", "short"):
         f = cl.files_for(job)[kind]
         root = os.path.abspath(str(paths.cv_dir()))
@@ -256,22 +266,24 @@ def _issues(rec) -> str:
 
 def _script(jid, state, rec) -> str:
     j = json.dumps(jid)
-    return """(function(){const JID=%s;
-function post(body){return fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({job_id:JID},body))}).then(r=>r.json().then(d=>Object.assign({status:r.status},d)))}
+    script = """(function(){const JID=%s;
+function post(body,button=null){return actionRequest('/action',Object.assign({job_id:JID},body),{'Content-Type':'application/json'},button)}
 function poll(){fetch('/cover/'+encodeURIComponent(JID)+'/status',{cache:'no-store'}).then(r=>r.json()).then(s=>{if(s.state==='writing'){setTimeout(poll,2500)}else{location.reload()}}).catch(()=>setTimeout(poll,4000))}
-if(%s==='writing')setTimeout(poll,2500);
-const go=document.getElementById('clgo');if(go)go.addEventListener('click',async()=>{const body={action:'cover_letter',tone:document.getElementById('cltone').value,length:document.getElementById('cllen').value,angle:document.getElementById('clangle').value};
- go.disabled=true;let r=await post(body);
- if(r.needs_confirm){if(!confirm(r.error)){go.disabled=false;return}body.force=true;r=await post(body)}
+if(%s===\"writing\")setTimeout(poll,2500);
+const go=document.getElementById('clgo');if(go&&%s===\"writing\"){go.disabled=true;go.textContent='Writing…'}
+if(go)go.addEventListener('click',async()=>{const body={action:'cover_letter',tone:document.getElementById('cltone').value,length:document.getElementById('cllen').value,angle:document.getElementById('clangle').value};
+ go.disabled=true;let r=await post(body,go);
+ if(r.needs_confirm){if(!confirm(r.error)){go.disabled=false;return}body.force=true;r=await post(body,go)}
  if(!r.ok){toast(r.error||'Could not start');go.disabled=false;return}toast('Writing your letter - your AI drafts, then checks it');setTimeout(()=>location.reload(),400)});
 const eb=document.getElementById('cleditbtn'),box=document.getElementById('cledit'),pap=document.getElementById('clpaper');
 if(eb&&box)eb.addEventListener('click',()=>{box.hidden=false;if(pap)pap.hidden=true;document.getElementById('cltext').focus()});
 const cc=document.getElementById('clcancel');if(cc)cc.addEventListener('click',()=>{box.hidden=true;if(pap)pap.hidden=false});
-const sv=document.getElementById('clsave');if(sv)sv.addEventListener('click',async()=>{sv.disabled=true;const r=await post({action:'cover_save',text:document.getElementById('cltext').value});
+const sv=document.getElementById('clsave');if(sv)sv.addEventListener('click',async()=>{sv.disabled=true;const r=await post({action:'cover_save',text:document.getElementById('cltext').value},sv);
  if(!r.ok){toast(r.error||'Could not save');sv.disabled=false;return}toast('Saved - your edits are kept');setTimeout(()=>location.reload(),300)});
-document.querySelectorAll('.clconfirm').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const r=await post({action:'cover_confirm',sentences:[b.dataset.s]});
+document.querySelectorAll('.clconfirm').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const r=await post({action:'cover_confirm',sentences:[b.dataset.s]},b);
  if(!r.ok){toast(r.error||'Could not save');b.disabled=false;return}location.reload()}));
 function copy(t,m){navigator.clipboard.writeText(t).then(()=>toast(m)).catch(()=>toast('Copy failed - select and copy by hand'))}
 const ct=document.getElementById('clcopy');if(ct)ct.addEventListener('click',()=>{const t=document.getElementById('cltext');copy(t?t.value:'','Letter copied')});
 const cs=document.getElementById('clcopyshort');if(cs)cs.addEventListener('click',()=>copy(document.getElementById('clshort').value,'Short version copied'));
-})();""" % (j, json.dumps(state))
+})();""" % (j, json.dumps(state), json.dumps(state))
+    return script
