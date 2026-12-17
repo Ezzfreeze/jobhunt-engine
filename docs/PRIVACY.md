@@ -111,6 +111,15 @@ The chat panel's history is stored in `data/chat.db` on your computer. It is kep
 **⋯ → Clear history** deletes it, and `chat.retention_days` changes the window. Your CV file and contact
 details are never sent from chat.
 
+## Browser companion extension
+
+The Legwork Browser Companion (Chrome, Edge, Firefox, Opera) connects your browser to the Legwork app on the same computer. It only works while that app is running and paired.
+
+- **What it handles:** when you ask Legwork to read an advert or prepare a form, it reads that tab's address, title and visible text, and the labels of form fields. Password fields are never read or filled. It keeps the local Legwork address, a pairing token and its on/paused state in the browser's own extension storage.
+- **Where it goes:** only to the Legwork app at `127.0.0.1` on your computer. The extension never contacts any other server. The app may then send advert or form text to the AI provider you chose (see above).
+- **What it never does:** submit an application (it fills fields and highlights Submit; you press it), track your browsing, collect history, show adverts, sell data, or load remote code.
+- Pause it from its popup. Removing the extension deletes its stored settings.
+
 ## The boundary, in one line
 
 Your data stays on your machine, your facts are never invented, and nothing is ever sent or submitted in
