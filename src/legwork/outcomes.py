@@ -65,7 +65,7 @@ def conn():
     for col, typ in (("role_family", "TEXT"), ("track", "TEXT"), ("workstyle", "TEXT"),
                      ("pay_min", "INTEGER"), ("channel", "TEXT"), ("predicted_like", "INTEGER")):
         if col not in have:
-            c.execute(f"ALTER TABLE applications ADD COLUMN {col} {typ}")
+            dbmod.add_column(c, "applications", col, typ)
     c.commit()
     dbmod.mark_schema_ready(c, "outcomes", dbp)
     return c

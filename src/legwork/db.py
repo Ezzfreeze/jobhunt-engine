@@ -130,12 +130,26 @@ def connect(path=None):
     return conn
 
 
+def add_column(c, table, col, typ):
+    """ALTER TABLE ... ADD COLUMN that is safe when another process migrates at the same moment.
+
+    Two processes (say the dashboard and the 07:30 run) can both read PRAGMA table_info, both see the
+    column missing and both try to add it; the loser gets "duplicate column name", which just means the
+    migration it wanted is already done.
+    """
+    try:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower():
+            raise
+
+
 def ensure_columns(c):
     """Add columns and indexes introduced after the first release (existing databases migrate in place)."""
     have = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
     for col, typ in (("duplicate_of", "TEXT"), ("also_json", "TEXT")):
         if col not in have:
-            c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+            add_column(c, "jobs", col, typ)
     c.execute("CREATE INDEX IF NOT EXISTS idx_jobs_board ON jobs(status, excluded, duplicate_of, score)")
 
 
