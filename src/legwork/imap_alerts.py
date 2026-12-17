@@ -11,8 +11,8 @@ Config lives in ``preferences.json`` under ``alerts``::
     "alerts": {"imap_host": "imap.gmail.com", "imap_user": "", "folder": "Legwork/Alerts",
                "since_days": 3, "enabled": false}
 
-The password is **only** ever read from the ``LEGWORK_IMAP_PASSWORD`` environment variable. It is
-never written to ``preferences.json``, never printed and never logged (it is also scrubbed from
+The password is read from ``LEGWORK_IMAP_PASSWORD`` in the process environment or a private
+platform credential store. It is never written to ``preferences.json``, never printed and never logged (it is also scrubbed from
 logs and bug reports - see ``sources.configured_key_values`` / ``redact.py``).
 
 Safety: login -> SELECT the one folder with ``readonly=True`` -> SEARCH SINCE -> FETCH
@@ -28,6 +28,7 @@ import imaplib
 import json
 import os
 import re
+import sys
 from email import message_from_bytes
 from email.utils import parseaddr
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -43,6 +44,7 @@ DEFAULTS = {
     "folder": "Legwork/Alerts",
     "since_days": 3,
     "enabled": False,
+    "poll_minutes": 15,   # `legwork serve` checks the alert folder this often (0 = only in the daily run)
 }
 
 # URL bits that only track the click - stripped from every job link.
@@ -92,13 +94,20 @@ def config(prefs=None):
     except (TypeError, ValueError):
         cfg["since_days"] = DEFAULTS["since_days"]
     cfg["enabled"] = bool(cfg.get("enabled"))
+    try:
+        minutes = int(cfg.get("poll_minutes"))
+    except (TypeError, ValueError):
+        minutes = DEFAULTS["poll_minutes"]
+    cfg["poll_minutes"] = 0 if minutes <= 0 else max(5, minutes)   # never hammer the mailbox
     return cfg
 
 
 def password_from_env():
-    """The app password, or "". Only ever from the environment - never from preferences."""
-    from . import compat
+    """The app password, or "". Loaded from the process environment or private secret store."""
+    from . import ai_routing, compat
     compat.apply_env_fallbacks()
+    if not os.environ.get(ENV_PASSWORD):
+        ai_routing.hydrate_user_env()
     return (os.environ.get(ENV_PASSWORD) or "").strip()
 
 
@@ -140,6 +149,42 @@ def _open_imap(host: str, client_factory=imaplib.IMAP4_SSL, timeout: int = IMAP_
     return client_factory(host)
 
 
+ENV_PASSWORD_HOST = "LEGWORK_IMAP_PASSWORD_HOST"   # the mail server the saved password belongs to
+
+
+def password_host() -> str:
+    """The IMAP server the saved password is bound to, or "" when no binding has been recorded yet."""
+    host = os.environ.get(ENV_PASSWORD_HOST, "")
+    if not host:
+        try:
+            from . import ai_routing
+            host = (ai_routing._read_windows_user_env() if sys.platform == "win32"
+                    else ai_routing._read_secret_file()).get(ENV_PASSWORD_HOST, "")
+        except Exception:
+            host = ""
+    return str(host or "").strip().lower()
+
+
+def bind_password_host(host: str) -> bool:
+    """Record which server the saved password may be sent to (process env + private credential store)."""
+    host = str(host or "").strip().lower()
+    if not host:
+        return False
+    os.environ[ENV_PASSWORD_HOST] = host
+    try:
+        from . import ai_routing
+        if sys.platform == "win32":
+            return bool(ai_routing._persist_windows_user_env(ENV_PASSWORD_HOST, host))
+        return bool(ai_routing._persist_secret_file({ENV_PASSWORD_HOST: host}))
+    except Exception:
+        return False
+
+
+def _saved_password_host(prefs=None) -> str:
+    """The server the saved password is bound to; for an install that predates binding, the configured one."""
+    return password_host() or str(config(prefs).get("imap_host") or DEFAULTS["imap_host"]).strip().lower()
+
+
 def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     """Log in, read ONE folder read-only, and return the alert emails as ``email.message.Message``.
 
@@ -148,13 +193,21 @@ def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     """
     cfg = config(prefs)
     user = str(cfg.get("imap_user") or "").strip()
+    host = str(cfg.get("imap_host") or DEFAULTS["imap_host"]).strip()
     pwd = password_from_env()
+    bound = password_host()
+    if pwd and not bound:
+        bind_password_host(host)   # first scan since binding was introduced: trust the current server
+    elif pwd and host.lower() != bound:
+        # The server changed since the password was saved/tested: never send it to the new host unattended.
+        raise RuntimeError("The IMAP server changed since the app password was saved - re-enter the password and "
+                           "press Test on Automations -> Gmail / IMAP before scans resume")
     if not user:
         raise RuntimeError("alerts.imap_user is not set in preferences.json")
     if not pwd:
         raise RuntimeError(ENV_PASSWORD + " is not set")
 
-    client = _open_imap(str(cfg["imap_host"]).strip(), client_factory)
+    client = _open_imap(host, client_factory)
     try:
         client.login(user, pwd)
         # Read-only SELECT: the folder is quoted by imaplib itself (Legwork/Alerts -> "Legwork/Alerts").
@@ -238,10 +291,16 @@ def _as_text(fragment):
 
 
 def clean_url(url):
-    """Drop tracking query params (and the fragment) from a job link; keep real ones like jobid."""
+    """Drop tracking query params (and the fragment) from a safe HTTP(S) job link."""
     if not url:
         return ""
     u = htmlmod.unescape(str(url).strip())
+    try:
+        parts = urlsplit(u)
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc or not parts.hostname:
+            return ""
+    except ValueError:
+        return ""
     try:
         from .email_ingest import indeed_job_url
         normalized = indeed_job_url(u)
@@ -249,7 +308,6 @@ def clean_url(url):
             return normalized
     except Exception:
         pass
-    parts = urlsplit(u)
     kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
             if not (TRACKING_RE.search(k) or k.lower() in TRACKING_PARAMS)]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), ""))
@@ -264,6 +322,8 @@ def is_job_url(url):
         return False
     try:
         parts = urlsplit(str(url).strip())
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc or not parts.hostname:
+            return False
     except ValueError:
         return False
     target = parts.path + ("?" + parts.query if parts.query else "")
@@ -468,12 +528,12 @@ def parse_all(msgs):
 
 
 # ------------------------------------------------------------------ run
-def write_seed(jobs, date=None):
-    """Write data/seed_imap_<date>.json and return its path. Never writes an empty file."""
+def write_seed(jobs, date=None, suffix=""):
+    """Write data/seed_imap_<date><suffix>.json and return its path. Never writes an empty file."""
     if not jobs:
         return None
     date = date or datetime.date.today().isoformat()
-    path = paths.data_dir() / ("seed_imap_" + str(date) + ".json")
+    path = paths.data_dir() / ("seed_imap_" + str(date) + suffix + ".json")
     path.write_text(json.dumps(list(jobs), indent=2, ensure_ascii=False), encoding="utf-8")
     return str(path)
 
@@ -551,6 +611,116 @@ def _log(prefs, out, trigger):
         pass
 
 
+
+# ------------------------------------------------------------------ frequent poll (dashboard)
+import threading as _threading
+
+_poll_lock = _threading.Lock()
+SEEN_MAX = 5000
+
+
+def _seen_path():
+    return paths.data_dir() / "imap_poll_seen.json"
+
+
+def _load_seen():
+    try:
+        return set(json.loads(_seen_path().read_text(encoding="utf-8")))
+    except Exception:
+        return set()
+
+
+def _save_seen(seen):
+    try:
+        _seen_path().write_text(json.dumps(sorted(seen)[-SEEN_MAX:]), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _load_prefs():
+    try:
+        return json.loads(paths.prefs_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def poll(prefs=None, conn=None, scorer=None):
+    """One quiet check of the alert folder: import + score only roles not already known.
+
+    Read-only on the mailbox (same fetch as :func:`run`). When nothing is new it writes nothing and
+    logs nothing, so a 15-minute cadence never floods the run log or re-scores the board.
+    Returns {"status", "new", "note"}.
+    """
+    prefs = _load_prefs() if prefs is None else prefs
+    cfg = config(prefs)
+    pwd = password_from_env()
+    if not (cfg.get("enabled") and pwd and str(cfg.get("imap_user") or "").strip()):
+        return {"status": "off", "new": 0, "note": ""}
+    if not _poll_lock.acquire(blocking=False):
+        return {"status": "busy", "new": 0, "note": ""}
+    try:
+        try:
+            jobs = parse_all(fetch(prefs))
+        except Exception as e:
+            return {"status": "failed", "new": 0,
+                    "note": _scrub("IMAP read failed: " + type(e).__name__ + ": " + str(e), pwd)}
+        from . import db as dbmod
+        c = conn or dbmod.init_db()
+        try:
+            seen = _load_seen()
+            fresh = []
+            for job in jobs:
+                url = dbmod.http_url(job.get("url"))
+                key = (url or "").lower()
+                if not key or key in seen:
+                    continue
+                if c.execute("SELECT 1 FROM jobs WHERE lower(url)=?", (key,)).fetchone():
+                    seen.add(key)
+                    continue
+                fresh.append(job)
+        finally:
+            if conn is None:
+                c.close()
+        if not fresh:
+            _save_seen(seen)
+            return {"status": "ok", "new": 0, "note": ""}
+        seed = write_seed(fresh, suffix="_poll" + datetime.datetime.now().strftime("%H%M"))
+        out = {"emails": None, "jobs": len(fresh), "seed": seed, "status": "ok",
+               "note": "new alert role(s): " + str(len(fresh))}
+        try:
+            if scorer is not None:
+                scorer(seed)
+            else:
+                from . import run_daily
+                _quiet(run_daily.run, seed_only=seed, trigger="imap poll")
+        except Exception as e:
+            out.update(status="warn", note=_scrub("scoring failed: " + type(e).__name__ + ": " + str(e), pwd))
+        else:
+            seen.update((dbmod.http_url(j.get("url")) or "").lower() for j in fresh)
+            _save_seen(seen)
+        _log(prefs, out, "poll")
+        return {"status": out["status"], "new": len(fresh), "note": out["note"]}
+    finally:
+        _poll_lock.release()
+
+
+def poller(first_delay=120):
+    """Background loop for `legwork serve`: check the alert folder every ``alerts.poll_minutes``."""
+    def loop():
+        import time
+        time.sleep(first_delay)
+        while True:
+            minutes = DEFAULTS["poll_minutes"]
+            try:
+                prefs = _load_prefs()
+                minutes = config(prefs)["poll_minutes"]
+                if minutes:
+                    poll(prefs)
+            except Exception:
+                pass
+            time.sleep((minutes or DEFAULTS["poll_minutes"]) * 60)
+    _threading.Thread(target=loop, name="legwork-imap-poll", daemon=True).start()
+
 # ------------------------------------------------------------------ doctor
 CHECK_TTL_SECONDS = 300
 _last_check = {"at": 0.0, "ok": None, "count": 0}
@@ -622,8 +792,8 @@ def ui_state(prefs=None) -> dict:
     }
 
 
-def save_password(value: str, persist: bool = True) -> dict:
-    """Save the Gmail/IMAP app password into ``LEGWORK_IMAP_PASSWORD`` (env + Windows HKCU).
+def save_password(value: str, persist: bool = True, host: str | None = None) -> dict:
+    """Save the IMAP password to process env and the platform's private credential store.
 
     Google shows 16-character App Passwords with spaces (``xxxx xxxx xxxx xxxx``); spaces are
     stripped automatically. Never written to preferences.json or returned in the result.
@@ -636,11 +806,17 @@ def save_password(value: str, persist: bool = True) -> dict:
         raise ValueError("App password contains invalid characters or is too long")
     os.environ[ENV_PASSWORD] = secret
     persisted = False
-    if persist and sys.platform == "win32":
+    if persist:
         from . import ai_routing
-        persisted = ai_routing._persist_windows_user_env(ENV_PASSWORD, secret)
-        if persisted:
+        persisted = (ai_routing._persist_windows_user_env(ENV_PASSWORD, secret) if sys.platform == "win32"
+                     else ai_routing._persist_secret_file({ENV_PASSWORD: secret}))
+        if persisted and sys.platform == "win32":
             ai_routing._delete_windows_user_env(LEGACY_ENV_PASSWORD)
+    bound_host = host or config().get("imap_host", DEFAULTS["imap_host"])
+    if persist:
+        persisted = bind_password_host(bound_host) and persisted
+    else:
+        os.environ[ENV_PASSWORD_HOST] = str(bound_host).strip().lower()
     os.environ.pop(LEGACY_ENV_PASSWORD, None)
     return {"ok": True, "env": ENV_PASSWORD, "persisted": persisted}
 

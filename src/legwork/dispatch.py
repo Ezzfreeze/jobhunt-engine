@@ -4,9 +4,11 @@ Clicking **Apply** on the board, or **Run** on an AI-run sweep (Gmail, Reed, Ind
 job-alert emails), queues an ``agent_tasks`` row *and* calls :func:`kick`, which starts the next
 queued task in the user's AI:
 
-* **Claude Code** - ``claude --bg --chrome --permission-mode auto -n "Legwork: ..." <prompt>``,
-  a background session the user can watch or join with ``claude attach <id>``. It can drive
-  Chrome, so it can prepare an application in the browser (and stops before Submit).
+* **Claude Code** - ``claude --bg --chrome --permission-mode default -n "Legwork: ..." <prompt>`` for Apply and
+  the browser sweeps: every browser action waits for the person's approval (no auto / bypass mode, ever).
+  Sweeps that never touch a browser (Gmail, job-alert emails) run ``claude --bg --permission-mode auto`` with no
+  ``--chrome``. Either way it is a background session the user can watch or join with ``claude attach <id>``.
+  Legwork prepares the form - the person reviews it and presses Submit themselves.
 * **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
   ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``legwork`` CLI;
   without a browser they prepare materials only (tailored CV + answers), never the form.
@@ -15,8 +17,10 @@ One task at a time (they may share a browser). After a failed hand-off we back o
 ``BACKOFF_MINUTES`` and log each distinct failure once. Every hand-off, finish and failure is a
 row in the Automations run log. ``legwork dispatch status|kick|finish`` drives it by hand.
 
-The assistant must never submit anything: prompts carry the hard rules, and nothing in
-Legwork can press a final Submit.
+The assistant must never submit anything. The prompts carry the hard rules, and - because a prompt alone
+cannot stop an injected advert - :func:`command_for` enforces a no-submit interlock in code: any hand-off that
+gives the AI a browser (and every Apply hand-off, whatever the runner) is launched in an approval-gated mode,
+and :func:`assert_interlock` refuses to launch a command line that carries an auto / bypass permission flag.
 """
 from __future__ import annotations
 
@@ -31,7 +35,6 @@ from pathlib import Path
 
 from . import automation, paths
 
-BUSY_MINUTES = 45        # a dispatched task counts as busy for this long unless finished
 STUCK_TASK_MINUTES = max(1, int(os.environ.get("LEGWORK_STUCK_TASK_MINUTES", "45")))
 BACKOFF_MINUTES = 10     # pause after a failed hand-off
 WORKERS = ("claude", "codex", "gemini", "antigravity")   # can run tools unattended
@@ -69,13 +72,44 @@ def cli_hint() -> str:
             "(or use the Legwork MCP tools); do not search the disk for it.")
 
 
-def child_env(gw_spec: dict | None = None) -> dict:
-    """Environment for hand-off workers: the app's own Scripts/bin folder first on PATH,
-    plus gateway credentials (ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY) when a claude-gateway is active."""
+# Runtime variables every worker CLI may need (paths, locale, proxies, certificates, display). Nothing else from
+# the parent environment is forwarded: unrelated secrets (mail passwords, board keys, tokens) stay behind.
+_RUNTIME_ENV = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "OS", "TEMP", "TMP", "TMPDIR",
+                "HOME", "HOMEDRIVE", "HOMEPATH", "USERPROFILE", "USERNAME", "USER", "LOGNAME", "SHELL", "TERM",
+                "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
+                "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE",
+                "PYTHONIOENCODING", "PYTHONUTF8", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+                "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+                "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",
+                "LEGWORK_HOME", "LEGWORK_PORT", "LEGWORK_CONFIG", "LEGWORK_AUTO_READ", "LEGWORK_AUTO_PREP",
+                "LEGWORK_AUTO_APPLYQ")
+# The selected worker's own credentials/config (only that worker's).
+_WORKER_ENV = {
+    "claude": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
+               "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "AWS_REGION",
+               "AWS_PROFILE", "CLOUD_ML_REGION", "ANTHROPIC_VERTEX_PROJECT_ID", "GOOGLE_APPLICATION_CREDENTIALS"),
+    "codex": ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_HOME"),
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+               "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_APPLICATION_CREDENTIALS"),
+    "antigravity": ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"),
+}
+
+
+def child_env(gw_spec: dict | None = None, key: str | None = None) -> dict:
+    """Minimal environment for a hand-off worker: runtime variables, the app's own Scripts/bin folder first
+    on PATH, the selected worker's own credentials, plus gateway credentials (ANTHROPIC_BASE_URL /
+    ANTHROPIC_API_KEY) when a claude-gateway is active. Unrelated parent secrets are not forwarded."""
     import sys
-    env = dict(os.environ)
+    upper = {name.upper() for name in _RUNTIME_ENV}
+    env = {name: val for name, val in os.environ.items() if name.upper() in upper and val}
+    gateway = isinstance(gw_spec, dict) and gw_spec.get("provider") == "claude-gateway"
+    if key and not gateway:
+        for name in _WORKER_ENV.get(key, ()):
+            if os.environ.get(name):
+                env[name] = os.environ[name]
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
-    if isinstance(gw_spec, dict) and gw_spec.get("provider") == "claude-gateway":
+    if gateway:
         key_env = gw_spec.get("api_key_env") or "ANTHROPIC_API_KEY"
         api_key = os.environ.get(key_env)
         if not api_key:
@@ -234,7 +268,6 @@ def _wrapper(exe: str) -> bool:
 def reap_stuck_tasks(c, now_dt=None):
     """Fail hand-offs whose worker died or whose AI session exceeded the recovery cap."""
     now_dt = now_dt or dt.datetime.now()
-    cutoff = (now_dt - dt.timedelta(minutes=STUCK_TASK_MINUTES)).replace(microsecond=0)
     tasks = c.execute("SELECT * FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
                       "ORDER BY task_id").fetchall()
     cleared = []
@@ -246,10 +279,12 @@ def reap_stuck_tasks(c, now_dt=None):
         except Exception:
             dead = False
         try:
-            updated = dt.datetime.fromisoformat(task['updated_at'])
-            if updated.tzinfo is not None and cutoff.tzinfo is None:
+            updated = dt.datetime.fromisoformat(task["updated_at"])
+            if updated.tzinfo is not None and now_dt.tzinfo is None:
                 updated = updated.replace(tzinfo=None)
-            expired = updated <= cutoff
+            if now_dt.tzinfo is not None and updated.tzinfo is None:
+                now_dt = now_dt.replace(tzinfo=None)
+            expired = updated <= now_dt - dt.timedelta(minutes=STUCK_TASK_MINUTES)
         except (TypeError, ValueError):
             expired = True
         if not dead and not expired:
@@ -266,10 +301,16 @@ def reap_stuck_tasks(c, now_dt=None):
     return cleared
 
 
+_BUSY_SQL = ("SELECT 1 FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
+             "AND updated_at>=?")
+
+
+def _busy_cutoff() -> str:
+    return (dt.datetime.now() - dt.timedelta(minutes=STUCK_TASK_MINUTES)).replace(microsecond=0).isoformat()
+
+
 def busy(c):
-    cutoff = (dt.datetime.now() - dt.timedelta(minutes=STUCK_TASK_MINUTES)).replace(microsecond=0).isoformat()
-    return c.execute("SELECT task_id FROM agent_tasks WHERE status='doing' AND action NOT IN ('draft_cv','cover_letter') "
-                     "AND updated_at>=?", (cutoff,)).fetchone()
+    return c.execute(_BUSY_SQL.replace("SELECT 1", "SELECT task_id", 1), (_busy_cutoff(),)).fetchone()
 
 
 def next_task(c):
@@ -280,6 +321,31 @@ def next_task(c):
 def next_sweep(c):
     return c.execute("SELECT * FROM agent_tasks WHERE status='queued' AND action LIKE 'sweep:%' "
                      "ORDER BY task_id LIMIT 1").fetchone()
+
+
+CLAIM_NOTE = "Starting hand-off"
+
+
+def claim_task(c, task_id: int) -> bool:
+    """Atomically move one task queued -> doing, across threads *and* processes.
+
+    A single conditional UPDATE (``status='queued'`` and nothing else busy) under ``BEGIN IMMEDIATE``: only the
+    caller whose UPDATE changed exactly one row may launch the worker. A dashboard poller and a separate
+    ``legwork dispatch kick`` can therefore never both start the same task (or two tasks at once)."""
+    if c.in_transaction:
+        c.commit()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        cur = c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? "
+                        "WHERE task_id=? AND status='queued' AND NOT EXISTS (" + _BUSY_SQL + ")",
+                        (f"{CLAIM_NOTE} #{int(task_id)}", now(), int(task_id), _busy_cutoff()))
+        won = cur.rowcount == 1
+        c.commit()
+        return won
+    except Exception:
+        if c.in_transaction:
+            c.rollback()
+        raise
 
 
 def apply_cfg(prefs=None) -> dict:
@@ -409,7 +475,7 @@ def prompt_for(c, task, key: str) -> str:
                          "unverified - leave them out unless the person confirms them.")
         except Exception:
             cover = ""
-        return f"Legwork task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} {steps}{cover} {rules()} {finish}"
+        return f"Legwork task #{tid}: PREPARE (do NOT submit) an application for {what}. {where} Legwork prepares the form — the person reviews and presses Submit themselves. {steps}{cover} {rules()} {finish}"
     sweep = action.split(":", 1)[1]
     body = SWEEP_PROMPTS.get(sweep, "Do the " + sweep + " sweep.")
     if sweep == "browser_read":
@@ -418,20 +484,73 @@ def prompt_for(c, task, key: str) -> str:
             " (finishing also writes the run log).")
 
 
-def command_for(key: str, exe: str, name: str, prompt: str, model: str | None = None) -> list[str]:
+# ------------------------------------------------------------------ no-submit interlock
+# Tasks whose hand-off gets a browser. Apply is listed explicitly: it is approval-gated on *every* runner.
+BROWSER_ACTIONS = frozenset({"apply", "sweep:browser_read", "sweep:reed", "sweep:indeed", "sweep:linkedin"})
+# Flags (and values) that let a CLI act without asking the person. None may appear on a gated hand-off.
+_BYPASS_FLAGS = frozenset({"--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
+                           "--dangerously-bypass-approvals-and-sandbox", "--full-auto", "--yolo", "-y"})
+_BYPASS_MODES = frozenset({"auto", "acceptedits", "bypasspermissions", "dontask", "auto_edit", "yolo", "never"})
+_MODE_FLAGS = frozenset({"--permission-mode", "--approval-mode", "--ask-for-approval", "-a"})
+
+
+def needs_approval(action: str | None) -> bool:
+    """Whether a hand-off must run approval-gated. Unknown / missing actions fail safe (gated)."""
+    if not action:
+        return True
+    return action in BROWSER_ACTIONS or not action.startswith("sweep:")
+
+
+def assert_interlock(cmd: list[str]) -> list[str]:
+    """Refuse a gated command line that carries any auto / bypass permission flag. Returns ``cmd``."""
+    low = [str(x).strip().lower() for x in cmd]
+    for i, tok in enumerate(low):
+        flag, _, inline = tok.partition("=")
+        if flag in _BYPASS_FLAGS:
+            raise RuntimeError(f"no-submit interlock: refusing to launch a browser/apply hand-off with {flag}")
+        if flag in _MODE_FLAGS:
+            value = inline or (low[i + 1] if i + 1 < len(low) else "")
+            if value in _BYPASS_MODES:
+                raise RuntimeError(f"no-submit interlock: refusing to launch a browser/apply hand-off with "
+                                   f"{flag} {value}")
+    return cmd
+
+
+def command_for(key: str, exe: str, name: str, prompt: str, model: str | None = None,
+                action: str | None = None) -> list[str]:
+    """The CLI command line for one hand-off.
+
+    No-submit interlock (owner decision, option a): a hand-off that gives the AI a browser - and every Apply
+    hand-off on every runner - runs in an approval-gated mode, so each browser action (and so any final
+    Submit an injected advert might ask for) needs the person's own approval. Claude Code gets an explicit
+    ``--permission-mode default`` so a user-level ``defaultMode`` of auto/bypass cannot leak in. Sweeps that
+    never touch a browser keep their unattended mode and get no ``--chrome``.
+
+    TODO(interlock): route browser hand-offs through the Legwork extension bridge (browser_bridge), whose
+    command set cannot press a final Submit, and drop direct ``--chrome`` access altogether.
+    """
+    gated = needs_approval(action)
     if key == "claude":
-        cmd = [exe, "--bg", "--chrome", "--permission-mode", "auto"]
+        cmd = [exe, "--bg"]
+        if gated:
+            cmd += ["--chrome", "--permission-mode", "default"] if (action in BROWSER_ACTIONS or not action) \
+                else ["--permission-mode", "default"]
+        else:
+            cmd += ["--permission-mode", "auto"]
         if model:
             cmd += ["--model", model]
         cmd += ["-n", name, prompt]
     elif key == "codex":
+        # No browser is given to Codex; workspace-write sandbox, no --full-auto / bypass.
         cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", prompt]
     elif key == "gemini":
-        cmd = [exe, "-p", prompt, "--approval-mode", "auto_edit"]
+        cmd = [exe, "-p", prompt] if gated else [exe, "-p", prompt, "--approval-mode", "auto_edit"]
     elif key == "antigravity":
         cmd = [exe, "-p", prompt]
     else:
         raise ValueError(f"{key} can't take hand-offs")
+    if gated:
+        assert_interlock(cmd)
     return [_safe(x) for x in cmd] if _wrapper(exe) else cmd
 
 
@@ -479,16 +598,28 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
         if not key or not exe:
             return _failed(c, rk, "No AI tool found to hand tasks to (choose Claude Code, a Claude gateway, Codex, "
                                   "Gemini CLI or Antigravity in Automations -> AI & models) - task left queued")
-        cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key),
-                          model=(gw["model"] if gw else None))
+        if gw:
+            try:
+                child_env(gw)
+            except RuntimeError as exc:
+                return _failed(c, rk, str(exc) + " - task left queued")
+        try:
+            cmd = command_for(key, exe, name_for(c, task), prompt_for(c, task, key),
+                              model=(gw["model"] if gw else None), action=task["action"])
+        except RuntimeError as exc:   # the no-submit interlock refused the command line
+            return _failed(c, rk, str(exc) + " - task left queued")
         if dry_run:
             out_d = {"ok": True, "state": "dry-run", "worker": key, "cmd": cmd, "task_id": task["task_id"]}
             if gw:
                 out_d["model"] = gw["model"]
             return out_d
+        if not claim_task(c, task["task_id"]):
+            return {"ok": True, "state": "busy"}
         label = f"{key} ({gw['model']})" if gw else key
         try:
-            env = child_env(gw)
+            env = child_env(gw, key=key)
+            if needs_approval(task["action"]):
+                assert_interlock(cmd)   # belt and braces: checked again at the point of launch
             if key == "claude":
                 run = runner or subprocess.run
                 p = run(cmd, cwd=str(paths.home()), capture_output=True, text=True, encoding="utf-8",
@@ -513,7 +644,7 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 _popen[task["task_id"]] = proc
                 ref, hint = f"pid {proc.pid}", f"log: {log}"
-            c.execute("UPDATE agent_tasks SET status='doing', result=?, updated_at=? WHERE task_id=?",
+            c.execute("UPDATE agent_tasks SET result=?, updated_at=? WHERE task_id=? AND status='doing'",
                       (f"with {label} - {hint}", now(), task["task_id"]))
             c.commit()
             if key != "claude":   # watch only once 'doing' is committed: a worker that exits at once must still close it
@@ -532,11 +663,20 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
                 secret = os.environ.get(gw.get("api_key_env") or "")
                 if secret and secret in msg:
                     msg = msg.replace(secret, "[redacted]")
-            return _failed(c, rk, msg)
+            return _failed(c, rk, msg, task_id=task["task_id"])
 
 
-def _failed(c, rk, msg):
-    """Hand-off failed. The failed run-log row below also lands in data/logs/errors.jsonl (automation.log_run)."""
+def _failed(c, rk, msg, task_id=None):
+    """Hand-off failed: give a claimed task back to the queue (retried after the backoff).
+    The failed run-log row below also lands in data/logs/errors.jsonl (automation.log_run)."""
+    if task_id is not None:
+        try:
+            c.execute("UPDATE agent_tasks SET status='queued', result=?, updated_at=? "
+                      "WHERE task_id=? AND status='doing' AND result LIKE ?",
+                      (msg[:200], now(), int(task_id), CLAIM_NOTE + " #%"))
+            c.commit()
+        except Exception:
+            pass
     msg = msg[:300]
     if msg != _fail["msg"]:   # log each distinct failure once, not on every retry
         automation.log_run(c, rk, None, None, msg[:160], "failed", "dashboard -> ai")

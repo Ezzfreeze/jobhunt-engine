@@ -106,7 +106,9 @@ def build_server(profile: str = "full"):
     def connect_browser() -> dict:
         """Open the local dashboard's browser pairing page; the person confirms in the extension."""
         import webbrowser
-        from . import native_messaging
+        from . import extension_status, native_messaging
+        if not extension_status.extension_status()["available"]:
+            return {"ok": False, "error": extension_status.COMING_SOON}
         base = native_messaging.bridge_url()
         if not base:
             return {"ok": False, "error": "No active Legwork dashboard found. Start `legwork serve` first."}

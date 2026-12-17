@@ -527,6 +527,19 @@
   min-height: 230px
 }
 
+@media(max-width:639px){.jh-lane:not(:has(.jh-card)){min-height:0}
+#classic .ph{flex-wrap:wrap}#classic .ph .tools{flex-wrap:wrap;margin-left:0;min-width:0;max-width:100%}
+#classic .ph .tools .search{flex:1 1 160px;min-width:0}#classic .ph .tools .seg-group{flex-wrap:wrap;max-width:100%}}
+
+/* job reader: one primary next step, the rest under More, "Not for me" set apart */
+#job-reader .jh-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#job-reader .jh-action-more{position:relative}
+#job-reader .jh-action-more>summary{list-style:none;cursor:pointer}
+#job-reader .jh-action-more>summary::-webkit-details-marker{display:none}
+#job-reader .jh-more-list{position:absolute;z-index:5;top:calc(100% + 6px);left:0;min-width:200px;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;background:var(--bg-100);border:1px solid var(--gray-300);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+#job-reader .jh-more-list .btn{justify-content:flex-start}
+#job-reader .jh-secondary-action{margin-left:auto;background:transparent;color:var(--gray-700)}
+
 .jh-lane .jh-line {
   padding: 13px 16px;
   margin: 0;
@@ -657,8 +670,13 @@
 }
 
 #classic .jobs {
-  min-width: 925px
+  min-width: 0;
+  width: 100%
 }
+#classic .jobs td.role { white-space:normal;min-width:180px }
+#classic .jobs td .acts { min-width:118px }
+@media(min-width:641px){#compact:not([hidden]){display:inline-flex}}
+@media(max-width:640px){#classic table.jobs,#classic table.jobs tbody,#classic table.jobs tr,#classic table.jobs td{display:block;width:100%;box-sizing:border-box}#classic .jobs colgroup{display:none}#classic .jobs thead{display:none}#classic .jobs tbody tr[data-job]{padding:10px 12px;border-bottom:1px solid var(--gray-300)}#classic .jobs td{height:auto;min-height:0;padding:0;border:0;white-space:normal}#classic .jobs td:nth-child(1){text-align:left;padding-bottom:2px;color:var(--gray-700);font-size:12px}#classic .jobs td:nth-child(3),#classic .jobs td:nth-child(4){display:none}#classic .jobs td:nth-child(2){padding-bottom:6px}.jobs .sub2{white-space:normal;line-height:1.5}.jobs .trunc{white-space:normal}.jobs .role .tt{font-size:14px}#classic .jobs td .acts{display:flex;flex-wrap:wrap;gap:4px;min-width:0;justify-content:flex-start}#classic .jobs .acts .btn.xs{min-height:28px;padding:3px 6px}}
 
 #classic .t:not(.jobs) {
   min-width: 630px
@@ -764,7 +782,7 @@
 
   .jh-lane {
     max-height: none;
-    min-height: 100px
+    min-height: 0
   }
 
   #studio .coastal h1 {

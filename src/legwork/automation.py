@@ -11,7 +11,7 @@ Two kinds of runner:
   python -m legwork.automation backfill            # rebuild history from run.log / jobs / app_events
   legwork sweep-log <key> <found> <new> "<note>" [--status ok|failed|warn]
 """
-import csv, datetime as dt, io, os, re, sqlite3, subprocess, sys, threading
+import datetime as dt, os, re, sqlite3, subprocess, sys, threading
 
 from . import compat, paths
 
@@ -105,25 +105,25 @@ def set_cadence(key, hours):
 
 
 def set_time(hhmm):
-    """Change the daily scan's start time on the Windows Task itself."""
+    """Change the daily scan's start time in the platform scheduler (Task Scheduler / launchd / cron)."""
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hhmm or ""):
         return {"ok": False, "error": "bad time"}
-    r = subprocess.run(["schtasks", "/change", "/tn", TASK_NAME, "/st", hhmm], capture_output=True, text=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    from . import scheduler
+    ok, msg = scheduler.set_time(hhmm)
     _sched["at"] = None
-    return {"ok": not r.returncode, "error": (r.stderr or r.stdout).strip()[:160]}
+    return {"ok": ok, "error": "" if ok else (msg or "could not change the schedule")[:160]}
 
 
 def set_enabled(key, on):
-    """Pause/resume. The daily scan also flips the Windows Task itself."""
+    """Pause/resume. The daily scan also pauses/resumes it in the platform scheduler."""
     if not lookup(key):
         return {"ok": False, "error": "unknown automation"}
     if key == "daily_scan":
-        r = subprocess.run(["schtasks", "/change", "/tn", TASK_NAME, "/enable" if on else "/disable"],
-                           capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        if r.returncode:
-            return {"ok": False, "error": (r.stderr or r.stdout).strip()[:160]}
+        from . import scheduler
+        ok, msg = scheduler.set_enabled(bool(on))
         _sched["at"] = None
+        if not ok:
+            return {"ok": False, "error": (msg or "could not change the schedule")[:160]}
     c = conn()
     # named columns: the table gained cadence_h later, and a positional 3-value insert broke Pause/Resume
     c.execute("INSERT INTO automation_settings (key, enabled, updated_at) VALUES (?,?,?) "
@@ -200,26 +200,8 @@ _SCHED_TTL_S = 300
 
 
 def _query_scheduler() -> dict:
-    if sys.platform != "win32":
-        return {"error": "scheduler status is only read on Windows - use `legwork schedule`"}
-    val = {}
-    try:
-        out = subprocess.run(["schtasks", "/query", "/tn", TASK_NAME, "/fo", "csv", "/v"], capture_output=True,
-                             text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        rows = list(csv.reader(io.StringIO(out)))
-        h, v = rows[0], rows[1]
-        g = lambda k: v[h.index(k)].strip() if k in h else ""
-        val = {"next": _parse_uk(g("Next Run Time")), "last": _parse_uk(g("Last Run Time")),
-               "result": g("Last Result"), "state": g("Status"), "time": g("Start Time")[:5]}
-    except Exception as e:
-        val = {"error": str(e)}
-    try:
-        w = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-ScheduledTask -TaskName '" + TASK_NAME + "').Settings.WakeToRun"],
-                           capture_output=True, text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
-        val["wake"] = w == "True"
-    except Exception:
-        val["wake"] = None
-    return val
+    from . import scheduler
+    return scheduler.status()
 
 
 def _refresh_scheduler_bg():
@@ -234,7 +216,7 @@ def _refresh_scheduler_bg():
 
 
 def scheduler():
-    """Windows Task TASK_NAME (cached 5m; stale-while-revalidate in background). Other platforms: see `legwork schedule`."""
+    """The daily scan's platform schedule (cached 5m; stale-while-revalidate in background)."""
     global _sched_refreshing
     t = dt.datetime.now()
     with _sched_lock:
@@ -255,20 +237,16 @@ def scheduler():
 
 
 def set_wake(on=True):
-    """Tick 'Wake the computer to run this task' on the scheduled task."""
+    """Tick 'Wake the computer to run this task' on the scheduled task (Windows Task Scheduler only)."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Wake-to-run is a Windows Task Scheduler setting; launchd and cron can't wake "
+                                      "a sleeping computer."}
     ps = ("$t=Get-ScheduledTask -TaskName '" + TASK_NAME + "'; $t.Settings.WakeToRun=$%s; "
           "Set-ScheduledTask -InputObject $t | Out-Null" % ("true" if on else "false"))
     r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     _sched["at"] = None
     return {"ok": not r.returncode, "error": r.stderr.strip()[:160]}
-
-
-def _parse_uk(s):
-    try:
-        return dt.datetime.strptime(s, "%d/%m/%Y %H:%M:%S").isoformat()
-    except Exception:
-        return None
 
 
 # ---------- triggers ----------
@@ -391,6 +369,8 @@ def snapshot(c, include_coverage=True):
         else:
             due = (dt.datetime.fromisoformat(last["started_at"]) + dt.timedelta(hours=cad)).isoformat() if last else None
         if key in off:
+            health = "paused"
+        elif key == "daily_scan" and sch.get("state") == "Disabled":
             health = "paused"
         elif key == "jobspy" and jobspy_disabled():
             health = "off"   # not failing: JobSpy is opt-in and this person has not opted in

@@ -19,22 +19,17 @@ This creates unpacked browser folders and distributable archives in `extension/d
 
 The Chromium packages use MV3 `background.service_worker`; Firefox uses MV3 background scripts and requires Firefox 128+. The build generates crisp PNG icons using only the Python standard library.
 
-## Install for development
+## Availability
 
-Start the Legwork dashboard on `127.0.0.1` (default `http://127.0.0.1:8765`). The bridge is served from that dashboard; it does not open another port. On **Automations → Browser companion**, choose **Copy pairing token**, then paste it into the extension popup. The token is stored locally at `$LEGWORK_HOME/data/ext_token` (default `~/.legwork/data/ext_token`); it is never embedded in the dashboard page source. Never share the token.
+The browser companion is hidden from normal setup while its browser-store submissions are under review. When an approved store link is configured, the dashboard will show the supported install link and connection flow. Developers can preview it with `LEGWORK_EXTENSION_PREVIEW=1`.
 
-- **Chrome:** open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/chrome/`.
-- **Edge:** open `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/edge/`.
-- **Opera:** open `opera://extensions`, enable Developer mode, choose **Load unpacked**, and select `extension/dist/opera/`.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, and select `extension/dist/firefox/manifest.json` (or install the XPI where permitted).
-
-Open the extension popup, enter `http://127.0.0.1:8765` and the copied token, then select **Connect**. **Test** checks the authenticated status endpoint. **Pause** stops command polling. **Send current tab to Legwork** shares only the current tab's URL/title descriptor with the local bridge; page text is read only when a model requests it.
+Developer setup steps are available in the Automations page’s **Advanced: manual setup** section when preview mode is enabled. Set the local bridge URL printed by the dashboard and connect using its token. **Test** checks the authenticated status endpoint; **Pause** stops command polling.
 
 The extension restricts its bridge URL to HTTP on `127.0.0.1`; it cannot be pointed at a remote host. Page extraction and form actions are limited to HTTP(S) pages. A final Submit/send-application action is blocked in both extension and Python bridge code; `highlight_submit` only outlines the button and shows a reminder toast.
 
 ## Dashboard integration
 
-The existing dashboard serves the authenticated `/ext/*` routes on its loopback listener; no second bridge server or port is opened. The dashboard routes requests through the bridge's bearer-token, loopback-client, extension-origin, and request-size checks. The Automations page exposes connection/last-seen status, token copy on click, install instructions and a pause control.
+When enabled for a developer build, the existing dashboard serves authenticated `/ext/*` routes on its loopback listener; no second bridge server or port is opened. The dashboard routes requests through the bridge's bearer-token, loopback-client, extension-origin, and request-size checks. The Automations page exposes connection status, install links and a pause control only while the companion is available.
 
 The advert reader uses only `open_tab` (background), `wait_tab`, `read_page`, and `close_tab` for fast reading. The bridge tracks opened tab IDs and refuses to close tabs it did not open. This read-only path never clicks, types, fills forms or submits. Other extension tools may prepare form fields, but the user must review and submit them.
 

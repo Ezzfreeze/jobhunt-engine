@@ -72,7 +72,10 @@ def cmd_setup(a):
 
 def cmd_connect_browser(a):
     import webbrowser
-    from . import native_messaging
+    from . import extension_status, native_messaging
+    if not extension_status.extension_status()["available"]:
+        print(extension_status.COMING_SOON)
+        return 0
     base = native_messaging.bridge_url()
     if not base:
         return _err("No active Legwork dashboard found. Start `legwork serve` first, then retry.")
@@ -692,7 +695,8 @@ def _update_target(metadata, in_venv=None, editable=None):
         return None, "This install came from a local/editable source; update it with your development workflow."
     if metadata.get("kind") != "git":
         return None, "This install has no recorded Git branch to update. Re-run the installer to repair it."
-    repo = metadata.get("repo")
+    from . import compat
+    repo = compat.canonical_repo(metadata.get("repo"))
     branch = metadata.get("branch")
     if not isinstance(repo, str) or not isinstance(branch, str):
         return None, "The recorded install source is invalid; re-run the installer to repair it."
@@ -915,7 +919,10 @@ def build_parser():
     p.add_argument("--remove-native", action="store_true", help="remove the browser native-messaging host registration")
 
     p = add("native-host", cmd_native_host, "Run the restricted browser companion native-messaging host")
-    add("connect-browser", cmd_connect_browser, "Open the dashboard browser pairing page")
+    from . import extension_status
+    add("connect-browser", cmd_connect_browser,
+        "Open the dashboard browser pairing page" if extension_status.extension_status()["available"]
+        else extension_status.COMING_SOON)
 
     p = add("profile", cmd_profile, "Show or change your profile (settings, CV facts, history) - same as the Profile page")
     ps = p.add_subparsers(dest="pact", metavar="<action>")

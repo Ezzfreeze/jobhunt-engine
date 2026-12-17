@@ -4,12 +4,78 @@ import re
 from legwork import outcomes
 
 
-def test_studio_progress(chat_server):
+def test_job_action_slots_recover_with_reasons_and_retry_after_stall():
+    from legwork import jobs_page
+
+    apply_html = jobs_page.render_apply("job-1", {"apply": "doing", "apply_created_at": "2000-01-01T00:00:00", "apply_error": "AI session closed"})
+    assert "Taking longer than usual" in apply_html and "AI session closed" in apply_html and "Retry" in apply_html
+    cover_html = jobs_page.render_coverslot(
+        "job-1", {"cover": {"state": "writing", "created_at": "2000-01-01T00:00:00"}}
+    )
+    assert "Taking longer than usual" in cover_html and "Retry" in cover_html
+    failed_html = jobs_page.render_apply("job-1", {"apply": "failed", "apply_error": "AI session closed"})
+    assert "AI session closed" in failed_html and "Retry" in failed_html
+
+
+def test_dashboard_job_actions_check_response_and_report_failures():
+    from legwork import jobs_page
+
+    from legwork import profile
+    prefs = profile.load_prefs()
+    _, script = jobs_page.build([], prefs, {}, [], reads={})
+    assert "actionRequest('/action'" in script
+    from legwork import ui
+    assert "actionRequest" in ui.shell(None, "Test", "", chat=None)
+
+
+def test_profile_prep_cover_and_automation_helpers_handle_network_errors():
+    from legwork import automations_page, cover_page, prep_page, profile_page
+
+    assert "actionRequest" in profile_page.COMMON_JS
+    assert "actionRequest" in prep_page.JS
+    assert "actionRequest" in cover_page._script("job", "none", None)
+    conn = __import__("legwork.db", fromlist=["init_db"]).init_db()
+    try:
+        from legwork import automation
+        automation.ensure_tables(conn)
+        _, auto_script = automations_page.build(automation.snapshot(conn))
+    finally:
+        conn.close()
+    assert "actionRequest" in auto_script
+
+
+def test_page_scripts_include_shared_action_helper_once(chat_server):
+    from legwork import automation, db
+
+    client = chat_server(chat_on=False)
+    for path in ("/", "/profile", "/automations", "/prep", "/cv-studio"):
+        status, page = client.get(path)
+        assert status == 200, path
+        source = page.decode("utf-8")
+        assert source.count("async function actionRequest(") == 1, path
+        assert "actionTrack(" not in source, path
+
+
+def test_shell_uses_only_local_font_assets(chat_server):
     client = chat_server(chat_on=False)
     status, page = client.get('/')
     assert status == 200
-    client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', page)[1].decode()
-    data = json.loads(re.search(rb'id="studio-data">(.*?)</script>', page)[1])
+    assert b"fonts.googleapis" not in page and b"fonts.gstatic" not in page
+    assert b"/assets/fonts/Geist-Variable.woff2" in page
+    assert b"/assets/fonts/GeistMono-Variable.woff2" in page
+    from urllib.request import urlopen
+    for filename in ("Geist-Variable.woff2", "GeistMono-Variable.woff2"):
+        with urlopen(client.origin + "/assets/fonts/" + filename) as response:
+            assert response.status == 200 and response.headers.get_content_type() == "font/woff2"
+            assert response.read().startswith(b"wOF2")
+
+
+def test_studio_progress(chat_server):
+    from legwork import pipeline
+
+    client = chat_server(chat_on=False)
+    client.token = re.search(rb'name="pipeline-token" content="([^"]+)"', client.get('/')[1])[1].decode()
+    data = json.loads(re.search(rb'id="studio-data">(.*?)</script>', client.get('/')[1])[1])
     jid = data['roles'][0]['id']
     save = dict(action='save_job', job_id=jid, saved=True)
     assert client.post('/action', save)[0] == 200
@@ -174,7 +240,7 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
         assert f"data-theme=dark] #studio .coastal[data-time-period={period}]" in css
     for part in ("sky", "sun", "moon", "stars", "clouds", "water", "far-hill", "trees-far",
                  "lighthouse", "lighthouse-beam"):
-        assert f"class=\"coast-{part}" in svg
+        assert f'class="coast-{part}' in svg
     for part in ("sky", "sun", "moon", "star", "cloud", "water", "far-hill", "tree", "lighthouse", "beam"):
         assert f"--coast-{part}" in css
     assert "1.2s" in css
@@ -268,7 +334,7 @@ def test_legwork_entrypoint_and_dashboard_brand(chat_server):
     assert 'class="lw-mark"' in html and mark_path in html
     # theme CSS may be inline or in the versioned /assets/*.css the page links to
     css = html
-    for href in re.findall(r'href="(/assets/[^"]+\.css[^"]*)"', html):
+    for href in re.findall(r'href="(/assets/[^\"]+\.css[^\"]*)"', html):
         a_status, a_raw = client.get(href)
         assert a_status == 200, href
         css += a_raw.decode("utf-8")

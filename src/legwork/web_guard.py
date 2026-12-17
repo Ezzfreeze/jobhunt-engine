@@ -1,14 +1,14 @@
 """Request guard for the local dashboard.
 
-* Every route, when the dashboard is bound to loopback (the default): the ``Host`` header must be
-  ``127.0.0.1:PORT`` or ``localhost:PORT`` (421 otherwise) - this stops DNS-rebinding pages from
-  reading the dashboard or its token. With ``serve --host 0.0.0.0`` (or a LAN address) the pages are
-  meant to be reached from other machines, so only ``/chat/*`` and ``/clientlog`` keep the Host check.
+* Loopback-bound routes require a known loopback ``Host`` header (421 otherwise) to stop DNS rebinding.
+  With ``serve --host 0.0.0.0`` (or a LAN address), page GETs are available to this machine's own
+  names and addresses (never an arbitrary Host); sensitive
+  chat and mutation routes still require an explicitly allowed host.
 * ``/chat/*`` and ``/clientlog`` (POST only): exact ``Origin``, ``Sec-Fetch-Site: same-origin`` when
   present, the per-server-start token header (with its previous name accepted for compatibility), from the page,
   ``Content-Type: application/json``, a body cap and token-bucket rate limits.
 
-``/action`` keeps its existing origin check (requiring the token there is a follow-up).
+Dashboard POST actions also validate their configured origin and body length.
 """
 from __future__ import annotations
 
@@ -33,17 +33,21 @@ _lock = threading.Lock()
 _hits: dict[str, list[float]] = {}
 _extra_hosts: set[str] = set()
 _bind = {"loopback": True}
+_page_names: set[str] = set()   # LAN-bind host names/addresses accepted for page GETs
 LOOPBACK = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 
 def set_bind(host: str) -> None:
-    """Record the address the server listens on (app.main)."""
+    """Record the address the server listens on (app.main). A LAN bind accepts page GETs only for
+    this machine's own names and addresses - never an arbitrary Host (DNS rebinding)."""
     _bind["loopback"] = (host or "127.0.0.1").lower() in LOOPBACK
+    _page_names.clear()
+    if not _bind["loopback"]:
+        _page_names.update(n.lower() for n in _bind_names(host))
 
 
-def allow_bind_hosts(host: str, port: int) -> None:
-    """--allow-remote-chat: accept the Host values a LAN browser actually sends. For a wildcard bind
-    that is this machine's name and addresses, never the literal ``0.0.0.0``."""
+def _bind_names(host: str) -> set[str]:
+    """Host values a LAN browser actually sends for this bind; never the literal ``0.0.0.0``."""
     names = {host}
     if host in ("0.0.0.0", "::", ""):
         names = set()
@@ -53,9 +57,13 @@ def allow_bind_hosts(host: str, port: int) -> None:
             names |= set(socket.gethostbyname_ex(hn)[2])
         except OSError:
             pass
-    for n in names:
-        if n and n.lower() not in LOOPBACK and n not in ("0.0.0.0", "::"):
-            allow_host(f"{n}:{port}")
+    return {n for n in names if n and n.lower() not in LOOPBACK and n not in ("0.0.0.0", "::")}
+
+
+def allow_bind_hosts(host: str, port: int) -> None:
+    """--allow-remote-chat: accept the Host values a LAN browser actually sends."""
+    for n in _bind_names(host):
+        allow_host(f"{n}:{port}")
 
 
 def allow_host(host: str) -> None:
@@ -68,6 +76,7 @@ def reset() -> None:
         _hits.clear()
     _bind["loopback"] = True
     _extra_hosts.clear()
+    _page_names.clear()
 
 
 def hosts(port: int) -> set[str]:
@@ -79,9 +88,14 @@ def origins(port: int) -> set[str]:
 
 
 def host_ok(handler, port: int, chat: bool = False) -> bool:
-    if not chat and not _bind["loopback"]:     # a LAN dashboard: any Host for the read-only pages
+    host = (handler.headers.get("Host") or "").strip().lower()
+    if host in hosts(port):
         return True
-    return (handler.headers.get("Host") or "").strip().lower() in hosts(port)
+    # LAN dashboards also serve pages to this machine's own names/addresses; chat and
+    # mutation routes stay limited to explicitly allowed hosts.
+    if chat or _bind["loopback"]:
+        return False
+    return host in {f"{n}:{port}" for n in _page_names}
 
 
 def rate(route: str, now: float | None = None) -> tuple[bool, float | None]:
@@ -123,8 +137,10 @@ def check(handler, port: int, *, chat: bool, expected_token=None) -> tuple[bool,
         return False, 403, "content-type must be application/json"
     try:
         n = int(h.get("Content-Length") or 0)
-    except ValueError:
-        return False, 413, "bad length"
+    except (TypeError, ValueError):
+        return False, 400, "bad length"
+    if n < 0:
+        return False, 400, "bad length"
     cap = CLIENTLOG_MAX if handler.path.split("?")[0] == "/clientlog" else BODY_MAX
     if n > cap:
         return False, 413, "body too large"

@@ -45,9 +45,16 @@ def _read_rows(c, since: dt.datetime) -> list[dict]:
         "SELECT j.job_id, j.title, j.company, j.location, j.url, j.score, j.status, j.excluded, "
         "r.likelihood, r.reason, a.method, a.read_at, r.reviewed "
         "FROM reviews r JOIN jobs j ON j.job_id=r.job_id LEFT JOIN advert_reads a ON a.job_id=r.job_id "
-        "WHERE j.duplicate_of IS NULL AND ((a.read_at IS NOT NULL AND a.read_at>=?) OR (a.read_at IS NULL AND r.reviewed>=?))",
-        (stamp, day)).fetchall()
-    return [dict(r) for r in rows if r["method"] != "auto-read:rules"]
+        "WHERE j.duplicate_of IS NULL AND "
+        "((a.read_at IS NOT NULL AND a.read_at>=?) OR "
+        "(r.reviewed>=? AND (a.read_at IS NULL OR a.read_at < ?)))",
+        (stamp, day, stamp)).fetchall()
+    out = []
+    for row in rows:
+        manual_is_newer = row["reviewed"] >= day and (row["read_at"] is None or row["read_at"] < stamp)
+        if row["method"] != "auto-read:rules" or manual_is_newer:
+            out.append(dict(row))
+    return out
 
 
 def _applied_ids(c) -> set:

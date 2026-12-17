@@ -269,7 +269,7 @@ function hideTip(){const t=box.querySelector('.chat-tip');if(t)t.remove();ls.set
 const tipSeen=()=>!!(ls.get('jh-chat-tip')||ss.get('jh-chat-tip')||window.__jhTipSeen);
 if(!isOpen()&&!tipSeen()&&window.innerWidth>900){const t=el('div','chat-tip','Ask your AI about your search, or get help when something breaks. ');
  t.setAttribute('role','status');t.appendChild(btn('Got it','',hideTip)).className='';box.appendChild(t);
- setTimeout(()=>{if(t.isConnected)hideTip()},20000)}
+ setTimeout(()=>{if(t.isConnected)hideTip()},6000)}
 // ---------- resize
 (function(){const h=$('jhchat-rs');let x0,w0;h.addEventListener('pointerdown',ev=>{x0=ev.clientX;w0=box.getBoundingClientRect().width;h.setPointerCapture(ev.pointerId);h.classList.add('on')});
  h.addEventListener('pointermove',ev=>{if(x0==null)return;const w=Math.max(320,Math.min(560,w0+(x0-ev.clientX)));root.style.setProperty('--chat-w',w+'px')});

@@ -103,7 +103,7 @@ def restore(a, input_fn=input, out=print) -> int:
     except ValueError as e:
         out(f"  ! {e}")
         return 2
-    if not (r["settings"] or r["cv"] or r["interview"]):
+    if not (r["settings"] or r["cv"] or r["interview"] or r.get("stories") or r.get("absent")):
         out("That save matches what you have now - nothing to restore.")
         return 0
     for title, lines in (("Settings", r["settings"]), ("CV facts", r["cv"])):
@@ -113,6 +113,10 @@ def restore(a, input_fn=input, out=print) -> int:
                 out(f"  {line}")
     if r["interview"]:
         out("Interview answers will change back too.")
+    if r.get("stories"):
+        out("Story bank will change back too.")
+    for name in r.get("absent", []):
+        out(f"{name} will be removed (it was not present in this save).")
     if not _confirm(a, "Restore this save? (your current state is saved first)", input_fn):
         out("Nothing changed.")
         return 1

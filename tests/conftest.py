@@ -65,11 +65,25 @@ def fake_user_dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(u / "AppData" / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(u / "AppData" / "Local"))
     monkeypatch.delenv("LEGWORK_FAKE_CHAT", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)   # native-messaging manifests land under the fake HOME
     from legwork import errlog, redact, web_guard
     errlog._last.clear(); errlog._skipped.clear()
     redact._cache.update(key=None, val=None)
     web_guard.reset()
     return u
+
+
+@pytest.fixture(autouse=True)
+def fake_user_credential_store(monkeypatch):
+    """Never read or write the real Windows user environment (HKCU) from a test: saved API keys and
+    IMAP passwords go to an in-memory store instead. Tests that need other behaviour patch over this."""
+    from legwork import ai_routing
+    store = {}
+    monkeypatch.setattr(ai_routing, "_read_windows_user_env", lambda: dict(store))
+    monkeypatch.setattr(ai_routing, "_persist_windows_user_env",
+                        lambda name, value: store.__setitem__(name, value) or True)
+    monkeypatch.setattr(ai_routing, "_delete_windows_user_env", lambda name: store.pop(name, None) is not None or True)
+    return store
 
 
 @pytest.fixture()

@@ -66,8 +66,7 @@ def _read_all_btn(d):
     left = int(d.get('unread') or 0)
     if not left:
         return ''
-    return (f'<button type="button" class="dg-readall" data-read-all title="Reads every unread advert now. Ones that '
-            f'block a plain fetch go to Claude in Chrome in batches until none are left.">Read all unread ({left})</button>')
+    return (f'<button type="button" class="dg-readall" data-read-all title="Reads every unread advert now. Sites that need your browser stay marked for you to open.">Read all unread ({left})</button>')
 
 
 INTERVIEW_STAGES = ('interview', 'screening', 'assessment')
@@ -401,7 +400,7 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         {_digest_card(prefs=prefs, c=conn, d=d)}
         {_holdback_teaser(prefs=prefs, c=conn)}
       </div>
-      <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact">Table view</button></div>
+      <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact" hidden>Table view</button></div>
       <div class="discover-toolbar"><div class="discover-toolbar-main"><span class="discover-count" id="discover-count" aria-live="polite"></span><div id="filter-host"></div></div>
       <div class="discover-quickfilters" role="group" aria-label="Quick filters"></div></div>
       <div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>

@@ -4,7 +4,6 @@ from __future__ import annotations
 import importlib
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -195,67 +194,23 @@ def _cmd():
 
 
 def schedule(time="07:30", install=False, remove=False) -> int:
-    hh, mm = time.split(":")
-    cmd = _cmd()
+    """`legwork schedule`: show, install or remove the daily run in the platform scheduler
+    (Windows Task Scheduler, macOS launchd, Linux cron - see scheduler.py)."""
+    from . import scheduler
+    if scheduler.backend() is None:
+        print(scheduler.unsupported())
+        return 2
     env_home = os.environ.get("LEGWORK_HOME")
-    if sys.platform == "win32":
-        from . import compat
-        from .automation import TASK_NAME
-        tr = subprocess.list2cmdline(cmd)
-        if env_home:
-            tr = f'cmd /c "set LEGWORK_HOME={env_home}&& {tr}"'
-        if remove:
-            args = ["schtasks", "/delete", "/tn", TASK_NAME, "/f"]
-        else:
-            args = ["schtasks", "/create", "/tn", TASK_NAME, "/tr", tr, "/sc", "daily", "/st", time, "/f"]
-        print("Windows Task Scheduler:\n  " + subprocess.list2cmdline(args))
-        if install:
-            old_args = ["schtasks", "/delete", "/tn", compat.LEGACY_TASK_NAME, "/f"]
-            old = subprocess.run(old_args, capture_output=True, text=True)
-            if old.returncode == 0:
-                print("Removed previous Legwork scheduled task name.")
-        if install or remove:
-            p = subprocess.run(args, capture_output=True, text=True)
-            print((p.stdout or p.stderr).strip())
-            if p.returncode == 0 and install:
-                print("Tip: on the Automations page you can tick 'wake to run' so a sleeping PC still runs it.")
-            return p.returncode
-    elif sys.platform == "darwin":
-        plist = Path.home() / "Library" / "LaunchAgents" / "com.legwork.daily.plist"
-        env = (f"<key>EnvironmentVariables</key><dict><key>LEGWORK_HOME</key><string>{env_home}</string></dict>"
-               if env_home else "")
-        body = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.legwork.daily</string>
-  <key>ProgramArguments</key><array>{''.join(f'<string>{c}</string>' for c in cmd)}</array>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>{int(hh)}</integer><key>Minute</key><integer>{int(mm)}</integer></dict>
-  {env}
-</dict></plist>
-"""
-        print(f"launchd agent -> {plist}\n{body}")
-        if remove:
-            subprocess.run(["launchctl", "unload", str(plist)])
-            plist.unlink(missing_ok=True)
-            print("removed")
-        elif install:
-            plist.parent.mkdir(parents=True, exist_ok=True)
-            plist.write_text(body)
-            subprocess.run(["launchctl", "unload", str(plist)], capture_output=True)
-            p = subprocess.run(["launchctl", "load", str(plist)], capture_output=True, text=True)
-            print("installed" if p.returncode == 0 else p.stderr)
-            return p.returncode
-    else:
-        prefix = f"LEGWORK_HOME={shlex.quote(env_home)} " if env_home else ""
-        line = f"{int(mm)} {int(hh)} * * * {prefix}{' '.join(shlex.quote(c) for c in cmd)}  # legwork-daily"
-        print(f"cron line:\n  {line}")
-        if install or remove:
-            cur = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
-            kept = [ln for ln in cur.splitlines() if "# legwork-daily" not in ln]
-            new = "\n".join(kept + ([] if remove else [line])) + "\n"
-            p = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)
-            print("done" if p.returncode == 0 else p.stderr)
-            return p.returncode
+    try:
+        print(scheduler.describe(time, _cmd(), env_home))
+    except ValueError as e:
+        print(f"Schedule time: {e}")
+        return 2
     if not (install or remove):
         print("\nNothing changed. Add --install to set this up (or --remove to take it away).")
-    return 0
+        return 0
+    ok, msg = scheduler.remove() if remove else scheduler.install(time, _cmd(), env_home)
+    print(msg or ("done" if ok else "failed"))
+    if ok and install and scheduler.backend() == "schtasks":
+        print("Tip: on the Automations page you can tick 'wake to run' so a sleeping PC still runs it.")
+    return 0 if ok else 1

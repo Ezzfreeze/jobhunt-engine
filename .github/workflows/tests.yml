@@ -6,6 +6,7 @@ on:
 
 jobs:
   test:
+    timeout-minutes: 45   # Windows runners take up to ~30 min for the full suite
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

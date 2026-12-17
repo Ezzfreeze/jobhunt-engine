@@ -46,7 +46,7 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 .pf-tog input{accent-color:var(--blue-700);width:16px;height:16px;cursor:pointer}
 .pf-chipin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:40px;border:1px solid var(--ctl);border-radius:9px;background:var(--bg-200);padding:5px 7px}
 .pf-chipin .chip{background:var(--gray-200);color:var(--gray-1000);min-height:26px;height:auto;padding:1px 2px 1px 10px;border:1px solid var(--gray-300);font-size:12px;gap:2px}
-.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:500 14px/1 var(--sans);padding:0;min-width:24px;min-height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center}
+.pf-chipin .chip button{background:none;border:0;color:var(--gray-700);cursor:pointer;font:500 14px/1 var(--sans);padding:0;min-width:32px;min-height:32px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center}
 .pf-chipin .chip button:hover{color:var(--gray-1000);background:color-mix(in srgb,var(--gray-700) 14%,transparent)}
 .pf-chipin input{flex:1;min-width:120px;background:transparent;border:0;color:var(--gray-1000);font:400 13px var(--sans);min-height:26px;outline:none;padding:0 4px}
 .pf-acts{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--gray-300)}
@@ -106,6 +106,8 @@ table.t.pf-roles td.d{white-space:nowrap;font:400 12px var(--mono);color:var(--g
 #studio .pf-preview-title{margin:18px 0 0;font-weight:600;color:var(--green-700)}
 @media(hover:none){.pf-bl li .btn{opacity:1}}
 @media(max-width:640px){.pf-palette{grid-template-columns:minmax(0,1fr)}.pf-form .half{grid-column:1/-1}.pf-togs{flex-direction:column;align-items:flex-start;gap:6px}.pf-tog{min-height:38px}.pf-chipin .chip{min-height:32px;padding:2px 2px 2px 10px}.pf-chipin .chip button{min-width:32px;min-height:32px}.pf-chipin input{min-height:32px}#settings .btn{min-height:40px}.pf-tpl{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-tpl button{padding:12px 10px}.pf-tpl button .n{font-size:16px}.pf-acts .note{flex-basis:100%}.pf-g .pf-roles{min-width:430px}.pf-g .pf-bl li .btn{opacity:1}}
+.pf-chipgroup{grid-column:1/-1;border-top:1px solid var(--gray-300);padding:8px 0}.pf-chipgroup summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;color:var(--gray-900);font-size:12px}.pf-chipgroup summary span{color:var(--gray-700)}.pf-chipgroup[open] summary{margin-bottom:8px}.pf-chipgroup label{margin:0}.pf-title-hint{grid-column:1/-1;margin:-8px 0 0;color:var(--gray-700);font-size:12px}
+@media(max-width:640px){.pf-chipgroup summary{min-height:40px;align-items:center}.pf-chipgroup label{grid-column:1/-1}}
 @media(max-width:360px){.pf-tpl{grid-template-columns:1fr}}
 .pf-tpl .n{font-weight:500;font-size:13px}.pf-tpl .m{color:var(--gray-700);font:400 12px var(--mono)}
 .pf-prev{width:100%;height:420px;border:1px solid var(--gray-300);border-radius:6px;background:#fff;margin-top:8px}
@@ -356,12 +358,18 @@ def _settings_card(sv: dict) -> str:
             f'<label class="pf-tog"><input type="checkbox" name="hybrid_ok" {"checked" if sv["hybrid_ok"] else ""}>Open to hybrid roles</label>'
             f'</div>'
             f'<div class="pf-sec-lbl sep">Titles &amp; filters</div>'
-            f'<label class="half">Main job titles{_chips_input("main_titles", sv["main_titles"], "add a title, press Enter")}</label>'
-            f'<label class="half">Stop-gap job titles{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label>'
+            f'<p class="hint pf-title-hint">Main titles are your first-choice roles; stop-gap titles are alternatives while you search.</p>'
+            f'<details class="pf-chipgroup"><summary>Main job titles <span>{len(sv["main_titles"])}</span></summary>'
+            f'<label class="half">{_chips_input("main_titles", sv["main_titles"], "add a title, press Enter")}</label></details>'
+            f'<details class="pf-chipgroup"><summary>Stop-gap job titles <span>{len(sv["stopgap_titles"])}</span></summary>'
+            f'<label class="half">{_chips_input("stopgap_titles", sv["stopgap_titles"], "add a title, press Enter")}</label></details>'
+            f'<details class="pf-chipgroup"><summary>Blocked titles and phrases <span>{len(sv["title_exclude"])}</span></summary>'
             f'<label class="full">Never show me these jobs{_chips_input("title_exclude", sv["title_exclude"], "add a blocked title or phrase, press Enter")}'
-            '<span class="hint">Plain title words or phrases only (2-40 characters; no regex). The preview counts roles hidden on your current board.</span></label>'
-            f'<label class="half">Employers to avoid{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label>'
-            f'<label class="half">Sectors / words to avoid{_chips_input("sector_exclude", sv["sector_exclude"], "e.g. betting, press Enter")}</label>'
+            '<span class="hint">Plain title words or phrases only (2-40 characters; no regex). The preview counts roles hidden on your current board.</span></label></details>'
+            f'<details class="pf-chipgroup"><summary>Employers to avoid <span>{len(sv["employer_exclude"])}</span></summary>'
+            f'<label class="half">{_chips_input("employer_exclude", sv["employer_exclude"], "add an employer, press Enter")}</label></details>'
+            f'<details class="pf-chipgroup"><summary>Sectors and words to avoid <span>{len(sv["sector_exclude"])}</span></summary>'
+            f'<label class="half">{_chips_input("sector_exclude", sv["sector_exclude"], "e.g. betting, press Enter")}</label></details>'
             f'</form><div class="pf-acts"><span class="note" id="seterr"></span>'
             f'<button class="btn sm" data-setprev>Preview changes</button></div>'
             f'<div class="pf-diff" id="setdiff" hidden></div></section>')
@@ -495,7 +503,7 @@ def _ai_card(prefs: dict) -> str:
         '<label>API key env variable<input class="pf-in" id="aip-env" placeholder="EXPLABS_API_KEY">'
         '<span class="hint">Stored in preferences.json by variable name only — never the secret itself.</span></label>'
         '<label>API key value (optional)<input class="pf-in" id="aip-key" type="password" autocomplete="new-password" placeholder="Leave blank if already set">'
-        '<span class="hint">If entered, saved to your Windows User environment variable (never written to preferences.json).</span></label>'
+        '<span class="hint">If entered, saved in your private local credential store (never written to preferences.json).</span></label>'
         '<label class="pf-tog full"><input type="checkbox" id="aip-setdef">Also set as my default AI</label>'
         '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         '<button type="button" class="btn sm" id="aip-test">Test connection</button>'
@@ -590,8 +598,9 @@ def build_studio(prefs=None) -> tuple[str, str]:
             '<div class="pf-diff" id="setdiff" hidden></div></section>'
             '<section class="panel canvas"><div class="ph"><h2>Preview</h2>'
             '<span class="sub" id="tplheading" aria-live="polite"></span></div>'
+            '<details class="pf-preview-details"><summary>Open CV preview</summary>'
             '<p id="tplhint">Select a layout to see your CV.</p>'
-            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe>'
+            '<iframe class="pf-prev" id="tplprev" title="Template preview" sandbox="" hidden></iframe></details>'
             '<div class="pf-acts" style="justify-content:flex-start"><span class="note">PDF uses this exact visual layout · Word (.docx) uses an editable ATS-safe version.</span></div>'
             '</section></div>'
             f'<script type="application/json" id="pfdata">{blob}</script>')
@@ -603,16 +612,15 @@ STUDIO_CSS = '''
 #cv-workspace #setform{padding:18px}#cv-workspace .pf-palette{grid-template-columns:1fr}
 #cv-workspace .pf-palette label{display:grid;gap:6px;color:var(--gray-900);font-size:13px}
 #cv-workspace .canvas{position:sticky;top:16px}#cv-workspace .pf-prev{display:block;width:100%;height:76vh;margin:0;border:0;transition:opacity .15s}
-#cv-workspace .pf-prev[hidden]{display:none}#tplhint{padding:32px;text-align:center;color:var(--gray-700)}
-@container jhmain (max-width:740px){#cv-workspace{grid-template-columns:minmax(0,1fr)}#cv-workspace .canvas{position:static;order:-1}#cv-workspace .pf-prev{height:62vh}}
+#cv-workspace .pf-prev[hidden]{display:none}#tplhint{padding:24px;text-align:center;color:var(--gray-700)}
+.pf-preview-details>summary{cursor:pointer;color:var(--gray-700);font-size:12px;padding:8px 16px}
+@container jhmain (max-width:740px){#cv-workspace{grid-template-columns:minmax(0,1fr)}#cv-workspace .canvas{position:static;order:1}#cv-workspace .pf-prev{height:42vh;max-height:380px}}
 '''
 
 
 COMMON_JS = r"""
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
- body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
- if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+async function pact(action,payload,button=null){return actionRequest('/profile/action',Object.assign({action},payload||{}),{'Content-Type':'application/json','X-Legwork':'1'},button)}
 function show(id,html){const b=document.getElementById(id);b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}
 function difflist(lines){if(!lines||!lines.length)return '<div class="pf-prog">No changes.</div>';
  return '<ul class="pf-dl">'+lines.map(l=>{const c=l.startsWith('+')?'add':l.startsWith('-')?'rm':'';return `<li class="${c}">${esc(l)}</li>`}).join('')+'</ul>'}
@@ -650,7 +658,7 @@ fileIn.addEventListener('change',async()=>{const f=fileIn.files[0];if(!f)return;
  show('cvdiff',h)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-applycv]');if(!b)return;
  const sel=[...document.querySelectorAll('#cvdiff input[type=checkbox]:checked')].map(x=>x.value);
- b.disabled=true;const r=await pact('apply_cv',{job:b.dataset.applycv,selected:sel});
+ b.disabled=true;const r=await pact('apply_cv',{job:b.dataset.applycv,selected:sel},b);
  if(!r.ok){toast(r.error||'Could not save');b.disabled=false;return}toast(`Saved ${r.applied} change(s)`);setTimeout(()=>location.reload(),600)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-more]');if(!b)return;
  b.parentElement.querySelectorAll('[hidden]').forEach(c=>c.hidden=false);b.remove()});
@@ -660,21 +668,21 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if
  li.innerHTML=`<div class="pf-edit"><input class="pf-in" value="${esc(old)}"><button class="btn xs" data-x>Cancel</button><button class="btn xs primary" data-s>Save</button></div>`;
  const inp=li.querySelector('input');inp.focus();
  li.querySelector('[data-x]').onclick=()=>location.reload();
- li.querySelector('[data-s]').onclick=async()=>{const r=await pact('edit',{path:li.dataset.path,value:inp.value});
+ li.querySelector('[data-s]').onclick=async()=>{const r=await pact('edit',{path:li.dataset.path,value:inp.value},li.querySelector('[data-s]'));
   if(!r.ok){toast(r.error||'Not saved');return}toast('Saved');setTimeout(()=>location.reload(),400)}});
 // ---- interview answers -> remap -> confirm
 function answers(){return [...document.querySelectorAll('#qalist textarea')].map(t=>({q:t.dataset.q,a:t.value}))}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-remap]');if(!b)return;b.disabled=true;
- const r=await pact('remap',{answers:answers()});b.disabled=false;if(!r.ok){toast(r.error);return}
+ const r=await pact('remap',{answers:answers()},b);b.disabled=false;if(!r.ok){toast(r.error);return}
  const j=await poll(r.job,'ivdiff','Working out what your answers change…');
  if(j.state!=='done'){show('ivdiff',`<div class="pf-err">${esc(j.error)}</div>`);return}
  const res=j.result;let h=`<div class="pf-dh">What your answers change<span class="sub">mapped with ${esc(res.method)}</span></div>`;
  if(res.note)h+=`<div class="pf-rep">${esc(res.note)}</div>`;
  h+=difflist(res.diff)+confirmBar('ivdiff',res.diff.length?'Save answers and changes':'Save answers',`data-saveiv="${esc(r.job)}"`);show('ivdiff',h)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-saveiv]');if(!b)return;b.disabled=true;
- const r=await pact('save_remap',{job:b.dataset.saveiv});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Saved');setTimeout(()=>location.reload(),500)});
+ const r=await pact('save_remap',{job:b.dataset.saveiv},b);if(!r.ok){toast(r.error);b.disabled=false;return}toast('Saved');setTimeout(()=>location.reload(),500)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-retake]');if(!b)return;b.disabled=true;
- const r=await pact('questions',{});b.disabled=false;if(!r.ok){toast(r.error);return}
+ const r=await pact('questions',{},b);b.disabled=false;if(!r.ok){toast(r.error);return}
  const j=await poll(r.job,'ivdiff','Writing questions for you…');show('ivdiff','');
  if(j.state!=='done'){toast(j.error||'Could not get questions');return}
  document.getElementById('qalist').innerHTML=j.result.questions.map(q=>`<div class="pf-qa"><div class="q">${esc(q)}</div><textarea class="pf-ta" data-q="${esc(q)}" rows="1"></textarea></div>`).join('');
@@ -696,9 +704,7 @@ AI_JS = r"""
 (()=>{
  const aiDefault=document.getElementById('ai-default');if(!aiDefault)return;
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- async function pact(action,payload){const r=await fetch('/profile/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork':'1'},
-  body:JSON.stringify(Object.assign({action},payload||{}))});let j={};try{j=await r.json()}catch(e){j={ok:false,error:'no response'}}
-  if(!r.ok&&j.ok!==false)j={ok:false,error:'HTTP '+r.status};return j}
+ async function pact(action,payload,button=null){return actionRequest('/profile/action',Object.assign({action},payload||{}),{'Content-Type':'application/json','X-Legwork':'1'},button)}
  function show(id,html){const b=document.getElementById(id);if(!b)return;b.innerHTML=html;b.hidden=!html;if(html)b.scrollIntoView({block:'nearest'})}
  function difflist(lines){if(!lines||!lines.length)return '<div class="pf-prog">No changes.</div>';
   return '<ul class="pf-dl">'+lines.map(l=>{const c=l.startsWith('+')?'add':l.startsWith('-')?'rm':'';return `<li class="${c}">${esc(l)}</li>`}).join('')+'</ul>'}
@@ -713,11 +719,11 @@ AI_JS = r"""
   (r.diff.length?confirmBar('aidiff','Save AI routing','data-aisave'):''))};
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiprev]');if(!b)return;await previewAi()});
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-aisave]');if(!b)return;b.disabled=true;
-  const r=await pact('ai_save',{routing:readRouting()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
+  const r=await pact('ai_save',{routing:readRouting()},b);if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
   toast('AI routing saved');setTimeout(()=>location.reload(),500)});
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-aiquick]');if(!b||b.disabled)return;
   b.disabled=true;const chosen=parseSpec(b.dataset.aiquick);
-  const r=await pact('ai_save',{routing:{default:chosen}});
+  const r=await pact('ai_save',{routing:{default:chosen}},b);
   if(!r.ok){toast((r.errors||[r.error]).join(' · ')||'Could not switch');b.disabled=false;return}
   toast('Default AI switched to '+b.textContent.trim());setTimeout(()=>location.reload(),350)});
  const metaEl=document.getElementById('ai-meta'),provForm=document.getElementById('ai-prov-form');
@@ -742,29 +748,29 @@ AI_JS = r"""
    else{const ed=e.target.closest('[data-aiprov-edit]');if(ed){const i=+ed.dataset.aiprovEdit;openForm(i,(AIM.providers||[])[i])}}});
   g('aip-fetch').addEventListener('click',async()=>{const b=g('aip-fetch');b.disabled=true;setStatus('Fetching models…','');
    const r=await pact('ai_provider_models',{base_url:g('aip-url').value.trim(),api_key_env:g('aip-env').value.trim(),
-    provider:g('aip-type').value,api_key:g('aip-key').value.trim()||null});b.disabled=false;
+    provider:g('aip-type').value,api_key:g('aip-key').value.trim()||null},b);b.disabled=false;
    if(!r.ok){setStatus(r.error||'Could not fetch models','err');return}
    const dl=g('ai-models-dl');dl.innerHTML=(r.models||[]).map(m=>`<option value="${esc(m)}"></option>`).join('');
    setStatus((r.models||[]).length?`Found ${r.models.length} model(s) — pick from the Model ID box`:'Endpoint returned no model IDs','ok')});
   g('aip-test').addEventListener('click',async()=>{const b=g('aip-test');b.disabled=true;setStatus('Testing connection…','');
-   const r=await pact('ai_provider_test',{provider:readProv(),api_key:g('aip-key').value.trim()||null});b.disabled=false;
+   const r=await pact('ai_provider_test',{provider:readProv(),api_key:g('aip-key').value.trim()||null},b);b.disabled=false;
    if(!r.ok){setStatus(r.error||'Test failed','err');return}
    setStatus(`Connected (${r.ms}ms): ${r.reply||'OK'}`,'ok')});
   g('aip-save').addEventListener('click',async()=>{const b=g('aip-save');b.disabled=true;setStatus('Saving…','');
    const idxVal=g('aip-idx').value;const payload={provider:readProv(),index:idxVal===''?null:+idxVal,
     api_key:g('aip-key').value.trim()||null,set_default:g('aip-setdef').checked};
-   const r=await pact('ai_provider_save',payload);
+   const r=await pact('ai_provider_save',payload,b);
    if(!r.ok){setStatus((r.errors||[r.error]).join(' · ')||'Could not save','err');b.disabled=false;return}
    toast('Model saved');setTimeout(()=>location.reload(),450)});
   document.addEventListener('click',async e=>{
    const tb=e.target.closest('[data-aiprov-test]');if(tb){const i=+tb.dataset.aiprovTest,sp=(AIM.providers||[])[i];if(!sp)return;
     const msg=document.querySelector(`[data-aiprov-msg="${i}"]`);tb.disabled=true;
     if(msg){msg.textContent='Testing…';msg.className='ai-status'}
-    const r=await pact('ai_provider_test',{provider:sp});tb.disabled=false;
+    const r=await pact('ai_provider_test',{provider:sp},tb);tb.disabled=false;
     if(msg){msg.textContent=r.ok?`Connected (${r.ms}ms): ${r.reply||'OK'}`:(r.error||'Test failed');msg.className='ai-status '+(r.ok?'ok':'err')}return}
    const db=e.target.closest('[data-aiprov-del]');if(db){const i=+db.dataset.aiprovDel;
     if(!confirm('Remove this saved model from Legwork? (You can restore it from Profile → History.)'))return;
-    db.disabled=true;const r=await pact('ai_provider_delete',{index:i});
+    db.disabled=true;const r=await pact('ai_provider_delete',{index:i},db);
     if(!r.ok){toast(r.error||'Could not remove');db.disabled=false;return}
     toast('Model removed');setTimeout(()=>location.reload(),450)}});
  }
@@ -782,7 +788,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-setp
  if(!r.ok){show('setdiff','');return}
  show('setdiff','<div class="pf-dh">Proposed changes</div>'+difflist(r.diff)+(r.diff.length?confirmBar('setdiff','Save settings','data-setsave'):''))});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-setsave]');if(!b)return;b.disabled=true;
- const r=await pact('settings_save',{form:form()});if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
+ const r=await pact('settings_save',{form:form()},b);if(!r.ok){toast((r.errors||[r.error]).join(' · '));b.disabled=false;return}
  toast('Settings saved');setTimeout(()=>location.reload(),500)});
 """
 
@@ -824,6 +830,7 @@ const PF=JSON.parse(document.getElementById('pfdata').textContent);
   try{const res=await fetch('/profile/template-preview?t='+encodeURIComponent(hid.value)+'&p='+encodeURIComponent(pal.value),{signal,cache:'no-store'});
    if(!res.ok)throw Error('Preview unavailable');const html=await res.text();if(signal.aborted)return;
    document.getElementById('tplhint').hidden=true;
+   const details=document.querySelector('.pf-preview-details');if(details&&innerWidth>=640&&!details.dataset.autoOpened){details.open=true;details.dataset.autoOpened='1'}
    f.hidden=false;f.srcdoc=injectCsp(html);f.style.opacity='1';
   }catch(err){if(!signal.aborted){f.style.opacity='1';document.getElementById('tplheading').textContent='Preview unavailable. Try another layout.'}}};
  fill(hid.value);if(hid.value)prev();
@@ -838,7 +845,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-nudg
  const r=await pact('nudge_preview',{id:b.dataset.nudge});if(!r.ok){toast(r.error);return}
  show('nudgediff','<div class="pf-dh">Proposed changes</div>'+difflist(r.diff)+(r.diff.length?confirmBar('nudgediff','Apply suggestion',`data-nudgesave="${esc(b.dataset.nudge)}"`):''))});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-nudgesave]');if(!b)return;b.disabled=true;
- const r=await pact('nudge_save',{id:b.dataset.nudgesave});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Applied');setTimeout(()=>location.reload(),500)});
+ const r=await pact('nudge_save',{id:b.dataset.nudgesave},b);if(!r.ok){toast(r.error);b.disabled=false;return}toast('Applied');setTimeout(()=>location.reload(),500)});
 // ---- history restore
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-restore]');if(!b)return;
  const r=await pact('restore_preview',{ts:b.dataset.restore});if(!r.ok){toast(r.error);return}
@@ -846,10 +853,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rest
  if(r.settings.length)h+='<div class="pf-lab" style="padding:4px 16px 0">Settings</div>'+difflist(r.settings);
  if(r.cv.length)h+='<div class="pf-lab" style="padding:4px 16px 0">CV facts</div>'+difflist(r.cv);
  if(r.interview)h+='<div class="pf-prog">Interview answers will change back too.</div>';
- if(!r.settings.length&&!r.cv.length&&!r.interview)h+='<div class="pf-prog">That save matches what you have now.</div>';
+ if(r.stories)h+='<div class="pf-prog">Story bank will change back too.</div>';
+ if(r.absent?.length)h+='<div class="pf-prog">Files not present in this save will be removed: '+r.absent.map(esc).join(', ')+'</div>';
+ if(!r.settings.length&&!r.cv.length&&!r.interview&&!r.stories&&!r.absent?.length)h+='<div class="pf-prog">That save matches what you have now.</div>';
  h+=confirmBar('histdiff','Restore',`data-restoreok="${esc(b.dataset.restore)}"`);show('histdiff',h)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-restoreok]');if(!b)return;b.disabled=true;
- const r=await pact('restore',{ts:b.dataset.restoreok});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Restored');setTimeout(()=>location.reload(),500)});
+ const r=await pact('restore',{ts:b.dataset.restoreok},b);if(!r.ok){toast(r.error);b.disabled=false;return}toast('Restored');setTimeout(()=>location.reload(),500)});
 """
 
 
@@ -1067,6 +1076,8 @@ def handle_action(data: dict) -> tuple[int, dict]:
             if raw_key and str(raw_key).strip():
                 norm_spec = ai_routing.validate_spec(spec)
                 key_saved = ai_routing.save_env_key(norm_spec["api_key_env"], str(raw_key))
+                if not key_saved.get("persisted"):
+                    return 200, {"ok": False, "error": "API key could not be saved to the platform credential store; no changes were made."}
             diff = profile.settings_diff(old, new)
             if diff:
                 norm_spec = ai_routing.validate_spec(spec)
@@ -1101,6 +1112,8 @@ def handle_action(data: dict) -> tuple[int, dict]:
         if a == "ai_env_save":
             from . import ai_routing
             res = ai_routing.save_env_key(str(data.get("env") or ""), str(data.get("value") or ""))
+            if not res.get("persisted"):
+                return 200, {"ok": False, "error": "API key could not be saved to the platform credential store."}
             return 200, res
         if a == "imap_test":
             from . import imap_alerts
@@ -1108,8 +1121,16 @@ def handle_action(data: dict) -> tuple[int, dict]:
             cand, errs = imap_alerts.apply_config(old, data.get("form") or {})
             if errs:
                 return 200, {"ok": False, "error": "; ".join(errs)}
-            saved_host = imap_alerts.config(old).get("imap_host") or imap_alerts.DEFAULTS["imap_host"]
-            res = imap_alerts.test_connection(cand, password_override=data.get("password"), saved_host=saved_host)
+            # The saved password is only ever sent to the server it is bound to; any other server needs it
+            # re-entered here, and a successful test re-binds it to that server (which lets scans resume).
+            bound_host = imap_alerts._saved_password_host(old)
+            cand_host = imap_alerts.config(cand)["imap_host"].strip().lower()
+            password = str(data.get("password") or "").strip()
+            res = imap_alerts.test_connection(cand, password_override=password or None, saved_host=bound_host)
+            if res.get("ok") and password and cand_host != bound_host:
+                if not imap_alerts.save_password(password, host=cand_host).get("persisted"):
+                    return 200, {"ok": False, "error": "Connection succeeded, but the password could not be saved "
+                                                       "to your private credential store."}
             return 200, res
         if a == "imap_save":
             from . import imap_alerts
@@ -1120,8 +1141,21 @@ def handle_action(data: dict) -> tuple[int, dict]:
                 return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
             pwd_saved = None
             raw_pwd = data.get("password")
+            old_host = imap_alerts.config(old)["imap_host"].strip().lower()
+            new_host = imap_alerts.config(new)["imap_host"].strip().lower()
+            bound_host = imap_alerts._saved_password_host(old)
             if raw_pwd and str(raw_pwd).strip():
-                pwd_saved = imap_alerts.save_password(str(raw_pwd))
+                # A changed server is not proven by Save: the new password stays bound to the server it was
+                # last tested on until Test succeeds against the new one.
+                pwd_saved = imap_alerts.save_password(str(raw_pwd), host=old_host if new_host != old_host
+                                                      else new_host)
+                if not pwd_saved.get("persisted"):
+                    return 200, {"ok": False, "error": "IMAP password could not be saved to your private "
+                                                       "credential store."}
+            elif new_host != old_host and imap_alerts.password_from_env() and not imap_alerts.password_host():
+                # An install from before host binding: pin the existing password to its old server first.
+                if not imap_alerts.bind_password_host(bound_host):
+                    return 200, {"ok": False, "error": "Could not bind the saved IMAP password to its existing server."}
             diff = profile.settings_diff(old, new)
             if diff:
                 profile.save_prefs(new, "Gmail IMAP settings updated")

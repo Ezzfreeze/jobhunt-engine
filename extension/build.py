@@ -1,4 +1,4 @@
-"""Build unpacked browser extension folders and reproducible ZIP/XPI packages."""
+"""Build unpacked browser extension folders and store-ready ZIP/XPI packages."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ import shutil
 import struct
 import zlib
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "src"
@@ -76,12 +76,19 @@ def _copy_build(browser: str, manifest_name: str, archive_name: str) -> None:
     shutil.copytree(ICONS, destination / "icons")
     manifest = json.loads((MANIFESTS / manifest_name).read_text(encoding="utf-8"))
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    packaged_manifest = dict(manifest)
+    packaged_manifest.pop("key", None)   # stores reject "key"; the unpacked dev build keeps its fixed ID
     archive = DIST / archive_name
     archive.unlink(missing_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as package:
         for file in sorted(destination.rglob("*")):
             if file.is_file():
-                package.write(file, file.relative_to(destination).as_posix())
+                member = file.relative_to(destination).as_posix()
+                content = (json.dumps(packaged_manifest, indent=2) + "\n").encode("utf-8") if member == "manifest.json" else file.read_bytes()
+                info = ZipInfo(member, date_time=(2020, 1, 1, 0, 0, 0))
+                info.compress_type = ZIP_DEFLATED
+                info.external_attr = 0o100644 << 16   # fixed time + mode: same source, same bytes
+                package.writestr(info, content)
     print(f"Built {browser}: {destination} and {archive}")
 
 

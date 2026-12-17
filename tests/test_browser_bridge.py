@@ -263,6 +263,10 @@ def test_extension_builder_outputs_manifests_and_archives(tmp_path):
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         expected_manifest = json.loads((EXTENSION / "manifests" / manifest_name).read_text(encoding="utf-8"))
         assert manifest == expected_manifest
+        if browser == "firefox":
+            assert "key" not in manifest
+        else:
+            assert "key" in manifest
         assert manifest["manifest_version"] == 3
         assert "http://127.0.0.1/*" in manifest["host_permissions"]
         if browser == "firefox":
@@ -274,7 +278,12 @@ def test_extension_builder_outputs_manifests_and_archives(tmp_path):
         with zipfile.ZipFile(build_module.DIST / archive_name) as package:
             names = set(package.namelist())
             assert names == required
-            assert json.loads(package.read("manifest.json")) == expected_manifest
+            packaged_manifest = json.loads(package.read("manifest.json"))
+            if browser == "firefox":
+                assert packaged_manifest == expected_manifest
+            else:
+                assert "key" not in packaged_manifest
+                assert packaged_manifest == {key: value for key, value in expected_manifest.items() if key != "key"}
             assert package.read("icons/icon-16.png").startswith(b"\x89PNG\r\n\x1a\n")
 
 

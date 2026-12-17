@@ -25,7 +25,7 @@ A virtual environment keeps Legwork's packages separate from everything else on 
 ```powershell
 python -m venv $HOME\legwork-env
 & $HOME\legwork-env\Scripts\Activate.ps1
-pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-app"
 ```
 If PowerShell refuses to run the activate script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
 
@@ -33,7 +33,7 @@ If PowerShell refuses to run the activate script, run `Set-ExecutionPolicy -Scop
 ```bash
 python3 -m venv ~/legwork-env
 source ~/legwork-env/bin/activate
-pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-app"
 ```
 
 You need git installed for the `git+https` link. If you don't have it, download the repo as a ZIP from GitHub, unzip it, and run `pip install ".[mcp,import]"` inside the folder.

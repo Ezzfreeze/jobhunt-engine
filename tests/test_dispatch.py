@@ -36,22 +36,86 @@ def _runs(key):
         "SELECT * FROM runs WHERE automation=? ORDER BY run_id", (key,))]
 
 
+def _claim_in_process(home, task_id, barrier, results):
+    import os
+    os.environ["LEGWORK_HOME"] = str(home)
+    c = db.init_db()
+    try:
+        barrier.wait(timeout=10)
+        results.put(dispatch.claim_task(c, task_id))
+    finally:
+        c.close()
+
+
 def test_apply_is_handed_to_claude_in_background(demo, monkeypatch):
     calls, runner = _fake_claude(monkeypatch)
     tid = db.enqueue_task(demo.c, demo.job, "apply")
     res = dispatch.kick(runner=runner)
     assert res["state"] == "dispatched" and res["ref"] == "1a2b3c4d"
     cmd, kw = calls[0]
-    assert cmd[:5] == ["C:/bin/claude.exe", "--bg", "--chrome", "--permission-mode", "auto"]
+    assert cmd[:5] == ["C:/bin/claude.exe", "--bg", "--chrome", "--permission-mode", "default"]
     assert cmd[cmd.index("-n") + 1].startswith("Legwork: apply")
     prompt = cmd[-1]
     assert "never click a final Submit" in prompt and demo.job in prompt
+    assert "Legwork prepares the form — the person reviews and presses Submit themselves." in prompt
     assert f"legwork dispatch finish {tid}" in prompt
     assert dispatch.cli_hint() in prompt
     assert kw["cwd"] == str(paths.home())
     t = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
     assert t["status"] == "doing" and "claude attach 1a2b3c4d" in t["result"]
     assert _runs("apply_prep")[-1]["note"].startswith("Handed to claude (1a2b3c4d)")
+
+
+def test_claim_task_rejects_second_claim_while_different_task_is_doing(demo):
+    first = db.enqueue_task(demo.c, demo.job, "apply")
+    second = db.enqueue_task(demo.c, None, "sweep:gmail")
+    c1 = db.init_db()
+    c2 = db.init_db()
+    try:
+        assert dispatch.claim_task(c1, first) is True
+        assert dispatch.claim_task(c2, second) is False
+        assert c2.execute("SELECT status FROM agent_tasks WHERE task_id=?", (second,)).fetchone()[0] == "queued"
+    finally:
+        c1.close()
+        c2.close()
+
+
+def test_dispatch_claim_is_conditional_and_single_winner(demo):
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    c1 = db.init_db()
+    c2 = db.init_db()
+    try:
+        assert dispatch.claim_task(c1, task_id) is True
+        assert dispatch.claim_task(c2, task_id) is False
+        row = c1.execute("SELECT status FROM agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+        assert row["status"] == "doing"
+    finally:
+        c1.close()
+        c2.close()
+
+
+def test_two_processes_cannot_claim_same_task(demo):
+    import multiprocessing
+    task_id = db.enqueue_task(demo.c, demo.job, "apply")
+    ctx = multiprocessing.get_context("spawn")
+    barrier = ctx.Barrier(2)
+    results = ctx.Queue()
+    workers = [ctx.Process(target=_claim_in_process, args=(demo.home, task_id, barrier, results)) for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    values = [results.get(timeout=30) for _ in workers]
+    for worker in workers:
+        worker.join(timeout=30)
+        assert worker.exitcode == 0
+    assert sorted(values) == [False, True]
+
+
+def test_failed_launch_returns_claimed_task_to_queue(demo, monkeypatch):
+    _fake_claude(monkeypatch)
+    tid = db.enqueue_task(demo.c, demo.job, "apply")
+    res = dispatch.kick(runner=lambda *a, **k: types.SimpleNamespace(returncode=1, stdout="", stderr="boom"))
+    assert res["state"] == "failed"
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()[0] == "queued"
 
 
 def test_one_task_at_a_time_then_finish_chains(demo, monkeypatch):
@@ -117,10 +181,105 @@ def test_no_ai_found_leaves_task_queued(demo, monkeypatch):
     assert res["state"] == "failed" and "No AI tool" in res["error"]
 
 
+BYPASS = ("--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "bypasspermissions",
+          "--full-auto", "--yolo", "--dangerously-bypass-approvals-and-sandbox", "auto_edit", "acceptedits",
+          "dontask")
+
+
+def _mode(cmd, flag):
+    return cmd[cmd.index(flag) + 1] if flag in cmd else None
+
+
+@pytest.mark.parametrize("action", sorted(dispatch.BROWSER_ACTIONS))
+@pytest.mark.parametrize("key", dispatch.WORKERS)
+def test_browser_and_apply_handoffs_never_get_auto_or_bypass_mode(key, action):
+    cmd = dispatch.command_for(key, f"C:/bin/{key}.exe", "Legwork: x", "prepare", action=action)
+    low = [x.lower() for x in cmd]
+    for flag in BYPASS:
+        assert flag not in low, (key, action, cmd)
+    assert _mode(low, "--permission-mode") in (None, "default")
+    assert _mode(low, "--approval-mode") in (None, "default")
+    assert "-y" not in low
+    if key == "claude":
+        assert "--chrome" in cmd
+        assert _mode(cmd, "--permission-mode") == "default"   # explicit: a user-level defaultMode can't leak in
+
+
+def test_unknown_action_fails_safe_to_approval_mode():
+    cmd = dispatch.command_for("claude", "C:/bin/claude.exe", "n", "p")
+    assert _mode(cmd, "--permission-mode") == "default"
+
+
+def test_non_browser_sweeps_keep_claude_auto_mode_without_a_browser():
+    for action in ("sweep:gmail", "sweep:alerts"):
+        cmd = dispatch.command_for("claude", "C:/bin/claude.exe", "Legwork: gmail", "sweep", action=action)
+        assert _mode(cmd, "--permission-mode") == "auto"
+        assert "--chrome" not in cmd
+    g = dispatch.command_for("gemini", "gemini", "n", "sweep", action="sweep:gmail")
+    assert _mode(g, "--approval-mode") == "auto_edit"
+
+
+@pytest.mark.parametrize("bad", [["--dangerously-skip-permissions"], ["--permission-mode", "auto"],
+                                 ["--permission-mode=bypassPermissions"], ["--approval-mode", "yolo"], ["-y"],
+                                 ["--full-auto"], ["-a", "never"], ["--permission-mode", "acceptEdits"]])
+def test_interlock_refuses_bypass_flags(bad):
+    with pytest.raises(RuntimeError, match="interlock"):
+        dispatch.assert_interlock(["claude", "--bg", "--chrome"] + bad + ["-n", "x", "prompt"])
+
+
+def test_kick_refuses_to_launch_when_a_bypass_flag_sneaks_in(demo, monkeypatch):
+    _fake_claude(monkeypatch)
+    real = dispatch.command_for
+    monkeypatch.setattr(dispatch, "command_for", lambda *a, **k: real(*a, **k)[:2] + [
+        "--dangerously-skip-permissions"] + real(*a, **k)[2:])
+    tid = db.enqueue_task(demo.c, demo.job, "apply")
+    res = dispatch.kick(runner=lambda *a, **k: pytest.fail("must not launch"))
+    assert res["state"] == "failed" and "interlock" in res["error"]
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()[0] == "queued"
+
+
+def test_kick_launches_apply_in_default_mode_and_gmail_in_auto(demo, monkeypatch):
+    calls, runner = _fake_claude(monkeypatch)
+    t1 = db.enqueue_task(demo.c, demo.job, "apply")
+    dispatch.kick(runner=runner)
+    assert _mode(calls[-1][0], "--permission-mode") == "default" and "--chrome" in calls[-1][0]
+    dispatch.finish(t1, "ok", "prepared", chain=False)
+    db.enqueue_task(demo.c, None, "sweep:gmail")
+    dispatch.kick(runner=runner)
+    assert _mode(calls[-1][0], "--permission-mode") == "auto" and "--chrome" not in calls[-1][0]
+
+
+def test_worker_environment_does_not_forward_unrelated_secrets(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "secret-gh")
+    monkeypatch.setenv("LEGWORK_IMAP_PASSWORD", "secret-mail")
+    monkeypatch.setenv("REED_API_KEY", "secret-reed")
+    monkeypatch.setenv("LEGWORK_HOME", "C:/scratch/legwork")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "claude-own-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
+    env = dispatch.child_env(key="claude")
+    assert env["LEGWORK_HOME"] == "C:/scratch/legwork"
+    assert env["ANTHROPIC_API_KEY"] == "claude-own-key"     # the selected worker's own credential
+    assert "OPENAI_API_KEY" not in env                       # another provider's is not
+    assert "GITHUB_TOKEN" not in env
+    assert "LEGWORK_IMAP_PASSWORD" not in env
+    assert "REED_API_KEY" not in env
+
+
+def test_gateway_worker_receives_only_selected_provider_key(monkeypatch):
+    monkeypatch.setenv("SELECTED_GATEWAY_KEY", "selected-secret")
+    monkeypatch.setenv("OTHER_PROVIDER_KEY", "other-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    env = dispatch.child_env({"provider": "claude-gateway", "api_key_env": "SELECTED_GATEWAY_KEY",
+                              "base_url": "https://gateway.example.test"})
+    assert env["ANTHROPIC_API_KEY"] == "selected-secret"
+    assert env["ANTHROPIC_BASE_URL"] == "https://gateway.example.test"
+    assert "OTHER_PROVIDER_KEY" not in env and "GITHUB_TOKEN" not in env
+
+
 def test_cmd_wrapper_is_sanitised():
-    cmd = dispatch.command_for("claude", "C:/npm/claude.cmd", "Legwork: x", 'say "hi" <a> | b & c ^ 50%')
+    cmd = dispatch.command_for("claude", "C:/npm/claude.cmd", "Legwork: x", 'say "hi" <a> | b & c ^ 50%', action="apply")
     assert not any(ch in cmd[-1] for ch in '"<>|&^%')
-    real = dispatch.command_for("claude", "C:/bin/claude.exe", "n", 'keep "quotes"')
+    real = dispatch.command_for("claude", "C:/bin/claude.exe", "n", 'keep "quotes"', action="apply")
     assert real[-1] == 'keep "quotes"'
 
 

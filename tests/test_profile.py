@@ -113,6 +113,55 @@ def test_unchanged_cv_gives_no_changes(prof):
 
 
 # ------------------------------------------------------------------ history
+def test_restore_removes_profile_file_absent_from_snapshot(prof):
+    cv_path = profile.paths.cv_content_path()
+    cv_path.unlink(missing_ok=True)
+    ts = profile.snapshot("before first CV")
+    cv_path.write_text('{"name":"New facts"}', encoding="utf-8")
+    preview = profile.restore_preview(ts)
+    assert preview["cv"]
+    profile.restore(ts)
+    assert not cv_path.exists()
+
+
+def test_legacy_snapshot_without_presence_record_never_deletes(prof):
+    cv_path = profile.paths.cv_content_path()
+    cv_path.unlink(missing_ok=True)
+    ts = profile.snapshot("legacy")
+    meta = profile.history_dir() / ts / "meta.json"
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    data.pop("tracked")
+    meta.write_text(json.dumps(data), encoding="utf-8")
+    cv_path.write_text('{"name":"New facts"}', encoding="utf-8")
+    assert profile.restore_preview(ts)["absent"] == []
+    profile.restore(ts)
+    assert cv_path.exists()
+
+
+def test_story_only_change_is_offered_and_restored_by_cli(prof):
+    from legwork import profile_cli
+    story_path = profile.paths.profile_dir() / "stories.json"
+    story_path.write_text('{"stories":[{"title":"A"}]}', encoding="utf-8")
+    ts = profile.snapshot("A")
+    story_path.write_text('{"stories":[{"title":"B"}]}', encoding="utf-8")
+    lines = []
+    args = type("A", (), {"ts": ts, "yes": True})()
+    rc = profile_cli.restore(args, input_fn=lambda *_: "y", out=lines.append)
+    assert rc == 0 and any("Story bank" in line for line in lines)
+    assert json.loads(story_path.read_text(encoding="utf-8")) == {"stories": [{"title": "A"}]}
+
+
+def test_restore_preview_and_restore_include_story_bank(prof):
+    story_path = profile.paths.profile_dir() / "stories.json"
+    story_path.write_text('{"stories":[{"title":"Earlier"}]}', encoding="utf-8")
+    ts = profile.snapshot("story bank A")
+    story_path.write_text('{"stories":[{"title":"Later"}]}', encoding="utf-8")
+    preview = profile.restore_preview(ts)
+    assert preview["stories"] is True
+    profile.restore(ts)
+    assert json.loads(story_path.read_text(encoding="utf-8")) == {"stories": [{"title": "Earlier"}]}
+
+
 def test_snapshot_restore_and_prune(prof, monkeypatch):
     old = profile.load_prefs()
     new, errs = profile.apply_settings(old, {"floor": "33000"})

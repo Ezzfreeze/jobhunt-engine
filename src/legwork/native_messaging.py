@@ -7,7 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import paths
+from . import extension_status, paths
 from .native_host import HOST_NAME
 
 CHROMIUM_ORIGIN = "chrome-extension://gelaolbbjlbojnikfoakapmnddngfgif/"
@@ -51,13 +51,32 @@ def set_bridge_url(url: str) -> None:
 
 
 def manifest() -> dict:
+    ids = extension_status.extension_ids()
     return {"name": HOST_NAME, "description": "Legwork local browser bridge", "path": executable(),
-            "type": "stdio", "args": ["-m", "legwork", "native-host"], "allowed_origins": [CHROMIUM_ORIGIN],
-            "allowed_extensions": [FIREFOX_ID]}
+            "type": "stdio", "args": ["-m", "legwork", "native-host"],
+            "allowed_origins": ids["chromium_origins"], "allowed_extensions": ids["firefox_ids"]}
 
 
 def _is_windows() -> bool:
     return os.name == "nt"
+
+
+def _browser_manifest_dirs() -> list[Path]:
+    """Native messaging manifest locations for common Chromium and Firefox installs."""
+    home = Path.home()
+    if sys.platform == "darwin":
+        google = home / "Library" / "Application Support" / "Google" / "Chrome" / "NativeMessagingHosts"
+        return [google,
+                home / "Library" / "Application Support" / "Chromium" / "NativeMessagingHosts",
+                home / "Library" / "Application Support" / "Microsoft Edge" / "NativeMessagingHosts",
+                home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts",
+                home / "Library" / "Application Support" / "Vivaldi" / "NativeMessagingHosts",
+                home / "Library" / "Application Support" / "Mozilla" / "NativeMessagingHosts"]
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+    return [base / "google-chrome/NativeMessagingHosts", base / "chromium/NativeMessagingHosts",
+            base / "microsoft-edge/NativeMessagingHosts", base / "BraveSoftware/Brave-Browser/NativeMessagingHosts",
+            base / "vivaldi/NativeMessagingHosts", base / "opera/NativeMessagingHosts",
+            home / ".mozilla/native-messaging-hosts"]
 
 
 def _registry_paths() -> list[str]:
@@ -79,15 +98,7 @@ def register() -> dict:
         except (OSError, ImportError) as exc:
             return {"ok": False, "registered": False, "error": str(exc)}
     else:
-        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-        if os.environ.get("PYTEST_CURRENT_TEST"):
-            config_home = paths.home() / "native-config"
-        base = config_home
-        targets = [base / "google-chrome/NativeMessagingHosts", base / "chromium/NativeMessagingHosts",
-                   base / "microsoft-edge/NativeMessagingHosts", base / "BraveSoftware/Brave-Browser/NativeMessagingHosts",
-                   base / "vivaldi/NativeMessagingHosts", base / "opera/NativeMessagingHosts",
-                   Path.home() / ".mozilla/native-messaging-hosts"]
-        for directory in targets:
+        for directory in _browser_manifest_dirs():
             directory.mkdir(parents=True, exist_ok=True)
             (directory / f"{HOST_NAME}.json").write_text(json.dumps(manifest(), indent=2), encoding="utf-8")
     return {"ok": True, "registered": True, "manifest": str(path)}
@@ -106,15 +117,7 @@ def unregister() -> dict:
         except (OSError, ImportError) as exc:
             return {"ok": False, "registered": True, "error": str(exc)}
     else:
-        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-        if os.environ.get("PYTEST_CURRENT_TEST"):
-            config_home = paths.home() / "native-config"
-        base = config_home
-        directories = [base / "google-chrome/NativeMessagingHosts", base / "chromium/NativeMessagingHosts",
-                       base / "microsoft-edge/NativeMessagingHosts", base / "BraveSoftware/Brave-Browser/NativeMessagingHosts",
-                       base / "vivaldi/NativeMessagingHosts", base / "opera/NativeMessagingHosts",
-                       Path.home() / ".mozilla/native-messaging-hosts"]
-        for directory in directories:
+        for directory in _browser_manifest_dirs():
             (directory / f"{HOST_NAME}.json").unlink(missing_ok=True)
     path.unlink(missing_ok=True)
     return {"ok": True, "registered": False}

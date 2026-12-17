@@ -33,13 +33,15 @@ def indeed_job_url(url):
     """Normalize Indeed alert click URLs to a per-job UK viewjob link when jk exists."""
     try:
         parsed = urlsplit(str(url or "").strip())
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+            return ""
         host = (parsed.hostname or "").lower()
         if host == "indeed.com" or host.endswith(".indeed.com") or host == "indeed.co.uk" or host.endswith(".indeed.co.uk"):
             key = (parse_qs(parsed.query).get("jk") or [""])[0].strip()
             if key:
                 return "https://uk.indeed.com/viewjob?jk=" + key
     except ValueError:
-        pass
+        return ""
     return str(url or "").strip()
 
 

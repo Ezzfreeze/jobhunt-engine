@@ -129,7 +129,7 @@ Installed job boards themselves live in `~/.legwork/portals/` with their own reg
 
 ## `sources`
 
-Optional job-board APIs (Adzuna, Reed, DWP Find a Job). They're disabled by default; JobSpy needs no keys. Reed's API key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
+Optional job-board APIs (Adzuna and Reed; DWP Find a Job is not implemented yet). They're disabled by default; JobSpy needs no keys. Reed's API key is free. Adzuna: register for an API key at https://developer.adzuna.com/ - there is a limited free/trial tier; ongoing or heavier use may need a paid plan (check their current terms). If you enable one, its key stays in this file on your machine, so never commit or share your `preferences.json`.
 
 **Keys from environment variables.** Instead of putting a key in the file you can set `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` and `REED_API_KEY`. A value in `preferences.json` wins; if it is empty the environment variable is used. A source still needs `sources.<name>.enabled: true` to run. `legwork doctor` shows each API as `on (key from env)`, `on (key in preferences)`, `enabled but no key` or `off`, and never prints a key. Keys are also scrubbed from logs, run notes and bug reports.
 
@@ -154,10 +154,11 @@ Job boards (Totaljobs, CV-Library, jobs.ac.uk, Indeed, LinkedIn, Reed…) email 
 | Field | Meaning |
 |---|---|
 | `enabled` | off until you switch it on |
-| `imap_host` | e.g. `imap.gmail.com`, `outlook.office365.com`, `imap.fastmail.com` |
+| `imap_host` | e.g. `imap.gmail.com`, `imap.fastmail.com` (Outlook/M365 OAuth is not supported yet) |
 | `imap_user` | the mailbox address you log in with |
 | `folder` | the **one** folder/label to read. A Gmail label with a slash is fine (`Legwork/Alerts`) |
 | `since_days` | only emails newer than this many days are read (default 3) |
+| `poll_minutes` | while the dashboard is open it checks the folder this often and scores only roles it hasn't seen (default 15, minimum 5, `0` = only in the daily run) |
 
 **The password never lives in this file.** Create an app password with your provider and put it in the environment variable `LEGWORK_IMAP_PASSWORD` (Windows: `setx LEGWORK_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a new terminal; macOS/Linux: `export LEGWORK_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"`, add it to your shell profile to keep it). It is scrubbed from logs, run notes and bug reports the same way job-board API keys are, and `legwork doctor` never prints it.
 

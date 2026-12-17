@@ -27,7 +27,7 @@ Every time you edit the report, Legwork scans it again for anything personal, in
 
 ## Filing it
 
-**Open GitHub issue** opens a prefilled issue form on [Ezzfreeze/Legwork](https://github.com/Ezzfreeze/jobhunt-engine/issues/new?template=bug_report.yml) <!-- REPO-RENAME --> in your browser. Check it, then press Submit. If the report is too long for a link, the full text is copied to your clipboard and the form's *Error log* box tells you to paste it.
+**Open GitHub issue** opens a prefilled issue form on [Ezzfreeze/legwork-app](https://github.com/Ezzfreeze/legwork-app/issues/new?template=bug_report.yml) in your browser. Check it, then press Submit. If the report is too long for a link, the full text is copied to your clipboard and the form's *Error log* box tells you to paste it.
 
 A copy is always saved in your Legwork home: `data/bug_reports/<id>.md` and `.json`.
 

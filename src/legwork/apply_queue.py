@@ -17,6 +17,7 @@ wait in 'queued' until the person presses "Prepare now".
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -26,6 +27,7 @@ from . import db as dbmod
 
 STATES = ("queued", "preparing", "ready", "failed", "done", "removed")
 ACTIVE = ("queued", "preparing", "ready", "failed")
+STALE_PREPARING_MINUTES = 30   # a 'preparing' row older than this was left by a crash and may be re-claimed
 CHECK = "CHECK - not in your profile"
 
 SCHEMA = """
@@ -345,9 +347,10 @@ def draft_answers(job: dict, advert: str, read: dict, prov=None, prefs=None, log
 def _set(c, job_id, state, note="", **cols):
     sets = ["state=?", "note=?", "updated_at=?"] + [f"{k}=?" for k in cols]
     # only move a row the person hasn't removed meanwhile
-    c.execute(f"UPDATE apply_queue SET {', '.join(sets)} WHERE job_id=? AND state='preparing'",
-              (state, note[:240], dbmod.now(), *cols.values(), job_id))
+    cur = c.execute(f"UPDATE apply_queue SET {', '.join(sets)} WHERE job_id=? AND state='preparing'",
+                    (state, note[:240], dbmod.now(), *cols.values(), job_id))
     c.commit()
+    return cur.rowcount == 1
 
 
 def on_prepared_application(job_id: str | None) -> None:
@@ -437,8 +440,16 @@ def prepare(job_id: str, log=lambda *_: None) -> dict:
                   (dbmod.now(), job_id))
         c.commit()
         return {"ok": False, "error": "advert is closed"}
-    c.execute("UPDATE apply_queue SET state='preparing', note='', updated_at=? WHERE job_id=?", (dbmod.now(), job_id))
+    # Claim with one conditional UPDATE: a concurrent Remove (state='removed') or a second preparer makes it
+    # change no row, and then nothing is built. A 'preparing' row is only re-claimed once it is stale (crash).
+    stale = (dt.datetime.now() - dt.timedelta(minutes=STALE_PREPARING_MINUTES)).replace(microsecond=0).isoformat()
+    claim = c.execute("UPDATE apply_queue SET state='preparing', note='', updated_at=? "
+                      "WHERE job_id=? AND (state IN ('queued','failed','ready') "
+                      "OR (state='preparing' AND updated_at<?))",
+                      (dbmod.now(), job_id, stale))
     c.commit()
+    if claim.rowcount != 1:
+        return {"ok": False, "error": "this application was removed or is already being prepared"}
     try:
         from . import cover_letter as cl, tools
         row = c.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
@@ -468,8 +479,10 @@ def prepare(job_id: str, log=lambda *_: None) -> dict:
         if n_check:
             notes.append(f"{n_check} answer(s) need your check")
         answers_path = _write_answers(job_id, answers)
-        _set(c, job_id, "ready", "; ".join(notes), cv_path=cv["docx"], cover_path=cl.files_for(job)["docx"],
-             answers_json=json.dumps(answers, ensure_ascii=False))
+        if not _set(c, job_id, "ready", "; ".join(notes), cv_path=cv["docx"], cover_path=cl.files_for(job)["docx"],
+                    answers_json=json.dumps(answers, ensure_ascii=False)):
+            # removed while we were preparing: never hand a removed application to the AI
+            return {"ok": False, "error": "this application was removed while it was being prepared"}
         enqueued = enqueue_handoff(job_id)
         return {"ok": True, "state": "ready", "handoff_queued": enqueued, "answers_path": answers_path}
     except Exception as e:

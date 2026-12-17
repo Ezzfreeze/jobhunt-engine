@@ -54,7 +54,11 @@ def test_new_matches_filters_and_sorts(demo):
     _read(c, ids[1], 91)
     _read(c, ids[2], 60)                                              # below the bar
     _read(c, ids[3], 80, when=dt.datetime.now() - dt.timedelta(days=2))   # read before today
-    _read(c, ids[4], 85, method="auto-read:rules")                    # keyword guess, not a real read
+    c.execute("UPDATE reviews SET reviewed=? WHERE job_id=?", ((dt.date.today() - dt.timedelta(days=2)).isoformat(), ids[3]))
+    c.commit()
+    _read(c, ids[4], 85, method="auto-read:rules")
+    c.execute("UPDATE reviews SET reviewed=? WHERE job_id=?", ((dt.date.today() - dt.timedelta(days=2)).isoformat(), ids[4]))
+    c.commit()
     c.execute("UPDATE jobs SET status='skipped' WHERE job_id=?", (ids[1],))   # not for me
     c.commit()
     got = digest.new_matches()
@@ -82,6 +86,23 @@ def test_browser_read_review_without_timestamp_counts_by_day(demo):
     _read(c, ids[0], 78, method=None)                                  # a plain `legwork review` from the browser sweep
     assert [m["job_id"] for m in digest.new_matches()] == [ids[0]]
     assert digest.new_matches(since=dt.datetime.now() + dt.timedelta(days=1)) == []
+
+
+def test_newer_manual_review_is_not_hidden_by_old_auto_read_timestamp(demo):
+    c, ids = _ids()
+    old = dt.datetime.now() - dt.timedelta(days=7)
+    new = dt.datetime.now().replace(microsecond=0)
+    _read(c, ids[0], 60, when=old)
+    rescore_db.add(c, [ids[0], "88", "manual review today"])
+    c.execute("UPDATE reviews SET reviewed=? WHERE job_id=?", (new.date().isoformat(), ids[0]))
+    c.commit()
+    c.execute("INSERT OR REPLACE INTO advert_reads (job_id,method,provider,likelihood,reason,read_at) "
+              "VALUES (?,?,?,?,?,?)", (ids[0], "auto-read:claude", "claude", 60, "old read", old.isoformat()))
+    c.commit()
+    got = digest.new_matches()
+    assert ids[0] in {row["job_id"] for row in got}
+    row = next(row for row in got if row["job_id"] == ids[0])
+    assert row["likelihood"] == 88
 
 
 def test_summary_counts(demo):

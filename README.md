@@ -12,7 +12,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 </p>
 
 <p align="center">
-  <a href="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/jobhunt-engine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a> <!-- REPO-RENAME -->
+  <a href="https://github.com/Ezzfreeze/legwork-app/actions/workflows/tests.yml"><img src="https://github.com/Ezzfreeze/legwork-app/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <a href="https://ko-fi.com/danielvickery"><img src="https://img.shields.io/badge/Ko--fi-support%20this%20project-FF5E5B?logo=ko-fi&amp;logoColor=white" alt="Ko-fi"></a>
 </p>
 
@@ -24,7 +24,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 - **Actually reads the adverts.** It reads the whole advert, not just the title, and keeps expired and duplicate roles off your list.
 - **Tells you the truth about your chances.** Each role gets a plain "how likely is an interview" figure, with the reasons and the gaps. A 30% match is called a 30% match.
 - **Gets your paperwork ready.** A CV and a cover letter for each role, built only from facts in your own CV. It never invents experience, and it highlights anything it cannot trace back to you.
-- **Helps with the form, but you press Submit.** It can prepare the application and draft answers. It never sends anything, and it never contacts an employer for you.
+- **Legwork prepares the form — you review and press Submit yourself.** It drafts answers from your facts; it never sends anything or contacts an employer for you.
 - **Keeps your data at home.** Your CV, your notes and your results stay on your computer.
 
 ## See it
@@ -81,12 +81,12 @@ It installs Legwork in its own folder for your user only (no admin rights), runs
 **Prefer to do it yourself?**
 
 ```bash
-pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME
+pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-app"
 
 legwork demo        # look around first: fictional data in its own folder, opens the dashboard
 legwork setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
 legwork run         # harvest fresh roles, score them, write the report
-legwork serve       # open the dashboard at http://127.0.0.1:8765
+legwork serve       # open the dashboard at the local address it prints
 ```
 
 `legwork demo` is the safe place to start: it uses made-up data and never touches your own. Existing data in the previous default home is reused automatically; run `legwork migrate-home` when you want to move it to `~/.legwork`.
@@ -272,7 +272,7 @@ JobSpy harvests Indeed and LinkedIn by scraping, which those sites' terms of ser
 <details>
 <summary>About this project</summary>
 
-Legwork was previously called Legwork; the `legwork` command still works. It began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
+Legwork began as a personal project exploring AI-assisted job search with a person always in control, and it ships with fictional demo data so you can try it in minutes. See **[PRODUCT_PLAN.md](PRODUCT_PLAN.md)** for how it becomes a product.
 
 **Case study:** how it was framed, specified and delivered, and the decisions the evidence changed - [read it](docs/case-study/index.html) or [download the PDF](docs/case-study/case-study.pdf). A hosted GitBook version of the documentation is coming.
 

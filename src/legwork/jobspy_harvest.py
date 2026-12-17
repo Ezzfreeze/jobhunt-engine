@@ -15,7 +15,7 @@ Pace is gentle on purpose (sequential searches, small result counts) to avoid bl
 """
 import argparse, datetime as dt, json, os, re, sys, time
 
-from . import paths, score
+from . import db, paths, score
 
 # Opt-in plumbing: one place decides whether JobSpy runs, one hint tells people how to change it.
 PREF_KEY = "jobspy_enabled"
@@ -96,6 +96,8 @@ def harvest(hours, per, sites, prefs=None, pause=3):
         n = 0
         for row in df.to_dict("records"):
             url = _clean(row.get("job_url"))
+            if not db.http_url(url):
+                continue
             title, company = _clean(row.get("title")), _clean(row.get("company"))
             key = url.lower() or f"{title}|{company}".lower()
             if not url or key in seen or any(e in company.lower() for e in excl) or EXCLUDE_TITLE.search(title):
@@ -136,6 +138,15 @@ def run(hours=48, per=20, sites=("indeed", "linkedin"), out=None, prefs=None):
         return None, [], [OFF_HINT]
     jobs, log = harvest(hours, per, list(sites), prefs=prefs)
     out = out or str(paths.data_dir() / f"seed_jobspy_{dt.date.today()}.json")
+    if not jobs and out and os.path.exists(out):
+        try:
+            with open(out, "r", encoding="utf-8") as existing:
+                saved = json.load(existing)
+            if saved:
+                log.append("empty harvest kept existing seed file intact")
+                return out, jobs, log
+        except (OSError, ValueError):
+            pass
     with open(out, "w", encoding="utf-8") as f:
         json.dump(jobs, f, ensure_ascii=False, indent=1)
     return out, jobs, log

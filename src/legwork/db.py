@@ -151,11 +151,30 @@ def init_db(conn=None):
     return c
 
 
+def http_url(value) -> str:
+    """``value`` when it is an absolute http(s) URL with a host, else "" (javascript:, data:, vbscript: ...)."""
+    from urllib.parse import urlsplit
+    raw = str(value or "").strip()
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return ""
+    return raw if parts.scheme.lower() in ("http", "https") and parts.hostname else ""
+
+
 def upsert_job(conn, j):
-    """Insert or refresh a scored job. Preserves status/first_seen on existing rows."""
+    """Insert or refresh a scored job. Preserves status/first_seen on existing rows.
+    Every ingest path ends here, so a non-http(s) job URL is dropped (stored as no link) at import."""
     ts = now()
-    row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
-                       "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], j.get("url"), j["job_id"])).fetchone()
+    j["url"] = http_url(j.get("url")) or None
+    incoming_url = j.get("url")
+    if incoming_url:
+        row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=? OR url=? "
+                           "ORDER BY job_id=? DESC LIMIT 1", (j["job_id"], incoming_url, j["job_id"])).fetchone()
+    else:
+        row = conn.execute("SELECT job_id, first_seen, status FROM jobs WHERE job_id=?", (j["job_id"],)).fetchone()
     if row and row["job_id"] != j["job_id"]:
         # same advert URL already stored under another id (e.g. a board's API and its alert emails id the same
         # job differently): refresh that row instead of tripping the UNIQUE(url) constraint
@@ -171,13 +190,15 @@ def upsert_job(conn, j):
         ON CONFLICT(job_id) DO UPDATE SET
             score=excluded.score, breakdown_json=excluded.breakdown_json,
             reasons_json=excluded.reasons_json, flags_json=excluded.flags_json,
-            last_seen=excluded.last_seen, salary_text=excluded.salary_text,
-            description=excluded.description, excluded=excluded.excluded,
+            last_seen=excluded.last_seen, salary_text=COALESCE(excluded.salary_text, jobs.salary_text),
+            salary_min=COALESCE(excluded.salary_min, jobs.salary_min),
+            salary_max=COALESCE(excluded.salary_max, jobs.salary_max),
+            description=COALESCE(NULLIF(TRIM(excluded.description), ''), jobs.description), excluded=excluded.excluded,
             track=excluded.track, workstyle=excluded.workstyle, posted=excluded.posted
     """, (
         j["job_id"], j.get("source"), j.get("title"), j.get("company"), j.get("location"),
         j.get("workstyle"), j.get("salary_min"), j.get("salary_max"), j.get("salary_text"),
-        j.get("url"), j.get("description"), j.get("posted"), j.get("track"),
+        j.get("url") or None, j.get("description"), j.get("posted"), j.get("track"),
         j.get("score"), json.dumps(j.get("breakdown")), json.dumps(j.get("reasons")),
         json.dumps(j.get("flags")), 1 if j.get("excluded") else 0,
         first_seen, ts, status,

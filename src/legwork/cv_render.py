@@ -211,9 +211,16 @@ def _is_link(s: str) -> bool:
 
 
 def _href(s: str) -> str:
-    if "@" in s and " " not in s:
-        return "mailto:" + s
-    return s if s.lower().startswith("http") else "https://" + s
+    value = str(s or "").strip()
+    if "@" in value and " " not in value:
+        return "mailto:" + value
+    if re.match(r"^https?://", value, re.I):
+        return value
+    if re.match(r"^(?:javascript|data|vbscript):", value, re.I):
+        return ""
+    if value.startswith("//") or not re.match(r"^[A-Za-z0-9.-]+(?::\d+)?(?:/|$)", value):
+        return ""
+    return "https://" + value
 
 
 def _contact_html(items: list[str], links_row: bool) -> str:

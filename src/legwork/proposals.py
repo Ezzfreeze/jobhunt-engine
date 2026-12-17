@@ -265,7 +265,7 @@ def create_handoff(c, conv_id, turn_id, job_id, reason, tainted=False) -> dict:
     if jc.execute("SELECT 1 FROM applications WHERE job_id=?", (job_id,)).fetchone():
         return {"error": "there is already an application for this job"}
     preview = {"title": f"Prepare application: {r['title']} @ {r['company']}",
-               "detail": "Your AI prepares it in Chrome and stops before Submit; you press Submit."}
+               "detail": "Legwork prepares the form — you review and press Submit yourself."}
     return {"proposal_id": _insert(c, conv_id, turn_id, "apply_handoff", {"job_id": job_id}, preview, reason, False)}
 
 

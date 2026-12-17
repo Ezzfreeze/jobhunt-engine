@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:CurrentStep = 'validate installer options'
-$script:InstallSource = 'https://github.com/Ezzfreeze/jobhunt-engine@main' # REPO-RENAME: update after repository rename
+$script:InstallSource = 'https://github.com/Ezzfreeze/legwork-app@main'
 $sourceParts = $script:InstallSource -split '@', 2
 $RepoUrl = $sourceParts[0]
 if ([string]::IsNullOrWhiteSpace($Branch)) { $Branch = $sourceParts[1] }

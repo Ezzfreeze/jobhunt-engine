@@ -27,21 +27,22 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 import = ["pypdf>=4.0"]
-dev = ["pytest>=8", "pillow>=10"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "pillow>=10"]
 all = ["mcp>=1.2", "pypdf>=4.0"]
 
 [project.scripts]
 legwork = "legwork.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Ezzfreeze/jobhunt-engine"  # REPO-RENAME: update after repository rename.
-Issues = "https://github.com/Ezzfreeze/jobhunt-engine/issues"  # REPO-RENAME
+Homepage = "https://github.com/Ezzfreeze/legwork-app"
+Issues = "https://github.com/Ezzfreeze/legwork-app/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
+legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/fonts/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 300
