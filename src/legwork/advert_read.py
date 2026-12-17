@@ -664,9 +664,9 @@ def _resolve_adzuna_target(html: str, base: str) -> str | None:
     for tag in re.findall(r"<meta\b[^>]*>", html or "", re.I):
         attrs = {key.lower(): value for key, _quote, value in re.findall(
             r"([\w-]+)\s*=\s*([\"'])(.*?)\2", tag, re.S)}
-        if attrs.get("http-equiv", "").lower() != "refresh":
+        if (attrs.get("http-equiv") or "").lower() != "refresh":
             continue
-        content = attrs.get("content", "")
+        content = attrs.get("content") or ""
         match = re.search(r"url\s*=\s*(.+?)\s*$", content, re.I)
         if match:
             target_value = match.group(1).strip().strip("\"'")
@@ -706,7 +706,7 @@ class _GuestParser(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        classes = attrs.get("class", "").split()
+        classes = (attrs.get("class") or "").split()
         if self.depth:
             if tag not in self._void_tags:
                 self.depth += 1
@@ -715,8 +715,8 @@ class _GuestParser(HTMLParser):
         if tag == "a" and attrs.get("href"):
             self._link_depth = 1
             self._link_href = attrs["href"]
-            self._link_apply = ("apply" in attrs.get("class", "").lower()
-                                or "apply" in attrs.get("data-tracking-control-name", "").lower())
+            self._link_apply = ("apply" in (attrs.get("class") or "").lower()
+                                or "apply" in (attrs.get("data-tracking-control-name") or "").lower())
             self._link_text = []
         elif self._link_depth and tag not in self._void_tags:
             self._link_depth += 1
@@ -810,10 +810,12 @@ class LinkedInGuest:
         if status >= 400:
             return Fetched(origin="linkedin-guest", status="needs_browser" if status in (401, 403) else "failed",
                            note=f"HTTP {status}")
-        if _linkedin_login_wall(body):
+        # Every guest page carries "Sign in" / "Join now" in its header, so only call it a login wall when
+        # the advert itself is missing (a real wall has no description markup).
+        description, apply_url = parse_linkedin_guest(body)
+        if len(description) < 300 and _linkedin_login_wall(body):
             self._stop("LinkedIn guest endpoint returned a login wall; stopping guest reads for this run")
             return Fetched(origin="linkedin-guest", status="needs_browser", note="login wall")
-        description, apply_url = parse_linkedin_guest(body)
         if len(description) < 300:
             return Fetched(text=description, origin="linkedin-guest", status="needs_browser",
                            note="guest page had little readable advert text")
