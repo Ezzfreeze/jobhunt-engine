@@ -118,7 +118,10 @@
     if (blockedScheme()) { sendResponse({ ok: false, blocked: "unsupported_scheme" }); return false; }
     const params = message.params || {};
     const action = String(message.action || "");
-    if (["click", "submit", "click_submit"].includes(action.toLowerCase()) || NEVER_SUBMIT_RE.test(action)) {
+    // Exact allowlist first: highlight_submit only outlines the button (never clicks), so it must not
+    // trip the never-submit name guard. Every other action, including any submit-like name, is blocked.
+    const ALLOWED = ["read_page", "inspect_form", "fill_fields", "highlight_submit"];
+    if (!ALLOWED.includes(action) && (["click", "submit", "click_submit"].includes(action.toLowerCase()) || NEVER_SUBMIT_RE.test(action))) {
       sendResponse({ ok: false, blocked: "human_submit_required" });
       return false;
     }
