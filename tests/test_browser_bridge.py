@@ -281,3 +281,21 @@ def test_content_script_contains_never_submit_and_password_gates():
     assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
     assert "active: false" in background and "state.openedTabs" in background
     assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background
+
+
+def test_action_companion_operations_with_page_token(home, dashboard_server):
+    import json
+    import urllib.request
+    from legwork import web_guard
+
+    def post(body):
+        req = urllib.request.Request(dashboard_server + "/action", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Origin": dashboard_server,
+                                              "X-Legwork-Token": web_guard.TOKEN}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+
+    status, body = post({"action": "companion_token"})
+    assert status == 200 and body.get("ok") is True
+    status, body = post({"action": "companion_pause", "paused": True})
+    assert status == 200 and body == {"ok": True, "paused": True}

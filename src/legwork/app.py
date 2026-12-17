@@ -1009,7 +1009,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("companion_pause", "companion_token"):
             if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
                 return self._json(403, {"ok": False, "error": "bad token"})
-            ok, code, msg = web_guard.check(self, PORT, chat=True, token=_token_header(self.headers))
+            ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=_token_header(self.headers))
             if not ok:
                 return self._json(code, {"ok": False, "error": msg})
             if READ_ONLY:
