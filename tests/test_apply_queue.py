@@ -184,6 +184,49 @@ def test_commute_flags_unlisted_location(demo):
     assert a["check"] and "Aberdeen" in a["answer"]
 
 
+def test_prepare_claim_loses_to_a_concurrent_remove(demo, monkeypatch):
+    """prepare() read 'queued', then the person removed it before the claim: the conditional claim
+    changes no row, so nothing is built and the row stays removed."""
+    jid = demo["job_id"]
+    aq.queue(jid)
+    real_row = aq._row
+    fired = []
+
+    def row_then_remove(c, job_id):
+        r = real_row(c, job_id)
+        if not fired:
+            fired.append(True)
+            aq.remove(job_id)      # the interleaving: remove lands between the read and the claim
+        return r
+    monkeypatch.setattr(aq, "_row", row_then_remove)
+    called = []
+    monkeypatch.setattr(aq, "draft_answers", lambda *a, **k: called.append(True))
+    assert not aq.prepare(jid)["ok"]
+    assert _state(jid)["state"] == "removed" and not called
+
+
+def test_second_preparer_cannot_claim_a_fresh_preparing_row(demo):
+    jid = demo["job_id"]
+    aq.queue(jid)
+    c = aq._conn()
+    c.execute("UPDATE apply_queue SET state='preparing', updated_at=? WHERE job_id=?", (aq.dbmod.now(), jid))
+    c.commit()
+    assert not aq.prepare(jid)["ok"]
+    assert _state(jid)["state"] == "preparing"
+
+
+def test_remove_before_prepare_claim_prevents_material_generation(demo, monkeypatch):
+    jid = demo["job_id"]
+    aq.queue(jid)
+    assert aq.remove(jid)["ok"]
+    called = []
+    monkeypatch.setattr(aq, "draft_answers", lambda *args, **kwargs: called.append(True))
+    result = aq.prepare(jid)
+    assert not result["ok"]
+    assert _state(jid)["state"] == "removed"
+    assert not called
+
+
 def test_removed_while_preparing_is_not_resurrected(demo, monkeypatch):
     jid = demo["job_id"]
     prov = _fake(monkeypatch)
@@ -193,8 +236,11 @@ def test_removed_while_preparing_is_not_resurrected(demo, monkeypatch):
         return orig(prompt)
     prov.fn = fn
     aq.queue(jid)
-    aq.prepare_next()
+    res = aq.prepare_next()
     assert _state(jid)["state"] == "removed"
+    assert not res["ok"] and not res.get("handoff_queued")
+    c = dbmod.init_db()
+    assert not c.execute("SELECT 1 FROM agent_tasks WHERE job_id=? AND action='apply'", (jid,)).fetchone()
 
 
 # ------------------------------------------------------------------ never submits

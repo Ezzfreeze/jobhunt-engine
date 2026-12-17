@@ -846,7 +846,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rest
  if(r.settings.length)h+='<div class="pf-lab" style="padding:4px 16px 0">Settings</div>'+difflist(r.settings);
  if(r.cv.length)h+='<div class="pf-lab" style="padding:4px 16px 0">CV facts</div>'+difflist(r.cv);
  if(r.interview)h+='<div class="pf-prog">Interview answers will change back too.</div>';
- if(!r.settings.length&&!r.cv.length&&!r.interview)h+='<div class="pf-prog">That save matches what you have now.</div>';
+ if(r.stories)h+='<div class="pf-prog">Story bank will change back too.</div>';
+ if(r.absent?.length)h+='<div class="pf-prog">Files not present in this save will be removed: '+r.absent.map(esc).join(', ')+'</div>';
+ if(!r.settings.length&&!r.cv.length&&!r.interview&&!r.stories&&!r.absent?.length)h+='<div class="pf-prog">That save matches what you have now.</div>';
  h+=confirmBar('histdiff','Restore',`data-restoreok="${esc(b.dataset.restore)}"`);show('histdiff',h)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-restoreok]');if(!b)return;b.disabled=true;
  const r=await pact('restore',{ts:b.dataset.restoreok});if(!r.ok){toast(r.error);b.disabled=false;return}toast('Restored');setTimeout(()=>location.reload(),500)});
@@ -1112,8 +1114,16 @@ def handle_action(data: dict) -> tuple[int, dict]:
             cand, errs = imap_alerts.apply_config(old, data.get("form") or {})
             if errs:
                 return 200, {"ok": False, "error": "; ".join(errs)}
-            saved_host = imap_alerts.config(old).get("imap_host") or imap_alerts.DEFAULTS["imap_host"]
-            res = imap_alerts.test_connection(cand, password_override=data.get("password"), saved_host=saved_host)
+            # The saved password is only ever sent to the server it is bound to; any other server needs it
+            # re-entered here, and a successful test re-binds it to that server (which lets scans resume).
+            bound_host = imap_alerts._saved_password_host(old)
+            cand_host = imap_alerts.config(cand)["imap_host"].strip().lower()
+            password = str(data.get("password") or "").strip()
+            res = imap_alerts.test_connection(cand, password_override=password or None, saved_host=bound_host)
+            if res.get("ok") and password and cand_host != bound_host:
+                if not imap_alerts.save_password(password, host=cand_host).get("persisted"):
+                    return 200, {"ok": False, "error": "Connection succeeded, but the password could not be saved "
+                                                       "to your private credential store."}
             return 200, res
         if a == "imap_save":
             from . import imap_alerts
@@ -1124,8 +1134,21 @@ def handle_action(data: dict) -> tuple[int, dict]:
                 return 400, {"ok": False, "errors": errs, "error": "; ".join(errs)}
             pwd_saved = None
             raw_pwd = data.get("password")
+            old_host = imap_alerts.config(old)["imap_host"].strip().lower()
+            new_host = imap_alerts.config(new)["imap_host"].strip().lower()
+            bound_host = imap_alerts._saved_password_host(old)
             if raw_pwd and str(raw_pwd).strip():
-                pwd_saved = imap_alerts.save_password(str(raw_pwd))
+                # A changed server is not proven by Save: the new password stays bound to the server it was
+                # last tested on until Test succeeds against the new one.
+                pwd_saved = imap_alerts.save_password(str(raw_pwd), host=old_host if new_host != old_host
+                                                      else new_host)
+                if not pwd_saved.get("persisted"):
+                    return 200, {"ok": False, "error": "IMAP password could not be saved to your private "
+                                                       "credential store."}
+            elif new_host != old_host and imap_alerts.password_from_env() and not imap_alerts.password_host():
+                # An install from before host binding: pin the existing password to its old server first.
+                if not imap_alerts.bind_password_host(bound_host):
+                    return 200, {"ok": False, "error": "Could not bind the saved IMAP password to its existing server."}
             diff = profile.settings_diff(old, new)
             if diff:
                 profile.save_prefs(new, "Gmail IMAP settings updated")

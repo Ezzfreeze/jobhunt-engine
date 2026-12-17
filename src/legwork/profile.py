@@ -80,7 +80,8 @@ def snapshot(reason: str) -> str:
             shutil.copyfile(src, d / name)
             saved.append(name)
     (d / "meta.json").write_text(json.dumps({"at": dt.datetime.now().isoformat(timespec="seconds"),
-                                             "reason": str(reason)[:200], "files": saved}, ensure_ascii=False),
+                                             "reason": str(reason)[:200], "files": saved,
+                                             "tracked": list(TRACKED)}, ensure_ascii=False),
                                  encoding="utf-8")
     _prune()
     return ts
@@ -116,29 +117,63 @@ def _snap_path(ts: str) -> Path:
     return p
 
 
+# Files a restore may delete when the snapshot records them as absent. preferences.json is never deleted:
+# a restore always leaves the person with settings.
+_REMOVABLE = ("cv_content.json", "interview.json", "stories.json")
+
+
+def _absent_in(p: Path) -> set:
+    """Tracked files the snapshot at ``p`` records as *not existing* at the time. Snapshots written before
+    presence was recorded (no ``tracked`` list) never report absence, so they never delete anything."""
+    meta = _read_json(p / "meta.json", {})
+    tracked = meta.get("tracked")
+    if not isinstance(tracked, list):
+        return set()
+    files = set(meta.get("files") or [])
+    return {n for n in tracked if n in _REMOVABLE and n not in files and not (p / n).exists()}
+
+
 def restore_preview(ts: str) -> dict:
-    """What restoring snapshot ``ts`` would change (settings lines + CV change labels)."""
+    """What restoring snapshot ``ts`` would change: settings lines, CV change labels, interview answers,
+    story bank, and ``absent`` - files that exist now but did not then (a restore removes them)."""
     from . import interview
     p = _snap_path(ts)
-    out = {"ts": ts, "settings": [], "cv": [], "interview": False}
+    absent = _absent_in(p)
+    here = paths.profile_dir()
+    out = {"ts": ts, "settings": [], "cv": [], "interview": False, "stories": False,
+           "absent": sorted(n for n in absent if (here / n).exists())}
     if (p / "preferences.json").exists():
         out["settings"] = [x.strip() for x in interview.diff(load_prefs(), _read_json(p / "preferences.json", {}))]
     if (p / "cv_content.json").exists():
         out["cv"] = [c["label"] for c in cv_diff(load_content(), _read_json(p / "cv_content.json", {}))]
+    elif "cv_content.json" in out["absent"]:
+        out["cv"] = [c["label"] for c in cv_diff(load_content(), {})] or ["CV facts will be removed"]
     if (p / "interview.json").exists():
         out["interview"] = load_interview() != _read_json(p / "interview.json", {})
+    elif "interview.json" in out["absent"]:
+        out["interview"] = True
+    if (p / "stories.json").exists():
+        out["stories"] = _read_json(here / "stories.json", {}) != _read_json(p / "stories.json", {})
+    elif "stories.json" in out["absent"]:
+        out["stories"] = True
     return out
 
 
 def restore(ts: str) -> str:
-    """Snapshot the current state, then put snapshot ``ts`` back. Returns the new safety snapshot id."""
+    """Snapshot the current state, then put snapshot ``ts`` back - including removing tracked files the
+    snapshot records as absent. Returns the new safety snapshot id."""
     p = _snap_path(ts)
+    absent = _absent_in(p)
     safety = snapshot(f"before restoring {ts}")
     for name in TRACKED:
+        dst = paths.profile_dir() / name
         if (p / name).exists():
-            dst = paths.profile_dir() / name
             shutil.copyfile(p / name, dst)
-            paths.invalidate_file_cache(dst)
+        elif name in absent:
+            dst.unlink(missing_ok=True)
+        else:
+            continue
+        paths.invalidate_file_cache(dst)
     return safety
 
 

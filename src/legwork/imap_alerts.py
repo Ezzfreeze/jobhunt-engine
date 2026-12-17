@@ -28,6 +28,7 @@ import imaplib
 import json
 import os
 import re
+import sys
 from email import message_from_bytes
 from email.utils import parseaddr
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -142,6 +143,42 @@ def _open_imap(host: str, client_factory=imaplib.IMAP4_SSL, timeout: int = IMAP_
     return client_factory(host)
 
 
+ENV_PASSWORD_HOST = "LEGWORK_IMAP_PASSWORD_HOST"   # the mail server the saved password belongs to
+
+
+def password_host() -> str:
+    """The IMAP server the saved password is bound to, or "" when no binding has been recorded yet."""
+    host = os.environ.get(ENV_PASSWORD_HOST, "")
+    if not host:
+        try:
+            from . import ai_routing
+            host = (ai_routing._read_windows_user_env() if sys.platform == "win32"
+                    else ai_routing._read_secret_file()).get(ENV_PASSWORD_HOST, "")
+        except Exception:
+            host = ""
+    return str(host or "").strip().lower()
+
+
+def bind_password_host(host: str) -> bool:
+    """Record which server the saved password may be sent to (process env + private credential store)."""
+    host = str(host or "").strip().lower()
+    if not host:
+        return False
+    os.environ[ENV_PASSWORD_HOST] = host
+    try:
+        from . import ai_routing
+        if sys.platform == "win32":
+            return bool(ai_routing._persist_windows_user_env(ENV_PASSWORD_HOST, host))
+        return bool(ai_routing._persist_secret_file({ENV_PASSWORD_HOST: host}))
+    except Exception:
+        return False
+
+
+def _saved_password_host(prefs=None) -> str:
+    """The server the saved password is bound to; for an install that predates binding, the configured one."""
+    return password_host() or str(config(prefs).get("imap_host") or DEFAULTS["imap_host"]).strip().lower()
+
+
 def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     """Log in, read ONE folder read-only, and return the alert emails as ``email.message.Message``.
 
@@ -150,13 +187,21 @@ def fetch(prefs, client_factory=imaplib.IMAP4_SSL, today=None):
     """
     cfg = config(prefs)
     user = str(cfg.get("imap_user") or "").strip()
+    host = str(cfg.get("imap_host") or DEFAULTS["imap_host"]).strip()
     pwd = password_from_env()
+    bound = password_host()
+    if pwd and not bound:
+        bind_password_host(host)   # first scan since binding was introduced: trust the current server
+    elif pwd and host.lower() != bound:
+        # The server changed since the password was saved/tested: never send it to the new host unattended.
+        raise RuntimeError("The IMAP server changed since the app password was saved - re-enter the password and "
+                           "press Test on Automations -> Gmail / IMAP before scans resume")
     if not user:
         raise RuntimeError("alerts.imap_user is not set in preferences.json")
     if not pwd:
         raise RuntimeError(ENV_PASSWORD + " is not set")
 
-    client = _open_imap(str(cfg["imap_host"]).strip(), client_factory)
+    client = _open_imap(host, client_factory)
     try:
         client.login(user, pwd)
         # Read-only SELECT: the folder is quoted by imaplib itself (Legwork/Alerts -> "Legwork/Alerts").
@@ -631,8 +676,8 @@ def ui_state(prefs=None) -> dict:
     }
 
 
-def save_password(value: str, persist: bool = True) -> dict:
-    """Save the Gmail/IMAP app password into ``LEGWORK_IMAP_PASSWORD`` (env + Windows HKCU).
+def save_password(value: str, persist: bool = True, host: str | None = None) -> dict:
+    """Save the IMAP password to process env and the platform's private credential store.
 
     Google shows 16-character App Passwords with spaces (``xxxx xxxx xxxx xxxx``); spaces are
     stripped automatically. Never written to preferences.json or returned in the result.
@@ -645,11 +690,17 @@ def save_password(value: str, persist: bool = True) -> dict:
         raise ValueError("App password contains invalid characters or is too long")
     os.environ[ENV_PASSWORD] = secret
     persisted = False
-    if persist and sys.platform == "win32":
+    if persist:
         from . import ai_routing
-        persisted = ai_routing._persist_windows_user_env(ENV_PASSWORD, secret)
-        if persisted:
+        persisted = (ai_routing._persist_windows_user_env(ENV_PASSWORD, secret) if sys.platform == "win32"
+                     else ai_routing._persist_secret_file({ENV_PASSWORD: secret}))
+        if persisted and sys.platform == "win32":
             ai_routing._delete_windows_user_env(LEGACY_ENV_PASSWORD)
+    bound_host = host or config().get("imap_host", DEFAULTS["imap_host"])
+    if persist:
+        persisted = bind_password_host(bound_host) and persisted
+    else:
+        os.environ[ENV_PASSWORD_HOST] = str(bound_host).strip().lower()
     os.environ.pop(LEGACY_ENV_PASSWORD, None)
     return {"ok": True, "env": ENV_PASSWORD, "persisted": persisted}
 

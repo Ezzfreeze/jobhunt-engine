@@ -24,6 +24,41 @@ def test_same_url_under_a_new_id_refreshes_the_existing_row(home):
     assert len(rows) == 1 and rows[0]["status"] == "applied" and rows[0]["description"] == "sql power bi"
 
 
+def test_refresh_updates_salary_bounds_and_preserves_saved_description(home):
+    c = db.init_db()
+    original = score.score_job({"title": "Data Analyst", "company": "Acme", "location": "Bristol",
+                                "url": "https://example.test/job/1", "salary_min": 20000, "salary_max": 30000,
+                                "salary_text": "£20k-£30k", "description": "Full advert details"})
+    db.upsert_job(c, original)
+    refreshed = dict(original, salary_min=45000, salary_max=50000, salary_text="£45k-£50k", description="")
+    db.upsert_job(c, refreshed)
+    row = c.execute("SELECT salary_min, salary_max, description FROM jobs WHERE job_id=?", (original["job_id"],)).fetchone()
+    assert tuple(row) == (45000, 50000, "Full advert details")
+
+
+def test_blank_url_jobs_do_not_overwrite_each_other(home):
+    c = db.init_db()
+    first = score.score_job({"title": "Analyst One", "company": "Acme", "location": "Bristol", "url": ""})
+    second = score.score_job({"title": "Supervisor Two", "company": "Northwind", "location": "Bath", "url": ""})
+    assert db.upsert_job(c, first) is True
+    assert db.upsert_job(c, second) is True
+    rows = c.execute("SELECT job_id, title, company FROM jobs WHERE coalesce(url, '')='' ORDER BY title").fetchall()
+    assert len(rows) == 2
+    assert {row["job_id"] for row in rows} == {first["job_id"], second["job_id"]}
+
+
+def test_blank_salary_refresh_does_not_erase_known_bounds_or_salary_text(home):
+    c = db.init_db()
+    original = score.score_job({"title": "Analyst", "company": "Acme", "url": "https://example.test/salary",
+                                "salary_min": 30000, "salary_max": 40000, "salary_text": "£30k-£40k"})
+    db.upsert_job(c, original)
+    refreshed = dict(original, salary_min=None, salary_max=None, salary_text=None)
+    db.upsert_job(c, refreshed)
+    row = c.execute("SELECT salary_min, salary_max, salary_text FROM jobs WHERE job_id=?",
+                    (original["job_id"],)).fetchone()
+    assert tuple(row) == (30000, 40000, "£30k-£40k")
+
+
 def test_db_roundtrip(home):
     c = db.init_db()
     j = score.score_job({"title": "Data Analyst", "company": "Acme", "location": "Bristol", "remote": "hybrid",

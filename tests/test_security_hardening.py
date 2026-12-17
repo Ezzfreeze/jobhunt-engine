@@ -1,4 +1,5 @@
 """Regression tests for the 16 Dec security review of the AI-models / IMAP work."""
+import os
 import subprocess
 
 import pytest
@@ -99,6 +100,89 @@ def test_base_url_rejects_clear_text_internet_credentials_and_queries(url):
                                  "http://node.tail1234.ts.net/v1"])
 def test_base_url_allows_https_and_local_http(url):
     assert ai_routing.base_url_error(url) == ""
+
+
+def test_non_windows_secrets_persist_with_private_permissions(monkeypatch, tmp_path, home):
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    result = ai_routing.save_env_key("CUSTOM_API_KEY", "private-key-value")
+    path = home / "secrets.env"
+    assert result["persisted"] and path.exists()
+    assert "CUSTOM_API_KEY=private-key-value" in path.read_text(encoding="utf-8")
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_imap_saved_password_is_bound_to_host_and_host_change_blocks_scan(monkeypatch, home):
+    from legwork import imap_alerts
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    monkeypatch.setattr(imap_alerts.sys, "platform", "linux")
+    prefs = {"alerts": {"imap_enabled": True, "imap_user": "user@example.test", "imap_host": "imap.old.test"}}
+    result = imap_alerts.save_password("mail-secret", host="imap.old.test")
+    assert result["persisted"]
+    with pytest.raises(RuntimeError, match="server changed"):
+        imap_alerts.fetch({"alerts": {"imap_user": "user@example.test", "imap_host": "imap.new.test"}},
+                          client_factory=lambda *_: pytest.fail("must not connect with old password"))
+
+
+def test_imap_save_with_changed_host_blocks_scans_until_tested(monkeypatch, home):
+    from legwork import imap_alerts, profile_page
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    monkeypatch.setattr(imap_alerts.sys, "platform", "linux")
+    monkeypatch.delenv("LEGWORK_IMAP_PASSWORD_HOST", raising=False)
+    old = {"alerts": {"imap_user": "user@example.test", "imap_host": "imap.old.test"}}
+    new = {"alerts": {"imap_user": "user@example.test", "imap_host": "imap.new.test"}}
+    monkeypatch.setenv("LEGWORK_IMAP_PASSWORD", "legacy-secret")      # an install from before host binding
+    saved = {}
+    monkeypatch.setattr(profile_page.profile, "load_prefs", lambda: old)
+    monkeypatch.setattr(profile_page.profile, "save_prefs", lambda prefs, why: saved.update(prefs))
+    monkeypatch.setattr(imap_alerts, "apply_config", lambda prefs, form: (new, []))
+    code, result = profile_page.handle_action({"action": "imap_save", "form": {}})
+    assert code == 200 and result["ok"]
+    assert imap_alerts.password_host() == "imap.old.test"           # pinned to the old server first
+    with pytest.raises(RuntimeError, match="server changed"):
+        imap_alerts.fetch(new, client_factory=lambda *_: pytest.fail("password must not reach the new host"))
+    # Test without re-entering the password is refused too
+    monkeypatch.setattr(profile_page.profile, "load_prefs", lambda: new)
+    monkeypatch.setattr(imap_alerts, "_open_imap", lambda *_a, **_k: pytest.fail("no connection without re-entry"))
+    code, result = profile_page.handle_action({"action": "imap_test", "form": {}})
+    assert not result["ok"] and "Re-enter" in result["error"]
+
+
+def test_first_scan_of_a_legacy_install_binds_the_current_host(monkeypatch, home):
+    from legwork import imap_alerts
+    monkeypatch.setattr(imap_alerts.sys, "platform", "linux")
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    monkeypatch.delenv("LEGWORK_IMAP_PASSWORD_HOST", raising=False)
+    monkeypatch.setenv("LEGWORK_IMAP_PASSWORD", "legacy-secret")
+
+    class Client:
+        def login(self, *_): raise RuntimeError("stop here")
+        def logout(self): pass
+    with pytest.raises(Exception):
+        imap_alerts.fetch({"alerts": {"imap_user": "u@example.test", "imap_host": "imap.cur.test"}},
+                          client_factory=lambda *_: Client())
+    assert imap_alerts.password_host() == "imap.cur.test"
+
+
+def test_imap_reenter_password_persists_new_host_binding_after_success(monkeypatch, home):
+    from legwork import imap_alerts
+    monkeypatch.setattr(ai_routing.sys, "platform", "linux")
+    monkeypatch.setattr(imap_alerts.sys, "platform", "linux")
+    from legwork import profile_page
+    old = {"alerts": {"imap_user": "user@example.test", "imap_host": "imap.old.test"}}
+    new = {"alerts": {"imap_user": "user@example.test", "imap_host": "imap.new.test"}}
+    monkeypatch.setattr(profile_page.profile, "load_prefs", lambda: old)
+    from legwork import app as appmod
+    monkeypatch.setattr(appmod, "SECRET_ACTIONS", appmod.SECRET_ACTIONS)
+    monkeypatch.setattr(imap_alerts, "apply_config", lambda prefs, form: (new, []))
+    class Client:
+        def login(self, *_): pass
+        def select(self, *_args, **_kwargs): return "OK", []
+        def logout(self): pass
+    monkeypatch.setattr(imap_alerts, "_open_imap", lambda *_args, **_kwargs: Client())
+    code, result = profile_page.handle_action({"action": "imap_test", "form": {"imap_host": "imap.new.test"}, "password": "new-secret"})
+    assert code == 200 and result["ok"]
+    assert ai_routing._read_secret_file()["LEGWORK_IMAP_PASSWORD_HOST"] == "imap.new.test"
 
 
 @pytest.mark.parametrize("name", ["LEGWORK_IMAP_PASSWORD", "PATH", "SSLKEYLOGFILE", "GITHUB_TOKEN",
