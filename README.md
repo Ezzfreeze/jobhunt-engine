@@ -86,7 +86,7 @@ pip install "legwork-app[mcp,import] @ git+https://github.com/Ezzfreeze/legwork-
 legwork demo        # look around first: fictional data in its own folder, opens the dashboard
 legwork setup       # first-run wizard: finds your AI tools, reads your CV, optional 10-question interview, connects MCP
 legwork run         # harvest fresh roles, score them, write the report
-legwork serve       # open the dashboard at http://127.0.0.1:8765
+legwork serve       # open the dashboard at the local address it prints
 ```
 
 `legwork demo` is the safe place to start: it uses made-up data and never touches your own. Existing data in the previous default home is reused automatically; run `legwork migrate-home` when you want to move it to `~/.legwork`.

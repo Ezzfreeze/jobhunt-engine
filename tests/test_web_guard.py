@@ -71,10 +71,15 @@ def test_lan_bind_serves_pages_to_any_host_but_keeps_chat_strict(chat_server, mo
     from legwork import app
     cl = chat_server()
     monkeypatch.setattr(app, "HOST", "0.0.0.0")
+    monkeypatch.setattr(web_guard.socket, "gethostname", lambda: "mypc")
+    monkeypatch.setattr(web_guard.socket, "getfqdn", lambda: "mypc.lan")
+    monkeypatch.setattr(web_guard.socket, "gethostbyname_ex", lambda h: (h, [], ["192.168.1.20"]))
     web_guard.set_bind("0.0.0.0")
     for host in (f"192.168.1.20:{cl.port}", f"mypc.local:{cl.port}", f"127.0.0.1:{cl.port}"):
         assert cl.get("/", headers={"Host": host})[0] == 200, host
         assert cl.get("/stats", headers={"Host": host})[0] == 200, host
+    # DNS rebinding: an attacker's name resolving to this PC must not read pages
+    assert cl.get("/profile", headers={"Host": f"evil.example:{cl.port}"})[0] == 421
     lan = f"192.168.1.20:{cl.port}"
     assert cl.post("/chat/state", {}, headers={"Host": lan, "Origin": f"http://{lan}"})[0] == 421
     assert cl.post("/chat/state", {})[0] == 200

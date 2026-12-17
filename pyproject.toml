@@ -41,7 +41,7 @@ Issues = "https://github.com/Ezzfreeze/legwork-app/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
+legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/fonts/*", "resources/cv_templates/*", "resources/cv_templates/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

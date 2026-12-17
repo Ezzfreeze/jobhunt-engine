@@ -14,7 +14,7 @@
   const rows = [...table.querySelectorAll('tr[data-job]')],
     filters = open.querySelector('.ph'),
     modes = ['today', 'discover', 'pipeline'],
-    stages = ['Saved · to submit', 'Applied', 'Interview', 'Offer'];
+    stages = ['Ready for you to submit', 'Applied', 'Interview', 'Offer'];
   let selected = roles.findIndex(j => j.id === new URLSearchParams(location.search).get('job')),
     compact = false,
     dragging = null;
@@ -273,11 +273,14 @@
       r.append(det)
     }
     const actions = el('div', 'jh-tools');
+    const more = el('details', 'jh-action-more'), secondary = el('div', 'jh-more-list');
+    more.append(el('summary', 'btn', 'More'), secondary);
+    let primary = null, notForMe = null;
     for (const [selector, label] of [
+        ['.applyslot', 'Application'],
         ['.cvslot', 'CV'],
         ['.coverslot', 'Cover letter'],
         ['.qslot', 'Queue'],
-        ['.applyslot', 'Application'],
         ['.askrow', 'Ask AI'],
         ['.acts > a', 'Open advert'],
         ['.nfm', 'Not for me']
@@ -296,7 +299,18 @@
         control.click();
         action.disabled = control.disabled
       };
-      actions.append(action)
+      // one primary next step (the application when there is one), "Not for me" kept apart, the rest under More
+      if (label === 'Not for me') notForMe = action;
+      else if (!primary) {
+        action.classList.add('primary');
+        primary = action;
+      } else secondary.append(action)
+    }
+    if (primary) actions.append(primary);
+    if (secondary.querySelector('button,a')) actions.append(more);
+    if (notForMe) {
+      notForMe.classList.add('jh-secondary-action');
+      actions.append(notForMe);
     }
     const descEl = el('p', 'jh-copy', j.description !== undefined ? (j.description || 'Open the advert for the full description.') : j.has_desc ? 'Loading role overview…' : 'Open the advert for the full description.');
     r.append(actions, el('h3', '', 'Role overview'), descEl);
@@ -373,6 +387,7 @@
     }
     groups.forEach(group => group.sort((a, b) => (b.likelihood ?? -1) - (a.likelihood ?? -1) || (b._ranking_score ?? 0) - (a._ranking_score ?? 0)));
     groups.forEach((group, i) => {
+      if (innerWidth < 640 && group.length === 0) return;
       const lane = el('div', 'jh-lane');
       const heading = el('div', 'jh-line');
       heading.append(el('b', '', stages[i]), el('b', '', group.length));
@@ -423,6 +438,7 @@
 
   function route() {
     const mode = modes.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+    if (innerWidth < 640) compact = true;
     for (const m of modes) $('jh-' + m).hidden = m !== mode;
     document.title = mode[0].toUpperCase() + mode.slice(1) + ' · Legwork';
     classic.hidden = mode === 'today' || (mode === 'discover' && !compact);
@@ -431,6 +447,7 @@
     classic.querySelector('.head').hidden = mode !== 'discover';
     classic.querySelector('.strip').hidden = true;
     $('compact').textContent = compact ? 'Split view' : 'Table view';
+    $('compact').hidden = innerWidth < 640;   // phones always get the card list (table rows restyled as cards)
     $('job-reader').parentElement.hidden = compact;
     (compact ? open : $('filter-host')).prepend(filters);
     if (mode === 'discover') read();
@@ -440,6 +457,13 @@
     compact = !compact;
     route()
   };
+  let wasNarrow = innerWidth < 640;
+  window.addEventListener('resize', () => {
+    const narrow = innerWidth < 640;
+    if (narrow === wasNarrow) return;   // re-route only when crossing the phone breakpoint
+    wasNarrow = narrow;
+    route()
+  }, {passive: true});
   filters.addEventListener('click', () => queueMicrotask(read));
   filters.addEventListener('input', () => queueMicrotask(read));
   filters.addEventListener('change', () => queueMicrotask(read));
@@ -511,7 +535,7 @@
       if (btn) { btn.disabled = false; btn.textContent = 'Retry read unread'; }
     } else {
       const bits = [`${st.read || 0} read`];
-      if (st.needs_browser) bits.push(`${st.needs_browser} need browser`);
+      if (st.needs_browser) bits.push(`${st.needs_browser} need a browser`);
       if (st.ai_errors) bits.push(`${st.ai_errors} AI error${st.ai_errors === 1 ? '' : 's'}`);
       if (st.over_cap) bits.push(`${st.over_cap} over daily cap`);
       title = `Finished: ${bits.join(' · ')}`;
