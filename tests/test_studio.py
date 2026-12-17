@@ -139,7 +139,7 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
 
 
 def test_cv_slots_show_ready_files_failure_reason_and_retry_timeout():
-    from legwork import jobs_page
+    from legwork import jobs_page, app, db
 
     ready = jobs_page.render_cvslot("job-1", {
         "draft": "done", "cv_url": "/pdf/job-1", "cv_docx": "/cv/job-1",
@@ -157,6 +157,21 @@ def test_cv_slots_show_ready_files_failure_reason_and_retry_timeout():
         "draft": "doing", "draft_created_at": jobs_page.dt.datetime.now().isoformat(timespec="seconds"),
     })
     assert "Building CV" in recent
+
+
+def test_state_poll_passes_task_error_and_creation_time_to_cv_slot(home):
+    from legwork import app, db, demo
+
+    demo.build(home)
+    conn = db.init_db()
+    job = dict(conn.execute("SELECT * FROM jobs ORDER BY score DESC LIMIT 1").fetchone())
+    task_id = db.enqueue_task(conn, job["job_id"], "draft_cv")
+    db.set_task(conn, task_id, "failed", "renderer stopped")
+    scored = [dict(job, reasons=[], score=job.get("score") or 0)]
+    state = app.build_state(conn, scored, prefs={"candidate": {"name": "Alex Morgan"}})[job["job_id"]]
+    rendered = app.state_html(scored, {job["job_id"]: state}, c=conn)[job["job_id"]]["cvslot"]
+    assert "renderer stopped" in rendered and "Retry CV" in rendered
+    conn.close()
 
 
 def test_cover_letter_failure_slot_exposes_reason_and_retry():
