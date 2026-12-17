@@ -143,7 +143,7 @@ def test_reason_panel_one_headline_number_and_adjusted_line(demo):
         "Likelihood 65% — have: core transferable skills; gaps: none obvious (matches 3/3 skills)"]})
     assert unread["raw"] is None and unread["haves"] == [] and unread["gaps"] == []
     js = studio.read_resource_text("studio.js")
-    assert "adjusted to" in js and "'Details'" in js and "You have" in js
+    assert "adjusted to" in js and "'Details'" in js and "'Strengths'" in js and "'Gaps'" in js
 
 
 def test_discover_default_segment_and_segments_render(demo):

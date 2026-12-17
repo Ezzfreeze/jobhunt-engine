@@ -40,6 +40,22 @@
     m.style.background = ['#17564a', '#704582', '#215877', '#a44b32', '#393366'][name.charCodeAt(0) % 5];
     return m
   }
+
+  function updateFilterCount() {
+    const label = $('discover-count');
+    if (!label) return;
+    const hidden = filters.querySelector('.fbtn.on')?.dataset.f === 'flagged';
+    if (hidden) {
+      label.textContent = `${$('hidden-roles')?.querySelectorAll('.flagged-list li').length || 0} hidden`;
+      return
+    }
+    label.textContent = `${$('match-list').querySelectorAll('.match').length} shown`;
+  }
+
+  function setFilter(key) {
+    filters.querySelector(`.fbtn[data-f="${key}"]`)?.click();
+    read();
+  }
   async function post(data, b) {
     b.disabled = true;
     try {
@@ -100,11 +116,25 @@
     const wrap = el('div', 'match' + (!home && selected === i ? ' chosen' : ''));
     const b = button('', () => pick(i), 'choose');
     const text = el('span', 'jh-info');
-    text.append(el('b', '', j.title || 'Role'), el('span', 'jh-meta', [j.company, j.workstyle, j.pay].filter(Boolean).join(' · ')));
-    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
-    const score = el('span', 'score-badge', likelihood);
-    score.title = j.is_read ? 'Likelihood from the full advert read' : 'Estimated likelihood — advert not read yet';
-    b.append(mark(j), text, score);
+    const title = el('b', '', j.title || 'Role');
+    title.title = j.title || 'Role';
+    text.append(title, el('span', 'jh-meta', [j.company, j.workstyle, j.pay].filter(Boolean).join(' · ')));
+    const likelihood = j.likelihood == null ? '' : (home
+      ? (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`)
+      : `${j.likelihood}%`);
+    const score = el('span', home ? 'score-badge' : 'discover-score');
+    if (likelihood) {
+      score.append(el('span', 'discover-score-value', likelihood));
+      if (!home) {
+        const bar = el('span', 'discover-score-bar');
+        bar.append(el('span', 'discover-score-fill'));
+        bar.firstChild.style.width = `${Math.max(0, Math.min(100, Number(j.likelihood) || 0))}%`;
+        score.append(bar);
+      }
+      score.title = j.is_read ? 'Likelihood from the full advert read' : 'Estimated likelihood — advert not read yet';
+    }
+    if (home) b.append(mark(j), text, score);
+    else b.append(text, score);
     if (!isRead(i)) {      // keyword matches are estimates until a person or AI reads the advert
       const chip = rows[i].querySelector('.tg.unread');
       const u = el('span', 'jh-unread', 'not read yet');
@@ -195,83 +225,164 @@
   function read() {
     const list = $('match-list'),
       r = $('job-reader');
+    const quick = document.querySelector('.discover-quickfilters');
+    const toolbarMain = document.querySelector('.discover-toolbar-main');
+    if (!compact && (!quick || !toolbarMain)) return;
+    if (!compact) {
+      if ($('filter-host').firstElementChild !== filters) $('filter-host').replaceChildren(filters);
+      quick.replaceChildren();
+      const search = document.querySelector('#filter-host #q') || document.querySelector('.discover-toolbar-main #q');
+      if (search && search.parentElement !== toolbarMain) toolbarMain.append(search);
+      const segments = document.querySelector('#filter-host .rseg') || document.querySelector('.discover-toolbar-main .rseg');
+      if (segments && search && segments.parentElement !== toolbarMain) toolbarMain.insertBefore(segments, search);
+      if (search && !search.dataset.readerBound) {
+        search.addEventListener('input', () => queueMicrotask(read));
+        search.dataset.readerBound = '1'
+      }
+      if (segments && !segments.dataset.readerBound) {
+        segments.addEventListener('click', () => queueMicrotask(read));
+        segments.dataset.readerBound = '1'
+      }
+      const count = filters.querySelector('#cnt');
+      if (count) count.hidden = true;
+      filters.querySelector('h2')?.remove();
+      filters.querySelectorAll('.fg .fbtn').forEach(b => {
+        const chip = button(b.textContent.replace(/\s+\(\d+\)$/, ''), () => setFilter(b.dataset.f), 'quick-filter');
+        chip.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
+        chip.dataset.filter = b.dataset.f;
+        quick.append(chip)
+      });
+      const activeFilter = filters.querySelector('.fbtn.on')?.dataset.f;
+      quick.querySelectorAll('.quick-filter').forEach(chip => {
+        chip.onclick = () => setFilter(chip.dataset.filter);
+        chip.setAttribute('aria-pressed', chip.dataset.filter === activeFilter ? 'true' : 'false')
+      })
+    }
     const on = filters.querySelector('.fbtn.on'), flaggedPanel = $('hidden-roles');
     if (on && on.dataset.f === 'flagged') {
-      list.replaceChildren(el('p', 'jh-meta', 'Hidden from your board. Restore anything that is fine.'));
+      list.replaceChildren(el('p', 'jh-meta', 'Hidden roles and off-target titles, including roles not in the open list.'));
       if (flaggedPanel) {
         flaggedPanel.hidden = false;
         r.replaceChildren(flaggedPanel)
       } else r.replaceChildren(el('p', '', 'Nothing flagged.'));
+      updateFilterCount();
       return
     }
     if (flaggedPanel) flaggedPanel.hidden = true;
     const visible = rows.map((x, i) => i).filter(i => rows[i].isConnected && !rows[i].hidden);
     if (!visible.includes(selected)) selected = visible[0];
     list.replaceChildren(...visible.map(i => choice(roles[i], i, false)));
+    updateFilterCount();
     r.replaceChildren();
     if (!visible.length) {
       r.append(el('p', '', 'No matching roles. Try clearing a filter or changing the search.'));
       return
     }
     const j = roles[selected],
-      row = rows[selected],
-      head = el('div', 'jh-line');
+      row = rows[selected];
     if (r.dataset.selected !== j.id) {
       r.scrollTop = 0;
       r.dataset.selected = j.id
     }
-    head.append(mark(j), save(j));
-    const info = el('p', '', [j.company, j.location, j.workstyle, j.pay].filter(Boolean).join(' · '));
-    const fit = el('div', 'jh-fit');
-    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
-    const headline = el('strong', '', likelihood);
-    if (!j.is_read) headline.title = 'Estimated likelihood — advert not read yet';
-    else headline.title = 'Likelihood based on the read advert' + (j.track_record_adjusted != null ? ' and your track record' : '');
+    const head = el('div', 'reader-head');
+    const identity = el('div', 'reader-identity');
+    const titleBlock = el('div', 'reader-title-block');
+    const title = el('h2', '', j.title);
+    title.title = j.title || '';
+    titleBlock.append(title);
+    const info = el('p', 'reader-meta', [j.company, j.location, j.workstyle, j.pay].filter(Boolean).join(' · '));
+    if (info.textContent) titleBlock.append(info);
+    identity.append(mark(j), titleBlock);
+    const headerControls = el('div', 'reader-controls');
+    headerControls.append(save(j));
+    head.append(identity, headerControls);
+
     const factors = j.ranking_factors || {};
     const factorText = `Ranking factors: fit ${factors.fit || 0} · pay ${factors.money || 0} · location ${factors.location || 0} · speed ${factors.speed || 0} · track ${factors.track_bonus || 0} · freshness ${factors.fresh || 0}`;
     const rp = j.rp;
-    const why = el('div', 'jh-why');
+    const fit = el('section', 'reader-fit');
+    const fitLabel = el('div', 'section-label', 'How you fit');
+    fit.append(fitLabel);
+
+    const likelihood = j.likelihood == null ? '—' : (j.is_read ? `${j.likelihood}% likely` : `est. ${j.likelihood}%`);
+    const scoreLine = el('div', 'reader-score-line');
+    const headline = el('strong', 'reader-score', likelihood);
+    if (!j.is_read) headline.title = 'Estimated likelihood — advert not read yet';
+    else headline.title = 'Likelihood based on the read advert' + (j.track_record_adjusted != null ? ' and your track record' : '');
+    const whyText = rp ? rp.reason_line : [j.why, factorText].filter(Boolean).join(' · ');
+    if (whyText) scoreLine.append(headline, el('span', 'reader-why', whyText));
+    else scoreLine.append(headline);
+    fit.append(scoreLine);
+    // How the number was reached lives in the one Details disclosure below, and in the hover title.
+    const scoreNote = rp && rp.adjusted ? `AI read ${rp.raw}% · adjusted to ${rp.shown}% from your track record`
+      : (!j.is_read ? 'Estimate from keywords until the advert is read' : '');
+    if (scoreNote) headline.title = scoreNote;
+    fit.append(el('hr', 'reader-rule'));
+
     if (rp) {
-      if (rp.adjusted) why.append(el('small', 'jh-adj', `AI read ${rp.raw}% · adjusted to ${rp.shown}% from your track record`));
-      else if (!j.is_read) why.append(el('small', 'jh-adj', 'Estimate from keywords until the advert is read'));
-      if (rp.reason_line) why.append(el('span', 'jh-verdict', rp.reason_line));
-    } else {
-      why.append(el('span', 'jh-verdict', [j.why, factorText].filter(Boolean).join(' · ')));
-    }
-    fit.append(headline, why);
-    r.append(head, el('h2', '', j.title), info, fit);
-    if (rp) {
-      const group = (label, items, cls, tags = []) => {
-        if (!items || !items.length) return;
-        const g = el('div', 'jh-chips ' + cls);
-        g.append(el('b', '', label));
-        const visible = 4;
-        const render = limit => {
-          g.querySelectorAll('.jh-chip,.jh-gap-tag,.jh-more-toggle').forEach(node => node.remove());
-          items.slice(0, limit).forEach((item, index) => {
-            const chip = el('span', 'jh-chip', item.text || item);
-            if (item.title) chip.title = item.title;
-            g.append(chip);
-            if (tags[index]) g.append(el('span', 'jh-gap-tag', tags[index]));
-          });
-          if (items.length > limit) {
-            const expanded = limit > visible;
-            const buttonText = expanded ? '− Show fewer' : `+ ${items.length - limit} more`;
-            g.append(button(buttonText, () => render(expanded ? visible : items.length), 'jh-more-toggle'));
+      if (rp.red_flags && rp.red_flags.length) {
+        const warning = el('p', 'reader-warning');
+        const warningGlyph = el('span', 'warning-icon');
+        warningGlyph.setAttribute('aria-hidden', 'true');
+        warning.append(warningGlyph, el('span', '', rp.red_flags.join(' · ')));
+        warning.setAttribute('aria-label', 'Warning: ' + rp.red_flags.join('; '));
+        titleBlock.append(warning)
+      }
+      const fitColumns = el('div', 'fit-columns');
+      const group = (label, items, kind) => {
+        const column = el('section', 'fit-column fit-' + kind);
+        column.append(el('h3', 'section-label', label));
+        if (!items || !items.length) {
+          column.append(el('p', 'fit-empty', kind === 'gap' ? 'No specific gaps identified' : 'No strengths listed'));
+          return column;
+        }
+        const list = el('ul', 'fit-list');
+        const more = button('', () => render(more.getAttribute('aria-expanded') !== 'true'), 'jh-more-toggle fit-more');
+        const line = item => {
+          const li = el('li', 'fit-item' + (item.desirable ? ' is-desirable' : ''));
+          li.title = item.title || item.text;
+          li.append(el('span', 'fit-dot'), el('span', 'fit-copy', item.text));
+          if (item.desirable) li.append(el('span', 'fit-suffix', 'nice to have'));
+          const extra = (item.title && item.title !== item.text) || item.evidence;
+          if (extra) {
+            const full = el('span', 'fit-evidence', item.title || item.evidence);
+            full.hidden = true;
+            li.append(full);
+            li.tabIndex = 0;
+            li.setAttribute('aria-expanded', 'false');
+            const toggle = () => {
+              const open = li.getAttribute('aria-expanded') !== 'true';
+              li.setAttribute('aria-expanded', String(open));
+              li.classList.toggle('is-expanded', open);
+              full.hidden = !open
+            };
+            li.addEventListener('click', toggle);
+            li.addEventListener('keydown', ev => {
+              if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle() }
+            })
           }
+          return li
         };
-        render(visible);
-        r.append(g)
+        const render = expanded => {
+          list.replaceChildren(...(expanded ? items : items.slice(0, 3)).map(line));
+          more.hidden = items.length <= 3;
+          more.textContent = expanded ? 'Show fewer' : `Show all ${items.length}`;
+          more.setAttribute('aria-expanded', String(expanded))
+        };
+        render(false);
+        column.append(list, more);
+        return column
       };
-      group('You have', rp.haves, 'have');
-      group('Gaps', rp.gaps, 'gap', rp.gap_tags);
-      group('Red flags', rp.red_flags, 'flag');
-      const det = el('details', 'jh-details');
+      fitColumns.append(group('Strengths', rp.haves, 'have'), group('Gaps', rp.gaps, 'gap'));
+      fit.append(fitColumns);
+      const det = el('details', 'reader-details');
       det.append(el('summary', '', 'Details'));
+      if (scoreNote) det.append(el('p', 'jh-raw', scoreNote));
       if (rp.details) det.append(el('p', 'jh-raw', rp.details));
       det.append(el('p', 'jh-raw', factorText));
-      r.append(det)
+      fit.append(det)
     }
+    r.append(head, fit);
     const actions = el('div', 'jh-tools');
     for (const [selector, label] of [
         ['.cvslot', 'CV'],
