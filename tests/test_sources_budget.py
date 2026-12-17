@@ -39,6 +39,39 @@ def test_keys_fall_back_to_env_and_prefs_win(monkeypatch):
     assert sources.key_status("reed", {"enabled": False}) == "off"
 
 
+def test_authenticated_reed_request_refuses_cross_host_redirect():
+    from legwork import sources
+    import io
+    import urllib.error
+    import urllib.request
+
+    captured = {}
+    class RedirectResponse(io.BytesIO):
+        headers = {}
+        status = 302
+        def geturl(self):
+            return "https://api.reed.co.uk/search"
+    def fake_build_opener(*handlers):
+        handler = next((item for item in handlers if isinstance(item, sources._NoCrossHostRedirect)), None)
+        captured["handler"] = handler
+        class Opener:
+            def open(self, req, timeout=None):
+                return handler.redirect_request(req, RedirectResponse(), 302, "Found", {},
+                                                "https://attacker.example.test/steal")
+        return Opener()
+    old = urllib.request.build_opener
+    urllib.request.build_opener = fake_build_opener
+    try:
+        try:
+            sources._get_json("https://api.reed.co.uk/search", headers={"Authorization": "Basic secret"})
+        except urllib.error.HTTPError as exc:
+            assert "cross-origin redirect refused" in str(exc)
+        else:
+            raise AssertionError("cross-host redirect must fail")
+    finally:
+        urllib.request.build_opener = old
+
+
 def test_reed_uses_env_key_and_never_prints_it(monkeypatch, capsys):
     from legwork import sources
     monkeypatch.setenv("REED_API_KEY", "reed-secret-123")
@@ -74,6 +107,25 @@ def test_doctor_reports_api_state_without_key(monkeypatch, home):
 
 # ------------------------------------------------------------------ budget
 CFG = {"enabled": True, "app_id": "i", "app_key": "k"}
+
+
+def test_parallel_budget_reservations_never_exceed_limit(home, monkeypatch):
+    import concurrent.futures
+    import threading
+    from legwork import apibudget
+
+    barrier = threading.Barrier(2)
+    cfg = {"daily_call_limit": 1, "monthly_call_limit": 10}
+    budgets = [apibudget.Budget("reed", cfg) for _ in range(2)]
+
+    def take(budget):
+        barrier.wait(timeout=5)
+        return budget.take()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(take, budgets))
+    assert sorted(outcomes) == [False, True]
+    assert apibudget.usage("reed") == (1, 1)
 
 
 def test_daily_limit_stops_and_priority_order(monkeypatch, capsys):

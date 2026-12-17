@@ -52,7 +52,7 @@ key, any email provider** - from one folder you nominate, read-only.
    job-board alert emails at it.
 2. **Gmail:** turn on 2-step verification (`myaccount.google.com/security`), then create an **app
    password** (`myaccount.google.com/apppasswords`). Your normal password will not work.
-   **Outlook/Microsoft 365:** create an app password too, or use an app-specific password for your provider.
+   **Outlook/Microsoft 365:** not supported yet. OAuth read-only inbox support is planned; do not use an Outlook/M365 password with the current connector.
 3. Put the app password in the environment - never in `preferences.json`:
    - Windows (PowerShell): `setx LEGWORK_IMAP_PASSWORD "xxxx xxxx xxxx xxxx"`, then open a **new** terminal.
    - macOS/Linux: `export LEGWORK_IMAP_PASSWORD="xxxx xxxx xxxx xxxx"` (add it to `~/.zshrc` or
@@ -103,7 +103,7 @@ before the email.
 | Key | Meaning |
 |---|---|
 | `alerts.enabled` | Off until you switch it on |
-| `alerts.imap_host` | e.g. `imap.gmail.com`, `outlook.office365.com`, `imap.fastmail.com` |
+| `alerts.imap_host` | e.g. `imap.gmail.com`, `imap.fastmail.com` (Outlook/M365 OAuth is not supported yet) |
 | `alerts.imap_user` | The mailbox address you log in with |
 | `alerts.folder` | The **one** folder or label to read |
 | `alerts.since_days` | Only read mail newer than this many days (default 3) |

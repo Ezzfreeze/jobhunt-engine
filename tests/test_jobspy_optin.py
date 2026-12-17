@@ -119,6 +119,19 @@ def test_run_skips_jobspy_when_disabled(home, monkeypatch, capsys):
     assert jobspy_harvest.OFF_HINT in capsys.readouterr().out
 
 
+def test_empty_same_day_harvest_does_not_wipe_existing_seed(home, monkeypatch):
+    import datetime
+    prefs = _write_prefs(**{jobspy_harvest.PREF_KEY: True})
+    from legwork import paths
+    out = paths.data_dir() / f"seed_jobspy_{datetime.date.today()}.json"
+    out.write_text('[{"title":"Saved seed","company":"Acme","url":"https://example.test/job/1"}]', encoding="utf-8")
+    monkeypatch.setattr(jobspy_harvest, "harvest", lambda *a, **kw: ([], ["no new jobs"]))
+    result_path, jobs, log = jobspy_harvest.run(prefs=score.load_prefs())
+    assert result_path == str(out) and jobs == []
+    assert json.loads(out.read_text(encoding="utf-8"))[0]["title"] == "Saved seed"
+    assert any("kept existing seed" in line for line in log)
+
+
 def test_run_uses_jobspy_when_enabled(home, monkeypatch):
     _write_prefs(**{jobspy_harvest.PREF_KEY: True})
     calls = []

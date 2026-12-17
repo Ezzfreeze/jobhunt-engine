@@ -104,12 +104,33 @@ class Budget:
     def take(self) -> bool:
         if self.stopped:
             return False
-        ok, note = check(self.source, self.cfg, self.on)
-        if not ok:
-            self.stopped = True
-            self.notes.append(note)
-            print(f"    {note}")
-            return False
-        record(self.source, 1, self.on)
-        self.used += 1
-        return True
+        monthly, daily = limits(self.source, self.cfg)
+        date = (self.on or today()).isoformat()
+        c = db.init_db()
+        try:
+            if c.in_transaction:
+                c.commit()
+            # check-and-reserve in one write transaction: two harvests can't both take the last call
+            c.execute("BEGIN IMMEDIATE")
+            day_used = c.execute("SELECT calls FROM api_calls WHERE source=? AND day=?",
+                                 (self.source, date)).fetchone()
+            month_used = c.execute("SELECT COALESCE(SUM(calls),0) FROM api_calls WHERE source=? AND day LIKE ?",
+                                   (self.source, date[:7] + "-%")).fetchone()[0]
+            day_count = int(day_used[0]) if day_used else 0
+            if monthly is not None and month_used >= monthly:
+                note = f"{self.source.capitalize()}: monthly budget of {monthly} calls used - resumes next month"
+            elif daily is not None and day_count >= daily:
+                note = f"{self.source.capitalize()}: daily budget of {daily} calls used - rest tomorrow"
+            else:
+                c.execute("INSERT INTO api_calls (source, day, calls) VALUES (?,?,1) "
+                          "ON CONFLICT(source, day) DO UPDATE SET calls=calls+1", (self.source, date))
+                c.commit()
+                self.used += 1
+                return True
+            c.rollback()
+        finally:
+            c.close()
+        self.stopped = True
+        self.notes.append(note)
+        print(f"    {note}")
+        return False

@@ -7,7 +7,7 @@ Each fetch_<name>(prefs, cfg) returns a list of *normalized* job dicts
   Adzuna  -> key: https://developer.adzuna.com/   (aggregates UK boards; limited free/trial tier, heavier use may need a paid plan)
   Reed    -> free key: https://www.reed.co.uk/developers
 """
-import json, os, urllib.request, urllib.parse, base64, datetime
+import json, os, urllib.error, urllib.request, urllib.parse, base64, datetime
 
 # API sources that need keys: {source: {pref field: environment variable}}.
 # A key set in preferences.json wins; if that is empty the environment variable is used.
@@ -80,9 +80,19 @@ def configured_key_values(prefs=None):
     return out
 
 
+class _NoCrossHostRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if old.scheme.lower() != new.scheme.lower() or old.hostname != new.hostname or old.port != new.port:
+            raise urllib.error.HTTPError(req.full_url, code, "cross-origin redirect refused", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _get_json(url, headers=None, timeout=25):
     req = urllib.request.Request(url, headers=headers or {"User-Agent": "Legwork/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    has_auth = bool(headers and any(key.lower() == "authorization" for key in headers))
+    opener = urllib.request.build_opener(_NoCrossHostRedirect()) if has_auth else urllib.request.build_opener()
+    with opener.open(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
@@ -264,6 +274,7 @@ def fetch_reed(prefs, cfg):
 
 # ---------------------------------------------------------------- GOV Find a Job (stub)
 def fetch_govuk_findajob(prefs, cfg):
-    """No public JSON API; scrape via a real browser (claude-in-chrome) if wanted.
-    Left as a stub so run_daily stays happy when it's enabled without an adapter."""
+    """Find a Job has no supported API adapter; keep it visibly disabled until implemented."""
+    if cfg.get("enabled"):
+        print("    DWP Find a Job source is not implemented; disable it until a supported adapter exists")
     return []
