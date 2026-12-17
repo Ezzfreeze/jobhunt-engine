@@ -141,12 +141,72 @@ _FLAGS_RE = re.compile(r"\s*\[red flags?:\s*(.*?)\]\s*$", re.I | re.S)
 
 
 def _split_list(text):
-    out = []
-    for part in re.split(r"[;,]", str(text or '')):
-        part = part.strip(' .')
-        if part and part.lower() not in _PLACEHOLDERS:
-            out.append(part)
+    """Split stored semicolon/comma-separated reasons, preserving parenthesized clauses."""
+    out, current, depth = [], [], 0
+    for char in str(text or ''):
+        if char == '(':
+            depth += 1
+        elif char == ')':
+            depth = max(0, depth - 1)
+        if char in ';,' and depth == 0:
+            part = ''.join(current).strip(' .')
+            if part and part.lower() not in _PLACEHOLDERS:
+                out.append(part)
+            current = []
+        else:
+            current.append(char)
+    part = ''.join(current).strip(' .')
+    if part and part.lower() not in _PLACEHOLDERS:
+        out.append(part)
     return out
+
+
+def _clean_chip(item, limit=90):
+    """Remove trailing evidence, extract a desirable marker, and wrap at a word boundary."""
+    item = str(item or '').strip()
+    tag = ""
+    desirable = re.search(r"\s+\(desirable(?:,[^()]*)?\)\s*$", item, re.I)
+    if desirable:
+        tag = "desirable"
+        item = item[:desirable.start()].rstrip()
+    # Parenthetical examples are useful evidence, but they belong in the title/details.
+    item = re.sub(r"\s+\([^()]*\)\s*$", "", item).rstrip(" ,;.")
+    if re.match(r"(?i)^none obvious$", item):
+        item = "No specific gaps identified"
+    if len(item) > limit:
+        shortened = item[:limit - 1]
+        boundary = shortened.rfind(" ")
+        if boundary >= limit // 2:
+            shortened = shortened[:boundary]
+        item = shortened.rstrip(" ,;:-") + "…"
+    return item, tag
+
+
+def _short_reason(text, limit=118):
+    """Keep the leading strength, then the most informative gap in one short line."""
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    text = _READ_PREFIX_RE.sub("", text)
+    if not text:
+        return ""
+    # Raw likelihood reasons often concatenate 'have' and 'gaps'; use the left-most strength
+    # and the first actual gap only, never the gap dump or trailing advert explanation.
+    have_match = re.search(r"\bhave:\s*(.*?)(?:;\s*gaps:|\bgaps:)\s*(.*)$", text, re.I)
+    if have_match:
+        strength = _split_list(have_match.group(1))
+        gap = _split_list(have_match.group(2))
+        candidates = [_clean_chip(items[0])[0] if items else "" for items in (strength, gap)]
+        text = candidates[0] or "relevant experience"
+        if candidates[1]:
+            text += " · " + candidates[1]
+    else:
+        text = _first_sentence(text, limit=limit)
+    if len(text) <= limit:
+        return text
+    short = text[:limit - 1]
+    boundary = short.rfind(" ")
+    if boundary >= limit // 2:
+        short = short[:boundary]
+    return short.rstrip(" ,;:-") + "…"
 
 
 def _json_list(raw):
@@ -174,15 +234,17 @@ def reason_panel(j, review=None, flags=None):
     reasons = [str(r) for r in (j.get('reasons') or []) if r]
     first = reasons[0] if reasons else ''
     parsed = _REASON0_RE.match(first)
+    parsed_details = parsed is not None
     haves, gaps, verdict_src, raw = [], [], '', None
     if parsed:
         raw = int(parsed.group(1))
         haves = _split_list(parsed.group(2))
         rest = parsed.group(3)
-        gtxt, _, tail = rest.partition(' (')
-        gaps = _split_list(gtxt)
-        m = re.match(r"(.*)\)(?:\s+-\s+.*)?$", tail, re.S)
-        verdict_src = m.group(1) if m else tail
+        # Drop appended advert explanation and free-form suffixes before collecting gaps.
+        rest = re.split(r"\s+\(read full advert:", rest, maxsplit=1, flags=re.I)[0]
+        rest = re.split(r"\s+\[red flags?:", rest, maxsplit=1, flags=re.I)[0]
+        gaps = _split_list(rest)
+        verdict_src = ""
     else:
         verdict_src = first
     if review:
@@ -194,7 +256,11 @@ def reason_panel(j, review=None, flags=None):
         if not red:
             red = _split_list(fm.group(1))
         verdict_src = verdict_src[:fm.start()]
-    verdict = _first_sentence(_READ_PREFIX_RE.sub('', verdict_src))
+    verdict = _short_reason(verdict_src or first)
+    raw_haves, raw_gaps = haves, gaps
+    have_chips = [_clean_chip(item) for item in raw_haves]
+    gap_chips = [_clean_chip(item) for item in raw_gaps]
+    gap_tags = [tag for _, tag in gap_chips]
     bd = j.get('breakdown') if isinstance(j.get('breakdown'), dict) else {}
     if raw is None and bd.get('likelihood') is not None:
         try:
@@ -204,9 +270,15 @@ def reason_panel(j, review=None, flags=None):
     shown = j.get('likelihood')
     is_read = bool(j.get('is_read'))
     adjusted = bool(is_read and raw is not None and shown is not None and int(raw) != int(shown))
+    haves = [dict(text=item, title=original) for (item, _), original in zip(have_chips, raw_haves) if item]
+    gaps = [dict(text=item, title=original) for (item, _), original in zip(gap_chips, raw_gaps) if item]
+    reason_source = (f"have: {', '.join(item['text'] for item in haves)}; gaps: "
+                     f"{', '.join(item['text'] for item in gaps)}") if parsed_details else first
     return {'raw': raw if is_read else None, 'shown': shown, 'adjusted': adjusted, 'verdict': verdict,
-            'haves': haves[:8], 'gaps': gaps[:8], 'red_flags': red[:5],
-            'details': '; '.join(reasons[:5])}
+            'reason_line': _short_reason(reason_source, limit=118),
+            'haves': haves, 'gaps': gaps, 'gap_tags': gap_tags,
+            'more_haves': max(0, len(haves) - 4), 'more_gaps': max(0, len(gaps) - 4),
+            'red_flags': red[:5], 'details': '; '.join(reasons[:5])}
 
 
 def _reviews_for(conn, ids):
@@ -275,8 +347,8 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
       <script type="application/json" id="studio-data">{data}</script>
       <div id="studio" hidden>
       <div id="jh-today">
-        <div class="coastal">{load('coast.svg')}<div><small id="jh-date"></small>
-        <h1 id="greeting">Today</h1><p id="jh-summary" class="jh-summary" data-has-parts="{1 if summary_html else 0}">{summary_html}<span id="jh-open"></span></p>
+        <div class="coastal" data-time-period="morning">{load('coast.svg')}<div><small id="jh-date"></small>
+        <h1 id="greeting">Today</h1><p id="jh-welcome" class="jh-welcome"></p><p id="jh-summary" class="jh-summary" data-has-parts="{1 if summary_html else 0}">{summary_html}<span id="jh-open"></span></p>
         <div class="hero-actions"><a class="jh-primary" href="#discover">Review matches →</a>{_read_all_btn(d)}</div>
         <div id="dg-progress" class="dg-prog" role="status" aria-live="polite" hidden></div>
         <div id="hero-notify" class="hero-notify"{' hidden' if counts['ready_submit'] else ''}><label class="rs-pref"><input type="checkbox" data-notify> Notify me when a form is ready</label></div></div></div>

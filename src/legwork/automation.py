@@ -13,7 +13,7 @@ Two kinds of runner:
 """
 import csv, datetime as dt, io, os, re, sqlite3, subprocess, sys, threading
 
-from . import paths
+from . import compat, paths
 
 TASK_NAME = "Legwork Daily"  # the Windows Task `legwork schedule --install` creates; next release removes the prior name
 
@@ -159,7 +159,9 @@ def backfill(c):
     if log_path.exists():
         with open(log_path, encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        for m in re.finditer(r"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (?:Legwork|Legwork) daily run start(.*?)(?=\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] (?:Legwork|Legwork) daily run start|\Z)", text, re.S):
+        prefix = rf"(?:Legwork|{re.escape(compat.LEGACY_RUN_PREFIX)})"
+        marker = rf"\[(\d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d)\] {prefix} daily run start"
+        for m in re.finditer(marker + rf"(.*?)(?={marker}|\Z)", text, re.S):
             started = m.group(1).replace(" ", "T"); body = m.group(2)
             sc = re.search(r"Scored (\d+) \((\d+) new\) · (\d+) above bar", body)
             stale = re.search(r"falling back to newest seed (seed_[\d-]+\.json)", body)

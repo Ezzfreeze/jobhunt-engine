@@ -38,14 +38,19 @@ def test_reap_stale_ai_task_older_than_configured_cap(demo, monkeypatch):
         "VALUES (NULL, 'sweep:browser_read', 'doing', 'with claude - claude attach deadbeef', ?, ?)",
         (old, old),
     ).lastrowid
+    queued = db.enqueue_task(demo.c, None, "sweep:gmail")
     demo.c.commit()
 
     monkeypatch.setattr(dispatch, "STUCK_TASK_MINUTES", 45, raising=False)
-    cleared = dispatch.reap_stuck_tasks(demo.c, now_dt=now)
+    calls, runner = _fake_claude(monkeypatch)
+    monkeypatch.setattr(dispatch, "conn", db.connect)
+    result = dispatch.poll_once(now_dt=now, runner=runner)
 
     row = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
     log = demo.c.execute("SELECT status, note FROM runs WHERE automation='browser_read'").fetchone()
-    assert cleared == [tid]
+    assert result["state"] == "dispatched"
+    assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (queued,)).fetchone()[0] == "doing"
+    assert calls and calls[-1][0][calls[-1][0].index("-n") + 1] == "Legwork: gmail sweep"
     assert row["status"] == "failed"
     assert row["result"] == "Stuck task cleared: AI session ended without reporting back"
     assert tuple(log) == ("failed", "Stuck task cleared: AI session ended without reporting back")
@@ -65,11 +70,13 @@ def test_reap_stuck_task_detects_dead_worker_process(demo, monkeypatch):
             return 1
 
     monkeypatch.setitem(dispatch._popen, tid, DeadWorker())
-    assert dispatch.reap_stuck_tasks(demo.c, now_dt=now) == [tid]
+    monkeypatch.setattr(dispatch, "conn", db.connect)
+    dispatch.poll_once(now_dt=now, runner=lambda *args, **kwargs: types.SimpleNamespace(
+        returncode=0, stdout="Started background session 1a2b3c4d", stderr=""))
     task = demo.c.execute("SELECT status, result FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()
     assert task["status"] == "failed"
     assert "AI session ended without reporting back" in task["result"]
-    monkeypatch.delitem(dispatch._popen, tid)
+    assert tid not in dispatch._popen
 
 
 def test_reap_does_not_clear_recent_task(demo, monkeypatch):
@@ -81,17 +88,23 @@ def test_reap_does_not_clear_recent_task(demo, monkeypatch):
     ).lastrowid
     demo.c.commit()
     monkeypatch.setattr(dispatch, "STUCK_TASK_MINUTES", 45, raising=False)
+    monkeypatch.setattr(dispatch, "conn", db.connect)
+    dispatch.poll_once(now_dt=now, runner=lambda *args, **kwargs: types.SimpleNamespace(
+        returncode=0, stdout="Started background session 1a2b3c4d", stderr=""))
 
-    assert dispatch.reap_stuck_tasks(demo.c, now_dt=now) == []
     assert demo.c.execute("SELECT status FROM agent_tasks WHERE task_id=?", (tid,)).fetchone()[0] == "doing"
 
 
 def test_backfill_recognizes_legacy_jobhunt_run_log(home, monkeypatch):
-    from legwork import paths
+    from legwork import compat, outcomes, paths
 
-    monkeypatch.setattr(automation, "LEGACY_RUN_PREFIX", "JobHunt")
+    monkeypatch.setattr(compat, "LEGACY_RUN_PREFIX", "JobHunt")
     log_path = paths.run_log()
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    db.init_db()
+    outcomes.conn()
+    c = db.connect()
+    automation.ensure_tables(c)
     log_path.write_text(
         "[2026-12-16 07:30:00] JobHunt daily run start\n"
         "Scored 4 (1 new) · 2 above bar\n",
@@ -116,7 +129,7 @@ def test_schedule_command_uses_venv_legwork_executable(monkeypatch, tmp_path):
     legwork.write_text("", encoding="utf-8")
     monkeypatch.setattr(ops.sys, "executable", str(python))
     monkeypatch.setattr(ops.sys, "platform", "win32")
-    monkeypatch.setattr(ops, "_cmd", lambda: [str(legwork), "run", "--log"])
+    monkeypatch.setattr(ops.shutil, "which", lambda name: "C:/other-python/Scripts/legwork.exe")
     calls = []
 
     def run(args, **kwargs):

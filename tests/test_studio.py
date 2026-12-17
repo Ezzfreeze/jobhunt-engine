@@ -69,7 +69,7 @@ def test_reason_panel_does_not_use_a_gap_dump_as_the_likelihood_explanation():
         "is_read": True,
     })
 
-    assert panel["verdict"] == "Strong operations planning; detailed controls"
+    assert panel["verdict"] == "Strong operations planning · no rail knowledge"
     assert "No direct experience" not in panel["verdict"]
 
 
@@ -82,14 +82,17 @@ def test_reason_panel_splits_parenthetical_desirable_tags_and_shortens_chips():
         "is_read": True,
     })
 
-    assert panel["haves"][0] == "Supervising contractor teams"
-    assert panel["haves"][1] == "Strong spreadsheets and operational systems"
-    assert len(panel["haves"]) <= 4
-    assert panel["gaps"][0] == "No railway signalling knowledge"
-    assert panel["gaps"][1] == "No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers"
-    assert panel["gaps"][2] == "No specific Airtable experience"
-    assert panel["gap_tags"] == ["desirable", "desirable"]
+    assert panel["haves"][0]["text"] == "Supervising contractor teams"
+    assert "Network Construction Supervisor" in panel["haves"][0]["title"]
+    assert panel["haves"][1]["text"] == "Strong spreadsheets and operational systems"
+    assert len(panel["haves"]) == 3
+    assert panel["gaps"][0]["text"] == "No railway signalling knowledge"
+    assert panel["gaps"][1]["text"] == "No direct experience with rail-specific RISQS audits or Sentinel coordination/handovers"
+    assert panel["gaps"][2]["text"] == "No specific Airtable experience"
+    assert panel["gap_tags"] == ["desirable", "", "desirable"]
+    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
     assert panel["more_haves"] == 0 and panel["more_gaps"] == 0
+    assert panel["reason_line"] == "Supervising contractor teams · No railway signalling knowledge"
 
 
 def test_studio_cards_respect_advert_reads_and_offer_not_for_me():
@@ -111,9 +114,10 @@ def test_dashboard_contains_live_local_time_hero_and_reader_styles(chat_server):
     js = resource("studio.js").read_text(encoding="utf-8")
     css = resource("studio.css").read_text(encoding="utf-8")
     assert "Late one - the board will still be here in the morning" in js
-    assert "setTimeout(updateHeroAtNextHour" in js
+    assert "Late night" in js and "Good ' + period" in js
+    assert "setTimeout(() => {" in js and "updateHeroAtNextHour();" in js
     assert "prefers-reduced-motion" in css
-    assert ".jh-more-toggle" in js and '"+" + (items.length - visible)' in js
+    assert ".jh-more-toggle" in js and "items.length - limit" in js
     assert ".jh-gap-tag" in css
 
     client = chat_server(chat_on=False)
