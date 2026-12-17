@@ -27,7 +27,7 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 import = ["pypdf>=4.0"]
-dev = ["pytest>=8", "pillow>=10"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "pillow>=10"]
 all = ["mcp>=1.2", "pypdf>=4.0"]
 
 [project.scripts]
@@ -45,3 +45,4 @@ legwork = ["resources/*", "resources/brand/*", "resources/help/*", "resources/cv
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 300
