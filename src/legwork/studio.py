@@ -160,45 +160,9 @@ def _split_list(text):
     return out
 
 
-def _clean_chip(item, limit=90):
-    """Remove trailing evidence, extract a desirable marker, and wrap at a word boundary."""
-    item = str(item or '').strip()
-    tag = ""
-    desirable = re.search(r"\s+\(desirable(?:,[^()]*)?\)\s*$", item, re.I)
-    if desirable:
-        tag = "desirable"
-        item = item[:desirable.start()].rstrip()
-    # Parenthetical examples are useful evidence, but they belong in the title/details.
-    item = re.sub(r"\s+\([^()]*\)\s*$", "", item).rstrip(" ,;.")
-    if re.match(r"(?i)^none obvious$", item):
-        item = "No specific gaps identified"
-    if len(item) > limit:
-        shortened = item[:limit - 1]
-        boundary = shortened.rfind(" ")
-        if boundary >= limit // 2:
-            shortened = shortened[:boundary]
-        item = shortened.rstrip(" ,;:-") + "…"
-    return item, tag
-
-
-def _short_reason(text, limit=118):
-    """Keep the leading strength, then the most informative gap in one short line."""
+def _cut(text, limit):
+    """Shorten at a word boundary with an ellipsis; never mid-word."""
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    text = _READ_PREFIX_RE.sub("", text)
-    if not text:
-        return ""
-    # Raw likelihood reasons often concatenate 'have' and 'gaps'; use the left-most strength
-    # and the first actual gap only, never the gap dump or trailing advert explanation.
-    have_match = re.search(r"\bhave:\s*(.*?)(?:;\s*gaps:|\bgaps:)\s*(.*)$", text, re.I)
-    if have_match:
-        strength = _split_list(have_match.group(1))
-        gap = _split_list(have_match.group(2))
-        candidates = [_clean_chip(items[0])[0] if items else "" for items in (strength, gap)]
-        text = candidates[0] or "relevant experience"
-        if candidates[1]:
-            text += " · " + candidates[1]
-    else:
-        text = _first_sentence(text, limit=limit)
     if len(text) <= limit:
         return text
     short = text[:limit - 1]
@@ -206,6 +170,63 @@ def _short_reason(text, limit=118):
     if boundary >= limit // 2:
         short = short[:boundary]
     return short.rstrip(" ,;:-") + "…"
+
+
+def _trailing_paren(text):
+    """(text without its trailing (...) clause, the clause) - nested brackets are respected."""
+    if not text.endswith(")"):
+        return text, ""
+    depth = 0
+    for index in range(len(text) - 1, -1, -1):
+        if text[index] == ")":
+            depth += 1
+        elif text[index] == "(":
+            depth -= 1
+            if depth == 0:
+                return text[:index].rstrip(), text[index + 1:-1].strip()
+    return text, ""
+
+
+def _clean_chip(item, limit=70):
+    """One fit line for the reader: (short text, 'desirable' or '', evidence).
+
+    Trailing bracketed evidence ('(Excel, SQL...)') moves out of the line into ``evidence``;
+    a '(desirable, ...)' note becomes the tag instead of text. Presentation only."""
+    item = re.sub(r"\s+", " ", str(item or "")).strip()
+    tag, evidence = "", ""
+    body, note = _trailing_paren(item)
+    if note:
+        m = re.match(r"(?i)^desirable\b[\s,;:-]*(.*)$", note)
+        if m:
+            tag, evidence = "desirable", m.group(1).strip()
+        else:
+            evidence = note
+        item = body
+    item = item.rstrip(" ,;.")
+    if re.match(r"(?i)^none obvious$", item):
+        item = "No specific gaps identified"
+    return _cut(item, limit), tag, evidence
+
+
+def _short_reason(text, limit=110):
+    """One plain line: the leading strength, then the biggest must-have gap (a nice-to-have only if
+    there is no must-have). Never the raw gap dump or the trailing advert explanation."""
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    text = _READ_PREFIX_RE.sub("", text)
+    if not text:
+        return ""
+    have_match = re.search(r"\bhave:\s*(.*?)(?:;\s*gaps:|\bgaps:)\s*(.*)$", text, re.I)
+    if have_match:
+        strengths = [_clean_chip(x)[0] for x in _split_list(have_match.group(1))]
+        gaps = [_clean_chip(x) for x in _split_list(have_match.group(2))]
+        must = [g[0] for g in gaps if not g[1]]
+        gap = (must or [g[0] for g in gaps] or [""])[0]
+        text = (strengths or ["Relevant experience"])[0]
+        if gap:
+            text += " · " + gap
+    else:
+        text = _first_sentence(text, limit=limit)
+    return _cut(text, limit)
 
 
 def _json_list(raw):
@@ -270,11 +291,11 @@ def reason_panel(j, review=None, flags=None):
         if not red:
             red = _split_list(fm.group(1))
         verdict_src = verdict_src[:fm.start()]
-    verdict = _short_reason(verdict_src or first)
-    raw_haves, raw_gaps = haves, gaps
-    have_chips = [_clean_chip(item) for item in raw_haves]
-    gap_chips = [_clean_chip(item) for item in raw_gaps]
-    gap_tags = [tag for _, tag in gap_chips]
+    verdict = _short_reason(verdict_src or first, limit=118)
+    have_items = [(_clean_chip(item), item) for item in haves]
+    # Must-have gaps first, nice-to-haves after (stable within each group).
+    gap_items = sorted(((_clean_chip(item), item) for item in gaps), key=lambda pair: bool(pair[0][1]))
+    gap_tags = [chip[1] for chip, _ in gap_items]
     bd = j.get('breakdown') if isinstance(j.get('breakdown'), dict) else {}
     if raw is None and bd.get('likelihood') is not None:
         try:
@@ -284,14 +305,17 @@ def reason_panel(j, review=None, flags=None):
     shown = j.get('likelihood')
     is_read = bool(j.get('is_read'))
     adjusted = bool(is_read and raw is not None and shown is not None and int(raw) != int(shown))
-    haves = [dict(text=item, title=original) for (item, _), original in zip(have_chips, raw_haves) if item]
-    gaps = [dict(text=item, title=original) for (item, _), original in zip(gap_chips, raw_gaps) if item]
-    reason_source = (f"have: {', '.join(item['text'] for item in haves)}; gaps: "
-                     f"{', '.join(item['text'] for item in gaps)}") if parsed_details else first
+    def view(pairs):
+        return [dict(text=text, title=original, evidence=evidence, desirable=bool(tag))
+                for (text, tag, evidence), original in pairs if text]
+    haves, gaps = view(have_items), view(gap_items)
+    gap_tags = [("desirable" if g["desirable"] else "") for g in gaps]
+    reason_source = (f"have: {', '.join(item['title'] for item in haves)}; gaps: "
+                     f"{', '.join(item['title'] for item in gaps)}") if parsed_details or haves or gaps else first
     return {'raw': raw if is_read else None, 'shown': shown, 'adjusted': adjusted, 'verdict': verdict,
-            'reason_line': _short_reason(reason_source, limit=118),
+            'reason_line': _short_reason(reason_source, limit=110),
             'haves': haves, 'gaps': gaps, 'gap_tags': gap_tags,
-            'more_haves': max(0, len(haves) - 4), 'more_gaps': max(0, len(gaps) - 4),
+            'more_haves': max(0, len(haves) - 3), 'more_gaps': max(0, len(gaps) - 3),
             'red_flags': red[:5], 'details': '; '.join(reasons[:5])}
 
 
@@ -377,7 +401,9 @@ def dashboard(listed, apps, saved, compact_pay, candidate='', prefs=None, conn=N
         {_holdback_teaser(prefs=prefs, c=conn)}
       </div>
       <div id="jh-discover" hidden><div class="jh-line"><h1>Discover</h1><button class="btn" id="compact" hidden>Table view</button></div>
-      <div id="filter-host"></div><div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>
+      <div class="discover-toolbar"><div class="discover-toolbar-main"><span class="discover-count" id="discover-count" aria-live="polite"></span><div id="filter-host"></div></div>
+      <div class="discover-quickfilters" role="group" aria-label="Quick filters"></div></div>
+      <div class="jh-box reader"><div id="match-list"></div><div id="job-reader"></div></div></div>
       <div id="jh-pipeline" hidden><div class="jh-line"><h1>My pipeline</h1><a class="jh-primary" href="#discover">+ Discover roles</a></div>
       <p>Move cards to record progress. Nothing is sent to an employer.</p><div id="lanes"></div></div>
       <dialog id="stage-editor"><form method="dialog"><button class="btn" aria-label="Close" style="float:right">×</button></form><div id="stage-body"></div></dialog>

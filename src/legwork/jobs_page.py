@@ -337,7 +337,8 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
   {block_button}</span></td></tr>""")
 
     filters = [("all", "All"), ("dream", "Dream"), ("stopgap", "Stop-gap"), ("remote", "Remote"), ("hybrid", "Hybrid"),
-               ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh"), ("flagged", f"Flagged ({len(flagged_rows) + len(hidden_feedback)})")]
+               ("pay", f"£{prefs['salary']['floor'] // 1000}k+"), ("fresh", "Fresh"),
+               ("flagged", f"Flagged ({len(flagged_rows) + len(hidden_feedback)})")]
     ronly = ""
     if reads is not None:
         read_n = sum(1 for j in listed if is_read(j))
@@ -355,7 +356,7 @@ def build(scored, prefs, state, apps, today=None, reads=None, ask_ai=False, save
     acts_w = 240 if ask_ai else 200   # CV + cover + apply + "Not for me" (+ "Ask AI about this job")
     open_panel = f"""<section class="panel">
  <div class="ph"><h2>Open roles</h2><span class="sub" id="cnt">{len(listed)} above the bar ({bar}+)</span>
-  <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
+  <div class="tools">{ronly}<input id="q" class="search" type="search" placeholder="Search roles" autocomplete="off"><span class="seg-group fg">{fhtml}</span></div></div>
  <table class="t fixed two jobs"><colgroup><col style="width:112px"><col><col style="width:210px"><col style="width:104px"><col style="width:{acts_w}px"></colgroup>
  <thead><tr><th class="r" title="Likelihood of getting an interview">Likely</th><th>Role · company · why</th><th class="r" title="The factors used to rank roles; not a separate score">Ranking factors</th><th class="r">Pay</th><th class="r" title="draft CV · prepare application · open advert">Actions</th></tr></thead>
  <tbody>{''.join(rows) or '<tr><td colspan=5 class="empty">Nothing above the bar right now - run a harvest from Automations.</td></tr>'}</tbody></table>
