@@ -39,21 +39,81 @@ APPS = [
     (12, 3, "LinkedIn Easy Apply", None, 0), (6, 3, "company site", "rejected", 1),
     (7, 2, "LinkedIn Easy Apply", None, 0),
 ]
-# advert reads (likelihood overrides) for a few board rows: seed index -> (like, reason, haves, gaps)
+# Fictional, deterministic advert reads: seed index -> (likelihood, CV-backed haves, gaps).
+# Indices 31 and 33 stay unread to demonstrate the estimate state on Discover.
 READS = {
-    0: (72, "Process mapping + SOPs + automation are the whole job; logistics domain matches", "process mapping;SOPs;automation;logistics", "OTC finance"),
-    8: (70, "Supply-chain process analyst in a WMS-heavy site - years in exactly this", "WMS;process mapping;supply chain", "SAP"),
-    14: (55, "Power Platform automation; has Power Automate, lighter on Power Apps", "power automate;sharepoint;requirements", "power apps depth"),
-    6: (18, "Degree + 5 yrs SaaS BA asked; London on-site", "requirements", "degree;5+ yrs;on-site London"),
-    7: (15, "Senior analytics engineering stack (Snowflake/dbt)", "sql", "snowflake;dbt;5+ yrs"),
+    0: (86, ("process mapping", "SOPs", "BPMN", "Power BI"), ()),
+    1: (83, ("process mapping", "SOPs", "Power BI", "BPMN"), ()),
+    2: (80, ("Power BI", "SQL", "data reconciliation", "Excel"), ()),
+    3: (78, ("Power BI", "reporting", "document control"), ()),
+    4: (64, ("process mapping", "continuous improvement", "KPI reporting"), ("OEE experience",)),
+    5: (75, ("Power BI", "SQL", "data reconciliation", "Excel"), ()),
+    6: (18, ("requirements", "process mapping", "Excel"), ("degree", "5+ years of SaaS business-analysis experience")),
+    7: (41, ("SQL", "Python", "Power BI"), ("Snowflake", "dbt", "quantitative degree")),
+    8: (84, ("process mapping", "SOPs", "BPMN", "WMS"), ()),
+    9: (64, ("document control", "ISO 9001", "change control"), ()),
+    10: (75, ("Power BI", "reporting", "document control"), ()),
+    11: (72, ("requirements", "SQL", "process mapping"), ("UAT experience",)),
+    12: (72, ("Excel", "SQL", "Power BI", "reporting automation"), ()),
+    13: (77, ("process mapping", "SOPs", "Power BI", "automation"), ()),
+    14: (80, ("Power Automate", "Python", "process mapping"), ("Power Apps experience",)),
+    15: (41, ("shift leadership", "process mapping", "SOPs"), ("10+ years of business-analysis experience",)),
+    16: (83, ("shift leadership", "SOPs", "WMS", "health and safety"), ()),
+    17: (81, ("shift leadership", "SOPs", "WMS", "health and safety"), ()),
+    18: (65, ("shift leadership", "SOPs", "WMS", "health and safety"), ("night-shift availability",)),
+    19: (64, ("WMS", "Excel", "KPI reporting"), ("route-planning experience",)),
+    20: (74, ("shift leadership", "WMS", "SOPs", "health and safety"), ()),
+    21: (68, ("shift leadership", "health and safety", "SOPs", "Lean Six Sigma Yellow Belt"), ("OEE experience",)),
+    22: (41, ("shift leadership", "health and safety", "SOPs"), ("SMSTS", "CSCS")),
+    23: (78, ("WMS", "Excel", "reporting"), ()),
+    24: (41, ("shift leadership", "WMS", "process improvement"), ("Swindon commute", "400-person distribution-centre management")),
+    25: (74, ("ISO 9001", "audits", "health and safety"), ()),
+    26: (41, ("distribution operations", "WMS", "stock counts"), ("Class 1 HGV licence", "CPC")),
+    27: (72, ("shift leadership", "KPI reporting", "process improvement", "health and safety"), ()),
+    28: (80, ("Power BI", "SQL", "data reconciliation", "Excel"), ()),
+    29: (48, ("continuous improvement", "Lean Six Sigma Yellow Belt", "process mapping"),
+          ("Black Belt", "8+ years of experience", "degree")),
+    30: (84, ("process mapping", "SOPs", "BPMN", "Power BI"), ()),
+    34: (70, ("Power BI", "SQL", "data reconciliation", "reporting automation"), ("DAX", "data modelling")),
+    35: (80, ("process mapping", "change control", "requirements", "SOPs"), ()),
+    36: (80, ("Power BI", "SQL", "WMS", "stock counts"), ()),
+    37: (64, ("process mapping", "BPMN", "SOPs", "Power BI"), ()),
+    38: (77, ("requirements", "process mapping", "Excel"), ("UAT experience",)),
+    39: (79, ("Power BI", "SQL", "data reconciliation", "Excel"), ()),
+    40: (66, ("shift leadership", "SOPs", "WMS", "health and safety"), ("night-shift availability",)),
+    41: (83, ("shift leadership", "health and safety", "WMS", "SOPs"), ()),
+    42: (72, ("Excel", "KPI reporting", "WMS"), ("production-planning experience",)),
+    43: (70, ("IOSH Managing Safely", "health and safety", "audits", "risk assessments"), ()),
+    44: (75, ("WMS", "stock counts", "shift leadership", "SOPs"), ()),
+    45: (41, ("process mapping", "SOPs", "BPMN"), ("regular on-site work in Manchester",)),
 }
 # Fictional run history. No jobspy row: the demo home has JobSpy switched off (it is opt-in).
 RUNS = [("daily_scan", "schedule"), ("gmail", "claude session"),
         ("reed", "claude session"), ("indeed", "claude session"), ("alerts", "claude session")]
 
 
-def build(home=None, quiet=True):
-    """Build the fictional demo into `home` (default ~/.legwork-demo) and point LEGWORK_HOME at it."""
+def _seed_read(c, jid, description, result, read_at):
+    """Store one fictional advert read the way the reader does (advert cache + review + advert_reads row).
+    Kept here so the demo never changes how real reads are saved."""
+    import json as _json
+    from . import advert_read, rescore_db
+    advert_read._cache_put(c, jid, advert_read.Fetched(text=description, origin="harvested", status="ok"))
+    pre = c.execute("SELECT score FROM jobs WHERE job_id=?", (jid,)).fetchone()[0]
+    rescore_db.add(c, [jid, str(result["likelihood"]), f"auto-read (demo): {result['reason']}",
+                       "--haves=" + ";".join(result["haves"]), "--gaps=" + ";".join(result["gaps"][:8])])
+    c.execute("INSERT OR REPLACE INTO advert_reads VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (jid, "auto-read:demo", "demo", result["likelihood"], result["reason"],
+               _json.dumps(result["essential_missing"]), _json.dumps(result["red_flags"]),
+               _json.dumps(result["dropped_haves"]), result["salary_found"], result["workstyle_found"],
+               result["closing_date"], pre, None, read_at))
+    c.commit()
+
+
+def build(home=None, quiet=True, seed_reads=True):
+    """Build the fictional demo into `home` (default ~/.legwork-demo) and point LEGWORK_HOME at it.
+
+    ``seed_reads=False`` leaves a fresh board for tests and demo workflows that exercise unread roles.
+    """
     home = Path(home or DEFAULT_DEMO_HOME).expanduser()
     os.environ["LEGWORK_HOME"] = str(home)
     for name in ("preferences", "cv_content"):
@@ -85,15 +145,28 @@ def build(home=None, quiet=True):
     json.dump(seed, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
 
     import contextlib, io
-    from . import score, outcomes, automation, rescore_db, run_daily
+    from . import score, outcomes, automation, advert_read, rescore_db, run_daily
     hush = (lambda: contextlib.redirect_stdout(io.StringIO())) if quiet else contextlib.nullcontext
     with hush():
         run_daily.run(seed_only=tmp, auto_read=False)                          # creates DB + scores the board
     c = outcomes.conn()
+    advert_read.ensure_tables(c)
     ids = {j["url"]: score.job_id(j) for j in seed}
-    for idx, (like, reason, haves, gaps) in READS.items():
-        jid = ids[seed[idx]["url"]]
-        rescore_db.add(rescore_db.conn(), [jid, str(like), reason, f"--haves={haves}", f"--gaps={gaps}"])
+    for idx, (like, haves, gaps) in (READS.items() if seed_reads else ()):
+        job = seed[idx]
+        jid = ids[job["url"]]
+        description = job.get("description") or ""
+        reason = f"The advert matches the CV's {', '.join(haves[:2])}"
+        if gaps:
+            reason += f"; {gaps[0]} is not evidenced"
+        reason += "."
+        result = {
+            "likelihood": like, "haves": list(haves), "gaps": list(gaps),
+            "essential_missing": [], "dropped_haves": [], "reason": reason,
+            "red_flags": [], "salary_found": job.get("salary_text") or None,
+            "workstyle_found": job.get("remote") or None, "closing_date": None,
+        }
+        _seed_read(c, jid, description, result, day(0))
 
     rnd = random.Random(7)
     for idx, ago, method, kind, after in APPS:
@@ -127,7 +200,10 @@ def build(home=None, quiet=True):
     a.commit()
 
     with hush():
-        run_daily.run(seed_only=tmp, auto_read=False)                          # final rescore + report with reads/applications
+        rescore_db.rescore(c)                                                  # recompute all role rankings from the reads
+        c.execute("UPDATE advert_reads SET post_score=(SELECT score FROM jobs WHERE jobs.job_id=advert_reads.job_id)")
+        c.commit()
+        run_daily.run(seed_only=tmp, auto_read=False)                          # final report with reads/applications
     s = outcomes.compute(outcomes.conn())
     print(f"demo ready: {len(seed)} jobs, {s['total']} applications -> {DB}")
     return {"home": str(home), "jobs": len(seed), "applications": s["total"]}
