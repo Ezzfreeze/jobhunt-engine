@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Legwork Browser Companion",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Read and prepare job applications in your browser. You review and submit yourself.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzNRZZgIc4CxN5d+pXhDvHnBHPwzt6USoffZPEdQ/gCL84oNNfGdAjvInkxQ85haIeVxRD9gjr0mpCtKTG8x3ArJVw7EgjXk7bAO/5kgEEqzQy0+ptXjhomuJ+7I0GtUZ4+rOuDzisWogo5NfsBEAiSEso80h7KvPBx3dbi7RoJ0ekivqseM0x3xZdVY4ZiInCfeJCfgaZSNuXNY6p0hLmMvTGB04EfRjSQ9l+i+0NdA6He59QMRgBIOZn1QhTDYY/+i1tt12k79g/tX4bAmSsbYrEVq4K+yJp3OEcDiQraOmh1Ww8ufW2Q/lVZNaElglwyE5QPt2UboRBV1bNSm/wQIDAQAB",
   "externally_connectable": { "matches": ["http://127.0.0.1/*"] },

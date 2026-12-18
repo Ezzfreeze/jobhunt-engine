@@ -12,6 +12,10 @@ queued task in the user's AI:
 * **Codex / Gemini CLI / Antigravity** - run as a detached background process, output in
   ``<home>/data/worker_logs/``. They work through the Legwork MCP tools and the ``legwork`` CLI;
   without a browser they prepare materials only (tailored CV + answers), never the form.
+* **Any AI + the Legwork browser companion** - when the companion extension is connected and the worker has no
+  browser of its own (anything but Claude Code), an Apply hand-off runs :mod:`legwork.form_fill` in-process:
+  Legwork drives the companion (open, inspect, fill, upload the tailored CV, outline Submit) and the configured
+  model only maps the person's facts onto fields. The companion has no click or submit command.
 
 One task at a time (they may share a browser). After a failed hand-off we back off for
 ``BACKOFF_MINUTES`` and log each distinct failure once. Every hand-off, finish and failure is a
@@ -366,13 +370,53 @@ def apply_cfg(prefs=None) -> dict:
     return out
 
 
-def browser_worker_available(prefs=None) -> bool:
-    """Whether configured hand-offs use Claude Code's Chrome-capable runner."""
+def companion_available() -> bool:
+    """Whether the Legwork browser companion is connected (and not paused) to this process's bridge."""
     try:
-        key = worker_key(prefs=prefs)
-        return key == "claude" and bool(worker_exe(key))
+        from . import browser_bridge
+        st = browser_bridge.status()
+        return bool(st.get("connected") and not st.get("paused"))
     except Exception:
         return False
+
+
+def browser_worker_available(prefs=None) -> bool:
+    """Whether Apply hand-offs can fill a form: Claude Code's Chrome-capable runner, or any AI via the companion."""
+    try:
+        key = worker_key(prefs=prefs)
+        if key == "claude" and bool(worker_exe(key)):
+            return True
+    except Exception:
+        pass
+    return companion_available()
+
+
+def uses_companion_engine(key: str | None, exe: str | None, action: str | None) -> bool:
+    """Apply hand-offs go through Legwork's own form-fill engine when the worker has no browser of its own
+    (anything but Claude Code + Claude in Chrome) and the companion is connected."""
+    return action == "apply" and not (key == "claude" and exe) and companion_available()
+
+
+def _run_engine(task_id: int, job_id: str) -> None:
+    """Fill the form for one Apply task via the companion, then close the task (never submits)."""
+    try:
+        from . import form_fill
+        res = form_fill.fill_application(job_id, kind="job")
+        if res.get("ok") and not res.get("no_form"):
+            status_ = "ok"
+            msg = (f"filled {len(res.get('filled') or [])} field(s) in your browser, "
+                   f"{len(res.get('left_for_you') or [])} left for you - review and press Submit yourself")
+        elif res.get("ok"):
+            status_, msg = "warn", "opened the role in your browser - " + str(res.get("message") or "no form yet")
+        else:
+            status_, msg = "failed", "browser fill failed: " + str(res.get("error") or "unknown")
+    except Exception as exc:
+        status_, msg = "failed", f"browser fill failed: {exc}"
+    finish(task_id, status_, msg[:300])
+
+
+def _start_engine(task_id: int, job_id: str) -> None:
+    threading.Thread(target=_run_engine, args=(task_id, job_id), daemon=True).start()
 
 
 def waiting_status(c=None, prefs=None) -> dict:
@@ -595,6 +639,20 @@ def kick(dry_run: bool = False, force: bool = False, runner=None) -> dict:
         key = worker_key(task=rk)
         gw = gateway_spec(task=rk) if key == "claude" else None
         exe = worker_exe(key) if key else None
+        if uses_companion_engine(key, exe, task["action"]):
+            if dry_run:
+                return {"ok": True, "state": "dry-run", "worker": "legwork-companion", "task_id": task["task_id"]}
+            if not claim_task(c, task["task_id"]):
+                return {"ok": True, "state": "busy"}
+            c.execute("UPDATE agent_tasks SET result=?, updated_at=? WHERE task_id=? AND status='doing'",
+                      ("with the Legwork browser companion - filling the form in your browser", now(), task["task_id"]))
+            c.commit()
+            automation.log_run(c, rk, None, None, f"Handed to the Legwork browser companion - task #{task['task_id']}",
+                               "ok", "dashboard -> companion")
+            _fail.update(msg=None, at=None)
+            _start_engine(task["task_id"], task["job_id"])
+            return {"ok": True, "state": "dispatched", "worker": "legwork-companion", "ref": "companion",
+                    "hint": "filling in your browser", "task_id": task["task_id"]}
         if not key or not exe:
             return _failed(c, rk, "No AI tool found to hand tasks to (choose Claude Code, a Claude gateway, Codex, "
                                   "Gemini CLI or Antigravity in Automations -> AI & models) - task left queued")

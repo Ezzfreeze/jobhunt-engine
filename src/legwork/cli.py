@@ -482,6 +482,55 @@ def cmd_apply_log(a):
     return 0
 
 
+def cmd_fill(a):
+    """Ask the running dashboard (which hosts the browser companion bridge) to fill the form. Never submits."""
+    import json as _json
+    import urllib.error
+    import urllib.request
+    from . import browser_bridge
+    port = int(a.port or os.environ.get("LEGWORK_PORT", "8765"))
+    body = {"kind": "job" if a.job else "app", "id": str(a.app_id)}
+    if a.tab is not None:
+        body["tab_id"] = int(a.tab)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/cli/fill", data=_json.dumps(body).encode("utf-8"),
+                                 method="POST", headers={"Content-Type": "application/json",
+                                                         "Authorization": "Bearer " + browser_bridge.get_token()})
+    try:
+        with urllib.request.urlopen(req, timeout=400) as r:
+            res = _json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            res = _json.loads(exc.read() or b"{}")
+        except ValueError:
+            res = {"ok": False, "error": f"HTTP {exc.code}"}
+    except (urllib.error.URLError, OSError):
+        return _err(f"The Legwork dashboard isn't running on port {port} - start it (`legwork serve`) with the "
+                    "browser companion connected, then try again.")
+    if a.json:
+        _print_json(res)
+        return 0 if res.get("ok") else 1
+    if not res.get("ok"):
+        return _err(res.get("error") or "could not fill the form")
+    print(f"filling on {res.get('host') or '?'} (tab {res.get('tab_id')}): {res.get('page_url') or ''}")
+    if res.get("no_form"):
+        print(res.get("message"))
+        return 0
+    for f in res.get("filled") or []:
+        print(f"  filled  {f['label']}: {f['value']}  ({f['source']})")
+    for f in res.get("attached") or []:
+        print(f"  upload  {f['label']}: {f['filename']}")
+    for f in res.get("attach") or []:
+        print(f"  attach yourself  {f['label']}: {f['path']}  ({f['reason']})")
+    for f in res.get("left_for_you") or []:
+        print(f"  for you {f['label']} - {f['reason']}")
+    if res.get("note"):
+        print(res["note"])
+    print(f"Next page? Click Next in the form, then run: legwork fill {a.app_id}{' --job' if a.job else ''} "
+          f"--tab {res.get('tab_id')}")
+    print("Review every field and press Submit yourself - Legwork never submits.")
+    return 0
+
+
 def cmd_outcome(a):
     from . import tools
     res = tools.log_outcome(a.app_id, a.stage, a.date, a.source, a.ref, a.note)
@@ -1064,6 +1113,12 @@ def build_parser():
     p.add_argument("job_id"); p.add_argument("likelihood", type=int); p.add_argument("reason")
     p.add_argument("--haves", help="what you have, ';'-separated"); p.add_argument("--gaps", help="what you lack")
 
+    p = add("fill", cmd_fill, "Fill an application form in your browser via the companion (stops before Submit)")
+    p.add_argument("app_id", help="application id (from `legwork applications`); with --job, a board job id")
+    p.add_argument("--job", action="store_true", help="the id is a board job id (a Ready to apply role)")
+    p.add_argument("--tab", type=int, help="fill the current page of a tab Legwork opened (after you click Next)")
+    p.add_argument("--port", type=int, help="dashboard port (default $LEGWORK_PORT or 8765)")
+    p.add_argument("--json", action="store_true", help="print the raw result")
     p = add("apply-log", cmd_apply_log, "Record an application YOU submitted")
     p.add_argument("job_id", nargs="?", help="board job id (or use --title/--company)")
     p.add_argument("--title"); p.add_argument("--company"); p.add_argument("--url")

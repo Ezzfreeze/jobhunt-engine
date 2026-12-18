@@ -301,7 +301,7 @@ def test_content_script_contains_never_submit_and_password_gates():
     assert "case \"highlight_submit\"" in source
     background = (EXTENSION / "src" / "background.js").read_text(encoding="utf-8")
     assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
-    assert "active: false" in background and "state.openedTabs" in background
+    assert "const active = params.active === true;" in background and "state.openedTabs" in background
     assert "onMessageExternal" in background and "legwork-pair-start" in background
     assert "nativeHandshake" in background and "nativeMessaging" in background
     assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background
@@ -343,3 +343,15 @@ def test_every_pairing_page_sends_the_code_the_extension_requires():
         text = (src / name).read_text(encoding="utf-8")
         for call in re.findall(r"postMessage\(\{type:['\"]legwork-pair-start['\"][^}]*\}", text):
             assert "code" in call, (name, call)
+
+
+def test_native_disconnect_reads_last_error_and_handshake_skipped_when_paired():
+    background = (EXTENSION / "src" / "background.js").read_text(encoding="utf-8")
+    handler = background.split("port.onDisconnect.addListener(", 1)[1][:400]
+    assert "api.runtime.lastError" in handler
+    handshake = background.split("async function nativeHandshake()", 1)[1].split("connectNative(NATIVE_HOST)", 1)[0]
+    assert 'storageGet(["token"])' in handshake and "saved.token" in handshake
+    # every other callback-style API goes through a helper that reads lastError
+    assert "const err = api.runtime.lastError;" in background
+    for name in ("popup.js", "pair.js"):
+        assert "api.runtime.lastError" in (EXTENSION / "src" / name).read_text(encoding="utf-8")
