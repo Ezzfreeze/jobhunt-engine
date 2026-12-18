@@ -57,6 +57,7 @@ DEFAULTS = {
     "browser_sweeps_per_day": 3,   # max browser sweeps handed over per day (a new one only after the last finished)
     "failed_retry_days": 2,  # a failed fetch/read is tried again after this many days (not reread_days)
     "linkedin_guest_max": 60,  # LinkedIn public guest-endpoint requests per run; 0 disables
+    "linkedin_guest_cooldown_s": 600,  # after a rate-limit reply, wait this long and retry once; 0 = stop for the run
     "indeed_api_max": 0,       # Indeed reads via JobSpy's Indeed client, requests per run (max 40); 0 = off
     "browser_companion_max": 25,  # browser companion pages per run
     "triage_max": 300,          # title triage verdicts per day
@@ -313,10 +314,10 @@ def coverage(prefs=None, c=None) -> dict:
             url = str(r["url"] or "")
             host = (urllib.parse.urlsplit(url).hostname or "").lower()
             if host == "linkedin.com" or host.endswith(".linkedin.com"):
-                if guest_enabled:
-                    routes["linkedin_guest"] += 1
-                elif companion_ready:
+                if companion_ready:
                     routes["companion"] += 1
+                elif guest_enabled:
+                    routes["linkedin_guest"] += 1
                 else:
                     routes["needs_browser"] += 1
             elif _host_is_adzuna(url):
@@ -772,9 +773,18 @@ class LinkedInGuest:
         self.count = 0
         self.stopped = not self.limit
         self._logged_stop = False
+        try:
+            self.cooldown = max(0.0, float(rc.get("linkedin_guest_cooldown_s", 600)))
+        except (TypeError, ValueError):
+            self.cooldown = 600.0
+        self.paused = False      # rate-limited: no requests until resume()
+        self.resume_at = 0.0
+        self.cooled = False      # already had its one cool-down this run
 
     def fetch(self, job):
         jid = _extract_linkedin_job_id(job)
+        if self.paused and not self.stopped:
+            return Fetched(origin="linkedin-guest", status="needs_browser", note="rate-limited")
         if not jid or self.stopped or self.count >= self.limit:
             return Fetched(origin="linkedin-guest", status="needs_browser", note="LinkedIn guest read unavailable")
         if self.count:
@@ -790,8 +800,7 @@ class LinkedInGuest:
             })
         except urllib.error.HTTPError as exc:
             if exc.code in (429, 999):
-                self._stop(f"LinkedIn guest endpoint returned HTTP {exc.code}; stopping guest reads for this run")
-                return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {exc.code}")
+                return self._rate_limited(exc.code)
             if exc.code in (401, 403):
                 try:
                     error_body = exc.read(100_000).decode("utf-8", errors="replace")
@@ -806,8 +815,7 @@ class LinkedInGuest:
         except Exception as exc:
             return Fetched(origin="linkedin-guest", status="failed", note=f"LinkedIn guest fetch failed: {exc}"[:160])
         if status in (429, 999):
-            self._stop(f"LinkedIn guest endpoint returned HTTP {status}; stopping guest reads for this run")
-            return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {status}")
+            return self._rate_limited(status)
         if status >= 400:
             return Fetched(origin="linkedin-guest", status="needs_browser" if status in (401, 403) else "failed",
                            note=f"HTTP {status}")
@@ -823,11 +831,36 @@ class LinkedInGuest:
         note = "source=linkedin-guest" + (f"; apply={apply_url}" if apply_url else "")
         return Fetched(text=description, origin="linkedin-guest", status="ok", note=note, final_url=final_url)
 
+    def _rate_limited(self, code):
+        """First rate-limit reply: pause and let the run retry after a cool-down. A second one stops for the run."""
+        if self.cooldown > 0 and not self.cooled:
+            self.paused = True
+            self.resume_at = time.monotonic() + self.cooldown
+            self.log(f"LinkedIn guest endpoint returned HTTP {code}; pausing LinkedIn reads for "
+                     f"{int(self.cooldown // 60) or 1} min, then retrying once")
+            return Fetched(origin="linkedin-guest", status="needs_browser", note="rate-limited")
+        self._stop(f"LinkedIn guest endpoint returned HTTP {code}; stopping guest reads for this run")
+        return Fetched(origin="linkedin-guest", status="needs_browser", note=f"HTTP {code}")
+
+    def resume(self):
+        """Wait out the rest of the cool-down, then allow requests again (once per run)."""
+        if not self.paused or self.stopped:
+            return
+        wait = self.resume_at - time.monotonic()
+        if wait > 0:
+            self.sleep(wait)
+        self.paused, self.cooled = False, True
+
     def _stop(self, message):
         self.stopped = True
         if not self._logged_stop:
             self.log(message)
             self._logged_stop = True
+
+
+def _is_linkedin_url(url) -> bool:
+    host = (urllib.parse.urlsplit(str(url or "")).hostname or "").lower()
+    return host == "linkedin.com" or host.endswith(".linkedin.com")
 
 
 class BrowserCompanion:
@@ -1348,19 +1381,47 @@ def run(limit=None, job_id=None, provider=None, prefs=None, trigger="manual", ht
     companion_failures = 0
     guest_attempted = 0
     indeed_attempted = 0
+    deferred, retry_round = [], [False]
+
+    def _queue():
+        # LinkedIn adverts hit by a rate-limit reply wait until everything else is fetched, then get one
+        # retry after the cool-down (a burst from the morning search is the usual cause).
+        yield from wanted
+        if deferred and linkedin_guest.paused and not linkedin_guest.stopped:
+            log(f"Retrying {len(deferred)} LinkedIn advert(s) after the cool-down")
+            linkedin_guest.resume()
+            retry_round[0] = True
+            yield from list(deferred)
+
     try:
-        for idx, j in enumerate(wanted, 1):
+        for idx, j in enumerate(_queue(), 1):
             lbl = " — ".join(x for x in (str(j.get("company") or "").strip(), str(j.get("title") or "").strip()) if x)[:80]
             _progress_update(current=lbl)
             f = _cache_get(c, j["job_id"], rc)
             if f is None:
-                f = fetch_advert(j, rc, http, linkedin_guest=linkedin_guest, indeed_api=indeed_api)
+                companion_tried = False
+                # LinkedIn: when the person's own browser is paired, read there first (signed-in view,
+                # no guest-endpoint rate limits); the guest endpoint stays as the fallback.
+                if (companion is not None and companion_failures < 3 and _is_linkedin_url(j.get("url"))
+                        and len((j.get("description") or "").strip()) < int(rc["min_chars"])):
+                    companion_tried = True
+                    first = companion.fetch(j)
+                    if first.status == "ok":
+                        f = first
+                    else:
+                        companion_failures = 3 if companion.stopped else companion.failures
+                if f is None:
+                    f = fetch_advert(j, rc, http, linkedin_guest=linkedin_guest, indeed_api=indeed_api)
+                    if (f.origin == "linkedin-guest" and f.note == "rate-limited" and not retry_round[0]
+                            and (companion is None or companion_tried or companion_failures >= 3)):
+                        deferred.append(j)
+                        continue
                 if f.origin == "linkedin-guest":
                     guest_attempted += 1
                 elif f.origin == "indeed-api":
                     indeed_attempted += 1
                 if (f.status in ("needs_browser", "blocked") and companion is not None
-                        and companion_failures < 3):
+                        and not companion_tried and companion_failures < 3):
                     companion_fetched = companion.fetch(j)
                     if companion_fetched.status == "ok":
                         f = companion_fetched
