@@ -50,9 +50,16 @@ def user_dir() -> Path:
     return paths.home() / "cv_templates"
 
 
+_TEMPLATE_NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
+
+
 def _tdir(name: str) -> Path:
+    """Folder of a built-in or user template. Names are plain slugs only: anything else (path
+    separators, dots, '..') maps to a folder that never exists, so it can't escape the template dirs."""
     name = str(name)
-    if name.startswith(USER_PREFIX) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,60}", name):
+    if not _TEMPLATE_NAME_RE.fullmatch(name):
+        return TEMPLATES_DIR / "__invalid__"
+    if name.startswith(USER_PREFIX):
         return user_dir() / name
     return TEMPLATES_DIR / name
 

@@ -1,0 +1,15 @@
+# Docker build context for demo/container/Dockerfile (context = repo root).
+# Allowlist: only what the demo image needs. Everything else (tests, docs, extension/, .git,
+# build output, local data, editor files) never leaves the machine or enters the image.
+# Note: wrangler pipes the Dockerfile on stdin, so only this root .dockerignore applies.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!demo/container/guard.py
+!demo/container/start.sh
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.pytest_cache

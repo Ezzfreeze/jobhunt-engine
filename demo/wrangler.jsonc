@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "legwork-demo",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "demo.getlegwork.app", "custom_domain": true }
+  ],
+  "observability": { "enabled": true },
+
+  // One container image, built from this repo (build context = repo root, see ../.dockerignore).
+  "containers": [
+    {
+      "class_name": "LegworkDemo",
+      "image": "./container/Dockerfile",
+      "image_build_context": "..",
+      // basic = 1/4 vCPU, 1 GiB RAM, 4 GB disk: the smallest type with >= 1 GiB for the Python app.
+      "instance_type": "basic",
+      "max_instances": 2
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "DEMO", "class_name": "LegworkDemo" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["LegworkDemo"] }
+  ],
+
+  // 120 requests per minute per visitor IP (per Cloudflare location), enforced in the Worker.
+  "ratelimits": [
+    {
+      "name": "DEMO_RATE_LIMIT",
+      "namespace_id": "4170",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ]
+}
