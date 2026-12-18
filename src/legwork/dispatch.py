@@ -781,15 +781,34 @@ def finish(task_id, status: str, result: str = "", found=None, new=None, chain: 
         try:
             from . import advert_read
             backlog = len(advert_read.needs_browser_list(limit=0))
-            if backlog:
+            progress = _sweep_progress(c, t)
+            if backlog and progress:
                 advert_read.queue_browser_reads(backlog)
             else:
-                advert_read.stop_drain()   # 'Read all unread' is done
+                # Done, or the sweep read nothing (a login/verification wall): never relaunch straight away.
+                # Relaunching a blocked sweep looped one new AI session a minute on 17 Dec 2026.
+                advert_read.stop_drain()
+                if backlog:
+                    automation.log_run(c, run_key(t), 0, 0, "Browser sweep read nothing (blocked by a login or "
+                                       "verification check) - not repeating until the next scheduled sweep",
+                                       "warn", "ai")
         except Exception:
             pass
     if chain:
         kick_async()   # start the next queued task
     return {"ok": True, "task_id": int(task_id), "status": status}
+
+
+def _sweep_progress(c, task) -> int:
+    """How far this sweep shrank the browser backlog (backlog when it was queued minus backlog now)."""
+    try:
+        from . import advert_read
+        before = advert_read.sweep_backlog_at_queue()
+        if before is None:
+            return 1          # unknown (queued by an older version): keep the old behaviour once
+        return max(0, before - len(advert_read.needs_browser_list(limit=0)))
+    except Exception:
+        return 0
 
 
 def status() -> list[dict]:
