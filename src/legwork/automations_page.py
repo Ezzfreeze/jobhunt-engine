@@ -523,14 +523,29 @@ def build(snap, prefs=None):
         )
         pairing_button = ('<button type="button" class="btn sm" data-start-pair>Connect browser</button>'
                           if not companion_status.get("connected") else '<span class="quiet">Connected</span>')
+        if companion_status.get("paused"):
+            companion_status_text = f"Paused · last seen {e(last_seen_label)}. Legwork won't use this browser until you resume."
+        elif companion_status.get("connected"):
+            companion_status_text = (
+                f"Connected · last seen {e(last_seen_label)}. Legwork reads blocked adverts and fills "
+                "application forms in this browser. It never presses Submit."
+            )
+        elif not last_seen:
+            companion_status_text = "Not connected yet. Install the browser extension, then click Connect browser."
+        else:
+            companion_status_text = (
+                f"Not connected · last seen {e(last_seen_label)}. Open your browser with the extension "
+                "installed, then click Connect browser."
+            )
         companion_panel = (
             '<section class="panel" id="browser-companion"><div class="ph"><h2>Browser companion</h2>'
-            '<span class="sub">Read job adverts in your browser when a site blocks a direct read.</span><div class="tools">' + companion_badge + '</div></div>'
-            f'<div class="auto-session-bar"><span class="tx">Last seen: {e(last_seen_label)}. Add the companion from your browser store, then connect it here.</span>'
-            '<div class="acts">' + stores + pairing_button + '<button type="button" class="btn sm" data-copy-companion>Copy token</button>'
+            '<span class="sub">Reads job adverts and fills application forms in your browser. You always press Submit yourself.</span><div class="tools">' + companion_badge + '</div></div>'
+            f'<div class="auto-session-bar"><span class="tx">{companion_status_text}</span>'
+            '<div class="acts">' + stores + pairing_button +
             f'<label class="pf-tog"><input type="checkbox" data-companion-pause {"checked" if companion_status.get("paused") else ""}>Pause</label>'
             '<span class="ai-status" data-companion-note role="status"></span></div></div>'
             '<details class="keyrow"><summary>Advanced: manual setup</summary><p>Commands for development builds and troubleshooting.</p>'
+            '<button type="button" class="btn sm" data-copy-companion>Copy token</button>'
             '<code class="mono">python extension/build.py</code> · load the unpacked extension or use a store link above.</details></section>'
         )
     else:
