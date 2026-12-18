@@ -59,11 +59,40 @@ CSS = """
 #ready-submit .rs-pref{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray-900);margin:0}
 .hero-notify{display:inline-flex;margin-top:10px}
 .hero-notify .rs-pref{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--hero-muted,var(--gray-900));margin:0}
+.aq-fill-out{margin-top:10px;font-size:13px;line-height:1.45}
+.aq-fill-out:empty{display:none}
+#ready-submit .rs-item .aq-fill-out{flex-basis:100%}
+.aq-fill-out h4{margin:8px 0 4px;font-size:13px}
+.aq-fill-out ul{margin:0;padding-left:18px}
+.aq-fill-out .src{color:var(--gray-900);font-size:12px}
+.aq-fill-out .remind{font-weight:600;color:var(--green-700,#15803d)}
 .btn.queuebtn.on{background:var(--gray-200);color:var(--blue-900)}
 .btn.queuebtn.on svg{fill:currentColor}
 """
 
 JS = r"""
+(()=>{if(window.__lwFill)return;window.__lwFill=1;
+const tok=()=>(document.querySelector('meta[name="jh-token"]')||{}).content||'';
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+function render(out,r,btn){out.replaceChildren();
+ if(!r.ok){out.append(el('p',r.error||'Could not fill the form'));return}
+ if(r.no_form){out.append(el('p',r.message||'No form on this page yet'))}
+ if((r.filled||[]).length){out.append(el('h4','Filled ('+r.filled.length+')'));const ul=el('ul');
+  r.filled.forEach(f=>{const li=el('li');li.append(el('b',f.label+': '),document.createTextNode(f.value+' '),el('span','('+f.source+')','src'));ul.append(li)});out.append(ul)}
+ if((r.attached||[]).length){out.append(el('h4','Uploaded'));const ul=el('ul');r.attached.forEach(a=>ul.append(el('li',a.label+': '+a.filename)));out.append(ul)}
+ if((r.attach||[]).length){out.append(el('h4','Attach yourself'));const ul=el('ul');r.attach.forEach(a=>ul.append(el('li',a.label+': '+a.path+' ('+a.reason+')')));out.append(ul)}
+ if((r.left_for_you||[]).length){out.append(el('h4','Left for you ('+r.left_for_you.length+')'));const ul=el('ul');r.left_for_you.forEach(a=>ul.append(el('li',a.label+' - '+a.reason)));out.append(ul)}
+ if(r.note)out.append(el('p',r.note));
+ out.append(el('p','Check every field, then press Submit yourself - Legwork never submits.','remind'));
+ if(r.tab_id!=null&&btn){btn.dataset.tab=r.tab_id;btn.textContent='Fill this page'}}
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-fill]');if(!b)return;
+ const box=b.closest('.aq-item,.rs-item')||b.parentElement;let out=box.querySelector('.aq-fill-out');
+ if(!out){out=el('div',null,'aq-fill-out');box.append(out)}
+ b.disabled=true;const old=b.textContent;b.textContent='Filling…';
+ try{const body={action:'companion_fill',app_id:b.dataset.fill};if(b.dataset.tab)body.tab_id=Number(b.dataset.tab);
+  const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':tok()},body:JSON.stringify(body)}).then(x=>x.json());
+  b.textContent=old;render(out,r,b);if(r.ok&&!r.no_form)toast('Filled - check it and press Submit yourself')}
+ catch(e){b.textContent=old;toast('Could not reach the app')}finally{b.disabled=false}})})();
 (()=>{const host=document.getElementById('aq-ready');if(!host)return;
 const post=(data)=>fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
 let timer=null;
@@ -174,6 +203,14 @@ def _item(it: dict, extra: bool = False) -> str:
             rows.append(f'<div class="aq-ans"><div class="aq-q">{e(a.get("question"))}</div><div class="{cls}">{e(a.get("answer"))}</div>'
                         f'<button type="button" class="btn xs" data-aq="copy" data-text="{e(a.get("answer"))}">Copy</button></div>')
         out.append(f'<details><summary>Drafted answers ({len(it["answers"])})</summary>{"".join(rows)}</details>')
+    last = _last_fill(jid) if st == "ready" else None
+    if st == "ready" and companion_connected():
+        tab = last.get("tab_id") if last else None
+        tab_attr = f' data-tab="{int(tab)}"' if isinstance(tab, int) and not isinstance(tab, bool) else ""
+        btns.append(f'<button type="button" class="btn primary" data-fill="{e(jid)}"{tab_attr} '
+                    'title="Legwork fills the form in your browser with your facts and uploads your tailored CV. '
+                    'It stops before Submit.">' + ("Fill this page" if tab_attr else "Fill the form in my browser")
+                    + '</button>')
     if st == "ready":
         btns.append(f'<button type="button" class="btn applybtn" data-job="{e(jid)}" '
                     f'title="Legwork prepares the form — you review and press Submit yourself">Apply hand-off</button>')
@@ -182,8 +219,52 @@ def _item(it: dict, extra: bool = False) -> str:
     if st == "queued":
         btns.append(btn("prepare", "Prepare now"))
     btns.append(btn("remove", "Remove", "btn ghost"))
-    out.append('<div class="aq-btns">' + "".join(btns) + "</div></div></div>")
+    out.append('<div class="aq-btns">' + "".join(btns) + "</div>" + fill_result_html(last) + "</div></div>")
     return "".join(out)
+
+
+def companion_connected() -> bool:
+    try:
+        from . import browser_bridge
+        st = browser_bridge.status()
+        return bool(st.get("connected") and not st.get("paused"))
+    except Exception:
+        return False
+
+
+def _last_fill(job_id: str) -> dict | None:
+    try:
+        from . import form_fill
+        return form_fill.last_result(job_id)
+    except Exception:
+        return None
+
+
+def fill_result_html(res: dict | None) -> str:
+    """The last browser fill for a role: what was filled (with sources), uploads, and what is left."""
+    if not res or not res.get("ok"):
+        return '<div class="aq-fill-out"></div>'
+    out = []
+    if res.get("no_form"):
+        out.append(f'<p>{e(res.get("message") or "")}</p>')
+    filled = res.get("filled") or []
+    if filled:
+        out.append(f'<h4>Filled ({len(filled)})</h4><ul>' + "".join(
+            f'<li><b>{e(f.get("label"))}:</b> {e(f.get("value"))} <span class="src">({e(f.get("source"))})</span></li>'
+            for f in filled) + "</ul>")
+    if res.get("attached"):
+        out.append("<h4>Uploaded</h4><ul>" + "".join(f'<li>{e(a.get("label"))}: {e(a.get("filename"))}</li>'
+                                                    for a in res["attached"]) + "</ul>")
+    if res.get("attach"):
+        out.append("<h4>Attach yourself</h4><ul>" + "".join(f'<li>{e(a.get("label"))}: {e(a.get("path"))}</li>'
+                                                         for a in res["attach"]) + "</ul>")
+    left = res.get("left_for_you") or []
+    if left:
+        out.append(f"<h4>Left for you ({len(left)})</h4><ul>" + "".join(
+            f'<li>{e(a.get("label"))} - {e(a.get("reason"))}</li>' for a in left) + "</ul>")
+    if out and not res.get("no_form"):
+        out.append('<p class="remind">Check every field, then press Submit yourself - Legwork never submits.</p>')
+    return '<div class="aq-fill-out">' + "".join(out) + "</div>"
 
 
 def fragment(c=None) -> str:
@@ -254,9 +335,16 @@ def prepared_section(c=None) -> str:
             parts.append(f'<a class="btn" href="{advert_url}" target="_blank" rel="noopener">Open</a>')
         jid = str(app.get("job_id") or "")
         if jid:
+            if companion_connected():
+                last = _last_fill(jid) or {}
+                tab = last.get("tab_id")
+                tab_attr = f' data-tab="{int(tab)}"' if isinstance(tab, int) and not isinstance(tab, bool) else ""
+                parts.append(f'<button type="button" class="btn" data-fill="{e(jid)}"{tab_attr} title="After you click '
+                             'Next on the form, fill the new page. Legwork stops before Submit.">'
+                             + ("Fill this page" if tab_attr else "Fill the form in my browser") + '</button>')
             parts.append(f'<button type="button" class="btn primary" data-ready-action="applied" data-job="{e(jid)}">I submitted it</button>')
             parts.append(f'<button type="button" class="btn ghost" data-ready-action="not_applying" data-job="{e(jid)}">Not applying</button>')
-        parts.append('</div></article>')
+        parts.append('</div>' + (fill_result_html(_last_fill(jid)) if jid else '') + '</article>')
         cards.append("".join(parts))
     count = len(apps)
     msg = f'<p class="rs-warn" role="status">{e(waiting)}</p>' if waiting else ""

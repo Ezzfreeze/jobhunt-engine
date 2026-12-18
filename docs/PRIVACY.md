@@ -71,7 +71,9 @@ only whether alerts are on - never the password.
 ## No auto-submit, and no posting
 
 There is no tool that submits an application or contacts an employer. An optional approval-gated Apply hand-off
-can assist with form entry. Legwork prepares the form — you review and press Submit yourself.
+can assist with form entry. Legwork prepares the form — you review and press Submit yourself. With the browser
+companion connected, any AI Legwork supports (including local Ollama) fills the form in your browser and stops
+before Submit; without it, Claude Code can use Claude in Chrome, and other AIs prepare the materials.
 
 Legwork holds no GitHub token and makes no GitHub call. The chat panel can only **propose** changes, and
 you press Apply.
@@ -115,9 +117,9 @@ details are never sent from chat.
 
 The Legwork Browser Companion (Chrome, Edge, Firefox, Opera) connects your browser to the Legwork app on the same computer. It only works while that app is running and paired.
 
-- **What it handles:** when you ask Legwork to read an advert or prepare a form, it reads that tab's address, title and visible text, and the labels of form fields. Password fields are never read or filled. It keeps the local Legwork address, a pairing token and its on/paused state in the browser's own extension storage.
+- **What it handles:** when you ask Legwork to read an advert or prepare a form, it reads that tab's address, title and visible text, and the labels of form fields. Password fields are never read or filled. When it fills a form it uploads only the tailored CV (and cover letter) Legwork made for that application, from your Legwork CV folder. It keeps the local Legwork address, a pairing token and its on/paused state in the browser's own extension storage.
 - **Where it goes:** only to the Legwork app at `127.0.0.1` on your computer. The extension never contacts any other server. The app may then send advert or form text to the AI provider you chose (see above).
-- **What it never does:** submit an application (it fills fields and highlights Submit; you press it), track your browsing, collect history, show adverts, sell data, or load remote code.
+- **What it never does:** submit an application (it fills fields, uploads your tailored CV and highlights Submit; you press it), track your browsing, collect history, show adverts, sell data, or load remote code.
 - Pause it from its popup. Removing the extension deletes its stored settings.
 
 ## The boundary, in one line

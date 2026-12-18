@@ -77,7 +77,9 @@
     if (action === "open_tab") {
       const url = new URL(String(params.url || ""));
       if (!/^https?:$/.test(url.protocol)) return { ok: false, error: "Only HTTP(S) tabs can be opened." };
-      const tab = await callbackCall(api.tabs.create.bind(api.tabs), { url: url.href, active: false });
+      // Background by default (advert reads); the form-fill flow asks for a visible tab so the person sees it.
+      const active = params.active === true;
+      const tab = await callbackCall(api.tabs.create.bind(api.tabs), { url: url.href, active });
       if (Number.isInteger(tab.id)) state.openedTabs.add(tab.id);
       return { ok: true, tab: { id: tab.id, title: tab.title || "", url: tab.url || url.href } };
     }
@@ -104,7 +106,7 @@
     }
     const tabId = Number.isInteger(params.tab_id) ? params.tab_id : (await activeTab())?.id;
     if (!Number.isInteger(tabId)) return { ok: false, error: "No target tab." };
-    if (!["read_page", "inspect_form", "fill_fields", "highlight_submit"].includes(action)) {
+    if (!["read_page", "inspect_form", "fill_fields", "attach_file", "highlight_submit"].includes(action)) {
       return { ok: false, error: "Unsupported action." };
     }
     return contentCommand(tabId, action, params);

@@ -28,8 +28,20 @@ MAX_BODY_BYTES = 1_000_000
 MAX_WAIT_SECONDS = 25.0
 MAX_PAGE_CHARS = 30_000
 ALLOWED_ACTIONS = frozenset({
-    "ping", "list_tabs", "open_tab", "wait_tab", "close_tab", "read_page", "inspect_form", "fill_fields", "highlight_submit",
+    "ping", "list_tabs", "open_tab", "wait_tab", "close_tab", "read_page", "inspect_form", "fill_fields", "attach_file",
+    "highlight_submit",
 })
+# attach_file: only documents Legwork generated (CV / cover letter); the content script checks these again.
+ATTACH_EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".txt"})
+ATTACH_MIMES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
+    ".txt": "text/plain",
+}
+# The file travels bridge -> extension inside the poll response (base64, ~4/3 bigger); the extension's reply is
+# a few bytes, so MAX_BODY_BYTES (extension -> bridge) is unaffected. Keep uploads modest.
+MAX_ATTACH_BYTES = 5 * 1024 * 1024
 FORBIDDEN_SUBMIT_RE = re.compile(
     r"(?:submit|send\s+application|apply\s+now|confirm\s+application|"
     r"complete\s+application|finish\s+application|submit\s+application)", re.IGNORECASE
@@ -204,13 +216,17 @@ def _validate_command(action: str, params: dict[str, Any] | None) -> dict[str, A
         is_submit_target = bool(FORBIDDEN_SUBMIT_RE.search(action_text))
         return {"ok": False, "blocked": "human_submit_required"} if is_click_or_submit or is_submit_target else {"ok": False, "error": "unsupported_action"}
     safe_params = dict(params or {})
-    if action in {"read_page", "inspect_form", "fill_fields", "highlight_submit"}:
+    if action in {"read_page", "inspect_form", "fill_fields", "attach_file", "highlight_submit"}:
         target_url = safe_params.get("url")
         if target_url is not None and not _safe_url(str(target_url)):
             return {"ok": False, "blocked": "unsupported_scheme"}
     if action == "open_tab":
         if not _safe_url(str(safe_params.get("url", ""))):
             return {"ok": False, "blocked": "unsupported_scheme"}
+    if action == "attach_file":
+        problem = _attach_problem(safe_params)
+        if problem:
+            return {"ok": False, "error": problem}
     if action == "fill_fields":
         fields = safe_params.get("fields")
         if not isinstance(fields, list):
@@ -223,6 +239,39 @@ def _validate_command(action: str, params: dict[str, Any] | None) -> dict[str, A
             if _field_is_forbidden_target(field):
                 return {"ok": False, "blocked": "human_submit_required"}
     return {"ok": True, "params": safe_params}
+
+
+def _attach_problem(params: dict[str, Any]) -> str | None:
+    """Why an attach_file command is refused, or None when it is acceptable."""
+    import base64
+    import binascii
+    tab_id = params.get("tab_id")
+    if not isinstance(tab_id, int) or isinstance(tab_id, bool):
+        return "tab_id_required"
+    selector = params.get("selector")
+    if not isinstance(selector, str) or not selector.strip() or len(selector) > 1000:
+        return "selector_required"
+    if _field_is_forbidden_target({"selector": selector}):
+        return "human_submit_required"
+    filename = params.get("filename")
+    if (not isinstance(filename, str) or not filename or len(filename) > 120 or "/" in filename or "\\" in filename
+            or ".." in filename or ":" in filename or filename.startswith(".")):
+        return "bad_filename"
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in ATTACH_EXTENSIONS:
+        return "bad_filename"
+    if params.get("mime") != ATTACH_MIMES[ext]:
+        return "bad_mime"
+    data = params.get("data_b64")
+    if not isinstance(data, str) or not data or len(data) > (MAX_ATTACH_BYTES * 4) // 3 + 8:
+        return "file_too_large" if isinstance(data, str) and data else "data_required"
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        return "bad_data"
+    if not raw or len(raw) > MAX_ATTACH_BYTES:
+        return "file_too_large" if raw else "data_required"
+    return None
 
 
 def _sanitise_result(action: str, result: Any) -> Any:
@@ -352,6 +401,12 @@ def inspect_form(tab_id: int, timeout: float = 25.0) -> dict[str, Any]:
 
 def fill_form(tab_id: int, fields: list[dict[str, Any]], timeout: float = 25.0) -> dict[str, Any]:
     return enqueue_command("fill_fields", {"tab_id": int(tab_id), "fields": fields}, timeout=timeout)
+
+
+def attach_file(tab_id: int, selector: str, filename: str, mime: str, data_b64: str,
+                timeout: float = 25.0) -> dict[str, Any]:
+    return enqueue_command("attach_file", {"tab_id": int(tab_id), "selector": selector, "filename": filename,
+                                           "mime": mime, "data_b64": data_b64}, timeout=timeout)
 
 
 def highlight_submit(tab_id: int, timeout: float = 25.0) -> dict[str, Any]:

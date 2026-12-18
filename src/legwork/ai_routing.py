@@ -27,7 +27,7 @@ TASKS = (
     ("cv_design", "CV design", "Design CV layouts, colours and typography", ""),
     ("insights_wording", "Insights wording", "Polish wording of evidence-based suggestions", ""),
     ("chat", "Chat", "The dashboard Ask AI panel", "The chat panel"),
-    ("handoffs", "Apply / sweeps hand-offs", "Prepare applications and run dashboard hand-offs", "Chrome form-filling needs Claude Code or a Claude gateway"),
+    ("handoffs", "Apply / sweeps hand-offs", "Prepare applications and run dashboard hand-offs", "Any AI fills forms with the browser companion; without it, Claude Code + Chrome"),
 )
 TASK_KEYS = tuple(row[0] for row in TASKS)
 TASK_BY_KEY = {row[0]: row for row in TASKS}

@@ -24,7 +24,7 @@ A free job-search helper that runs on your own computer. It finds roles, reads t
 - **Actually reads the adverts.** It reads the whole advert, not just the title, and keeps expired and duplicate roles off your list.
 - **Tells you the truth about your chances.** Each role gets a plain "how likely is an interview" figure, with the reasons and the gaps. A 30% match is called a 30% match.
 - **Gets your paperwork ready.** A CV and a cover letter for each role, built only from facts in your own CV. It never invents experience, and it highlights anything it cannot trace back to you.
-- **Legwork prepares the form — you review and press Submit yourself.** It drafts answers from your facts; it never sends anything or contacts an employer for you.
+- **Legwork prepares the form — you review and press Submit yourself.** It drafts answers from your facts; it never sends anything or contacts an employer for you. With the browser companion connected, any AI Legwork supports (including local Ollama) fills the form in your browser, uploads your tailored CV and stops before Submit; without it, Claude Code can use Claude in Chrome, and other AIs prepare the materials.
 - **Keeps your data at home.** Your CV, your notes and your results stay on your computer.
 
 ## See it
@@ -163,6 +163,7 @@ The same workspace and practice pages in the other theme: [prep workspace, dark]
 | `legwork commute [--job <id>]` | What the commute check makes of the open roles (office days, distance, verdict) |
 | `legwork review <id> 65 "why" --haves "a;b" --gaps "c"` | Record your read of the full advert; it overrides keyword matching |
 | `legwork cv <id>` | Tailored CV as DOCX + PDF, built only from your facts |
+| `legwork fill <id> [--tab N]` | Fill the application form in your browser via the companion (stops before Submit) |
 | `legwork apply-log <id> --method "company site"` | Record an application you submitted |
 | `legwork outcome <app> interview --source gmail --ref <msg id>` | Log a reply, with its evidence |
 | `legwork prep <app>` / `legwork mock <app>` | Interview prep pack / practise with your AI as the interviewer |

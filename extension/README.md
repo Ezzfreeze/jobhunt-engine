@@ -1,6 +1,6 @@
 # Legwork Browser Companion
 
-A local-only MV3 companion for Chrome, Edge, Firefox and Opera. It lets Legwork's currently configured AI model read an open advert and prepare visible application fields in your browser. Password fields are never read or filled. Legwork does not submit applications: review every field and click Submit yourself. Safari is not currently built or supported.
+A local-only MV3 companion for Chrome, Edge, Firefox and Opera. It lets Legwork's currently configured AI model read an open advert and fill application forms in your browser. With the companion connected, any AI Legwork supports (including local Ollama) fills the form and stops before Submit; Legwork itself drives the extension and the AI only maps your facts to fields. Without it, Claude Code can use Claude in Chrome, and other AIs prepare the materials. Password fields are never read or filled. Legwork does not submit applications: review every field and click Submit yourself. Safari is not currently built or supported.
 
 ## Build
 
@@ -31,7 +31,11 @@ The extension restricts its bridge URL to HTTP on `127.0.0.1`; it cannot be poin
 
 When enabled for a developer build, the existing dashboard serves authenticated `/ext/*` routes on its loopback listener; no second bridge server or port is opened. The dashboard routes requests through the bridge's bearer-token, loopback-client, extension-origin, and request-size checks. The Automations page exposes connection status, install links and a pause control only while the companion is available.
 
-The advert reader uses only `open_tab` (background), `wait_tab`, `read_page`, and `close_tab` for fast reading. The bridge tracks opened tab IDs and refuses to close tabs it did not open. This read-only path never clicks, types, fills forms or submits. Other extension tools may prepare form fields, but the user must review and submit them.
+The advert reader uses only `open_tab` (background), `wait_tab`, `read_page`, and `close_tab` for fast reading. The bridge tracks opened tab IDs and refuses to close tabs it did not open. This read-only path never clicks, types, fills forms or submits.
+
+The form-fill path (`legwork.form_fill`, dashboard **Fill the form in my browser** / **Fill this page**, `legwork fill`) uses `open_tab` with `active: true` (the person sees the tab), `wait_tab`, `inspect_form`, `fill_fields`, `attach_file` and `highlight_submit`. `attach_file` uploads your tailored CV (and cover letter, where the form has its own upload) into a file input, including hidden inputs behind a drop zone: Legwork only sends files it generated for that application, from its CV folder, as PDF/DOCX/DOC/TXT up to 5 MB, and the content script checks the input's `accept` list. Nothing is clicked; the person reviews every field and presses Submit.
+
+Limits: the content script runs in the top document only (not `all_frames`), so forms embedded in an iframe (some Greenhouse, Lever, Workday or iCIMS embeds on an employer's careers page) are not seen. Open the form's own page (the iframe's address) and click **Fill this page** there. Custom widgets that are not real inputs (some dropdowns and upload zones) are listed for the person to complete.
 
 For store submission copy, image requirements, permission/privacy disclosures, screenshot guidance, and a manual submission checklist, see [STORE_LISTING.md](STORE_LISTING.md).
 

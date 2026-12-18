@@ -301,7 +301,7 @@ def test_content_script_contains_never_submit_and_password_gates():
     assert "case \"highlight_submit\"" in source
     background = (EXTENSION / "src" / "background.js").read_text(encoding="utf-8")
     assert 'bridge("/ext/control", { method: "POST", body: { paused } })' in background
-    assert "active: false" in background and "state.openedTabs" in background
+    assert "const active = params.active === true;" in background and "state.openedTabs" in background
     assert "onMessageExternal" in background and "legwork-pair-start" in background
     assert "nativeHandshake" in background and "nativeMessaging" in background
     assert 'action === "close_tab"' in background and 'action === "wait_tab"' in background

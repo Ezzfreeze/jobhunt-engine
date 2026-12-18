@@ -86,7 +86,7 @@ Prefer to do it manually? Use the CV and cover-letter buttons on a role, or `leg
 
 Back on **Today**, the **Ready to apply** card shows each prepared role with links to the CV, cover letter and advert, and the drafted answers (each has a **Copy** button). Check every line. Then either:
 
-- **Apply hand-off.** Legwork prepares the form — you review and press Submit yourself. With Claude Code it works in Chrome, and each browser action waits for your approval; with other AIs it only prepares the materials. If you haven't done the one-time trust step, do that first.
+- **Apply hand-off.** Legwork prepares the form — you review and press Submit yourself. With the **browser companion** connected, any AI Legwork supports (including a local Ollama model) fills the form in your own browser: press **Fill the form in my browser** on a Ready to apply role. Legwork opens the apply page, fills the obvious contact fields itself, asks your AI to match your facts to the other fields (every value cites its source), uploads your tailored CV, and outlines the Submit button. Questions it can't answer from your facts (salary, right to work, equality monitoring and the like) are left for you and listed. On a multi-page form, click Next yourself, then **Fill this page**. It never clicks Submit. Without the companion, Claude Code can use Claude in Chrome (each browser action waits for your approval), and other AIs prepare the materials. If you haven't done the one-time trust step, do that first. From a terminal: `legwork fill <id> [--tab N]`.
 - Or apply by hand using the materials.
 
 When you have really submitted, press **Mark applied**. That only records it. If you applied some other way, `legwork apply-log <job_id> --method "company site"` does the same.

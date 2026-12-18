@@ -50,13 +50,54 @@
     clone.querySelectorAll("script, style, noscript, svg, iframe, canvas, input, textarea, select, button").forEach((el) => el.remove());
     return { ok: true, url: location.href, title: document.title, text: (clone.innerText || clone.textContent || "").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_PAGE_CHARS) };
   }
+  const isFileInput = (el) => el instanceof HTMLInputElement && el.type.toLowerCase() === "file";
   function inspectForm() {
-    const fields = Array.from(document.querySelectorAll("input, textarea, select")).filter((el) => isVisible(el) && !isPassword(el)).map((el) => ({
+    // File inputs are listed even when hidden: many application systems hide the real input behind a drop zone.
+    const fields = Array.from(document.querySelectorAll("input, textarea, select"))
+      .filter((el) => (isVisible(el) || isFileInput(el)) && !isPassword(el)).map((el) => ({
       label: fieldLabel(el), tag: el.localName, type: el.type || el.localName,
-      name: el.name || "", selector: selectorFor(el),
+      name: el.name || "", selector: selectorFor(el), required: Boolean(el.required),
+      accept: isFileInput(el) ? (el.getAttribute("accept") || "") : "",
       options: el instanceof HTMLSelectElement ? Array.from(el.options).filter((o) => !o.disabled).map((o) => ({ label: o.text.trim(), value: o.value })) : []
     }));
     return { ok: true, url: location.href, fields };
+  }
+  const ATTACH_EXT = [".pdf", ".docx", ".doc", ".txt"];
+  const ATTACH_MIME = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword", "text/plain"];
+  const MAX_ATTACH_BYTES = 5 * 1024 * 1024;
+  function acceptAllows(accept, filename, mime) {
+    const rules = String(accept || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (!rules.length) return true;
+    const name = filename.toLowerCase();
+    return rules.some((rule) => rule.startsWith(".") ? name.endsWith(rule)
+      : rule.endsWith("/*") ? mime.startsWith(rule.slice(0, -1)) : rule === mime);
+  }
+  // Puts a file Legwork generated (the tailored CV / cover letter) into a file input. Never clicks anything.
+  function attachFile(params) {
+    const selector = String(params.selector || "");
+    const filename = String(params.filename || "");
+    const mime = String(params.mime || "").toLowerCase();
+    let el;
+    try { el = selector ? document.querySelector(selector) : null; } catch (_) { el = null; }
+    if (!isFileInput(el)) return { ok: false, selector, error: "not_a_file_input" };
+    if (isSubmitLike(el)) return { ok: false, selector, blocked: "human_submit_required" };
+    if (/[\/]/.test(filename) || !ATTACH_EXT.some((ext) => filename.toLowerCase().endsWith(ext))) return { ok: false, selector, error: "bad_filename" };
+    if (!ATTACH_MIME.includes(mime)) return { ok: false, selector, error: "bad_mime" };
+    if (!acceptAllows(el.getAttribute("accept"), filename, mime)) return { ok: false, selector, error: "accept_mismatch", accept: el.getAttribute("accept") || "" };
+    let bytes;
+    try {
+      const raw = atob(String(params.data_b64 || ""));
+      bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    } catch (_) { return { ok: false, selector, error: "bad_data" }; }
+    if (!bytes.length || bytes.length > MAX_ATTACH_BYTES) return { ok: false, selector, error: "bad_size" };
+    const file = new File([bytes], filename, { type: mime });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    el.files = transfer.files;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true, selector, filename, size: bytes.length };
   }
   function fillFields(params) {
     const entries = Array.isArray(params.fields) ? params.fields : [];
@@ -120,7 +161,7 @@
     const action = String(message.action || "");
     // Exact allowlist first: highlight_submit only outlines the button (never clicks), so it must not
     // trip the never-submit name guard. Every other action, including any submit-like name, is blocked.
-    const ALLOWED = ["read_page", "inspect_form", "fill_fields", "highlight_submit"];
+    const ALLOWED = ["read_page", "inspect_form", "fill_fields", "attach_file", "highlight_submit"];
     if (!ALLOWED.includes(action) && (["click", "submit", "click_submit"].includes(action.toLowerCase()) || NEVER_SUBMIT_RE.test(action))) {
       sendResponse({ ok: false, blocked: "human_submit_required" });
       return false;
@@ -130,6 +171,7 @@
       case "read_page": result = readPage(); break;
       case "inspect_form": result = inspectForm(); break;
       case "fill_fields": result = fillFields(params); break;
+      case "attach_file": result = attachFile(params); break;
       case "highlight_submit": result = highlightSubmit(); break;
       default: result = { ok: false, error: "Unsupported content action." };
     }

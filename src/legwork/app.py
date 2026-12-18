@@ -723,13 +723,41 @@ class Handler(BaseHTTPRequestHandler):
                                        saved=pipeline.saved_ids(conn), track_predictions=track_predictions, conn=conn)
         top = {"title": scored[0].get("title"), "likelihood_label": scored[0].get("likelihood_label")} if scored else None
         ctx = shell_ctx(conn, banner=True, page_ctx={"top": top}, prefs=prefs)
-        ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">'
+        ctx["extra_head"] = f'<meta name="pipeline-token" content="{pipeline.TOKEN}">' + (
+            f'<meta name="jh-token" content="{web_guard.TOKEN}">' if CHAT is None and _companion_on() else "")
         if not paths.prefs_path().exists():
             body = ('<section class="panel" aria-label="First steps"><div class="ph"><h2>Welcome to Legwork</h2></div>'
                     '<div style="padding:16px">Try the dashboard with fictional data using <code>legwork demo</code>. '
                     'When you are ready to create your own profile, run <code>legwork setup</code>. '
                     'Your profile and CV stay on this computer.</div></section>' + body)
         self._send(200, ui.shell("jobs", "Jobs", body, **ctx, script=script))
+
+    def _cli_fill(self):
+        """`legwork fill` from a terminal on this machine: the bridge lives in this process, so the CLI asks the
+        running dashboard. Loopback client + known Host + no browser Origin + the companion bearer token."""
+        from . import browser_bridge
+        ln = self._content_length(16 * 1024)
+        if ln is None:
+            return
+        raw = self.rfile.read(ln) if ln else b""
+        if not web_guard.host_ok(self, PORT, chat=True):
+            return self._json(421, {"ok": False, "error": "misdirected request"})
+        if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            return self._json(403, {"ok": False, "error": "loopback client required"})
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
+            return self._json(403, {"ok": False, "error": "browser requests are not allowed here"})
+        auth = self.headers.get("Authorization") or ""
+        if not auth.lower().startswith("bearer ") or not browser_bridge.verify_token(auth[7:].strip()):
+            return self._json(401, {"ok": False, "error": "unauthorized"})
+        if READ_ONLY:
+            return self._json(403, {"ok": False, "error": "Read-only dashboard"})
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError:
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        if not isinstance(data, dict):
+            return self._json(400, {"ok": False, "error": "bad JSON"})
+        return self._json(*companion_fill(data))
 
     def _ext_dispatch(self):
         """Route dashboard-hosted extension API calls through the bridge's security checks."""
@@ -942,6 +970,11 @@ class Handler(BaseHTTPRequestHandler):
                     self._drain(1024 * 1024)
                     return self._json(421, {"ok": False, "error": "misdirected request"})
                 return self._ext_dispatch()
+            except Exception as exc:
+                return self._fail(route, exc)
+        if route == "/cli/fill":
+            try:
+                return self._cli_fill()
             except Exception as exc:
                 return self._fail(route, exc)
         if route == "/welcome/action":
@@ -1182,6 +1215,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "paused": paused})
             from . import browser_bridge
             return self._json(200, {"ok": True, "token": browser_bridge.get_token()})
+        if action == "companion_fill":
+            # Fill the employer's form in the person's browser via the companion. Same guard as the other
+            # companion actions: page token + same-origin JSON + not read-only. Never clicks, never submits.
+            if READ_ONLY:
+                return self._json(403, {"ok": False, "error": "Read-only dashboard"})
+            if not hmac.compare_digest(_token_header(self.headers), web_guard.TOKEN):
+                return self._json(403, {"ok": False, "error": "bad token"})
+            ok, code, msg = web_guard.check(self, PORT, chat=True, expected_token=_token_header(self.headers))
+            if not ok:
+                return self._json(code, {"ok": False, "error": msg})
+            return self._json(*companion_fill(data))
         if READ_ONLY and action not in {"save_job", "pipeline_stage", "refresh"}:
             return self._json(403, {"ok": False, "error": "Read-only dashboard"})
         if action in ("save_job", "pipeline_stage"):
@@ -1291,6 +1335,35 @@ class Handler(BaseHTTPRequestHandler):
             from . import dispatch
             dispatch.kick_async()   # hand it straight to the user's AI (Apply needs a browser + a human Submit)
         self._send(200, json.dumps({"ok": True, "task_id": tid, "instant": action == "draft_cv"}), "application/json")
+
+
+_FILL_LOCK = threading.Lock()
+
+
+def _companion_on() -> bool:
+    """The Today page carries the page token for the fill button only while the companion is connected."""
+    from . import apply_queue_page
+    return apply_queue_page.companion_connected()
+
+
+def companion_fill(data: dict) -> tuple[int, dict]:
+    """Shared by the dashboard button and `legwork fill`: one fill at a time, validated ids."""
+    app_id = str(data.get("app_id") or data.get("job_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", app_id):
+        return 400, {"ok": False, "error": "bad application id"}
+    tab_id = data.get("tab_id")
+    if tab_id in (None, ""):
+        tab_id = None
+    elif isinstance(tab_id, bool) or not isinstance(tab_id, int) or tab_id < 0:
+        return 400, {"ok": False, "error": "bad tab id"}
+    if not _FILL_LOCK.acquire(blocking=False):
+        return 409, {"ok": False, "error": "A form fill is already running - wait for it to finish."}
+    try:
+        from . import form_fill
+        res = form_fill.fill_application(app_id, tab_id=tab_id)
+    finally:
+        _FILL_LOCK.release()
+    return (200 if res.get("ok") else 400), res
 
 
 def parse_multipart(ctype: str, body: bytes, field: str):
