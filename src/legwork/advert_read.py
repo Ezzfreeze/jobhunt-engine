@@ -1596,11 +1596,50 @@ def _quiet(fn, *a, **kw):
         return fn(*a, **kw)
 
 
+def run_via_dashboard(log=print, timeout: float = 4 * 3600.0) -> dict | None:
+    """Read adverts inside the running dashboard when its browser companion is connected.
+
+    The companion's connection (heartbeat and command queue) lives in the dashboard process, so a
+    scheduled `legwork run` cannot reach it directly. Returns the dashboard's read result, a
+    ``{"skipped": ...}`` dict when the dashboard is already reading, or None when the dashboard or the
+    companion is not available (the caller then reads locally, without the companion)."""
+    try:
+        from . import browser_bridge, native_messaging
+        if browser_bridge.status().get("connected"):
+            return None          # this process is the dashboard: read here
+        base = native_messaging.bridge_url()
+        if not base:
+            return None
+        req = urllib.request.Request(base + "/cli/advert-read", data=b"{}", method="POST", headers={
+            "Authorization": "Bearer " + browser_bridge.get_token(), "Content-Type": "application/json"})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=timeout) as resp:
+            data = json.loads(resp.read(4_000_000) or b"{}")
+    except Exception as exc:
+        log(f"Advert reading: dashboard not reachable ({exc.__class__.__name__}); reading here without the browser companion")
+        return None
+    if not isinstance(data, dict):
+        return None
+    for line in data.get("log") or []:
+        log(str(line)[:500])
+    if data.get("busy"):
+        log("Advert reading: already running in the dashboard; not starting a second reader")
+        return {"skipped": "dashboard already reading"}
+    if not data.get("ok"):
+        if data.get("reason"):
+            log(f"Advert reading: {data['reason']}; reading here without the browser companion")
+        return None
+    return data.get("result")
+
+
 def auto_after_run(prefs=None, log=print) -> dict | None:
     """Called at the end of every run/harvest. Never raises - a reading problem must not break the run."""
     try:
         if not auto_enabled(prefs):
             return None
+        via = run_via_dashboard(log=log)
+        if via is not None:
+            return via
         return run(prefs=prefs, trigger="after run", log=log)
     except Exception as e:  # pragma: no cover - defensive
         try:

@@ -758,6 +758,50 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             return self._json(400, {"ok": False, "error": "bad JSON"})
         return self._json(*companion_fill(data))
+    def _cli_guard(self) -> bool:
+        """Local-terminal-only routes: known Host, loopback client, no browser Origin, companion bearer token."""
+        from . import browser_bridge
+        ln = self._content_length(16 * 1024)
+        if ln is None:
+            return False
+        if ln:
+            self.rfile.read(ln)
+        if not web_guard.host_ok(self, PORT):
+            self._json(421, {"ok": False, "error": "misdirected request"})
+            return False
+        if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            self._json(403, {"ok": False, "error": "loopback client required"})
+            return False
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
+            self._json(403, {"ok": False, "error": "browser requests are not allowed here"})
+            return False
+        auth = self.headers.get("Authorization") or ""
+        if not auth.lower().startswith("bearer ") or not browser_bridge.verify_token(auth[7:].strip()):
+            self._json(401, {"ok": False, "error": "unauthorized"})
+            return False
+        if READ_ONLY:
+            self._json(403, {"ok": False, "error": "Read-only dashboard"})
+            return False
+        return True
+
+    def _cli_advert_read(self):
+        """The scheduled run hands advert reading to the dashboard, where the browser companion is connected."""
+        if not self._cli_guard():
+            return
+        from . import advert_read, automation, browser_bridge
+        st = browser_bridge.status()
+        if not st.get("connected") or st.get("paused"):
+            return self._json(200, {"ok": False, "reason": "browser companion not connected to the dashboard"})
+        if "advert_read" in automation._running:
+            return self._json(200, {"ok": False, "busy": True})
+        automation._running.add("advert_read")
+        lines = []
+        try:
+            result = advert_read.run(trigger="after run (dashboard)", log=lambda *a, **k: lines.append(" ".join(map(str, a))))
+        finally:
+            automation._running.discard("advert_read")
+        body = json.dumps({"ok": True, "result": result, "log": lines[-200:]}, default=str)
+        return self._send(200, body, "application/json; charset=utf-8")
 
     def _ext_dispatch(self):
         """Route dashboard-hosted extension API calls through the bridge's security checks."""
@@ -975,6 +1019,11 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/cli/fill":
             try:
                 return self._cli_fill()
+            except Exception as exc:
+                return self._fail(route, exc)
+        if route == "/cli/advert-read":
+            try:
+                return self._cli_advert_read()
             except Exception as exc:
                 return self._fail(route, exc)
         if route == "/welcome/action":
