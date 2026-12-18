@@ -1347,10 +1347,17 @@ def _companion_on() -> bool:
 
 
 def companion_fill(data: dict) -> tuple[int, dict]:
-    """Shared by the dashboard button and `legwork fill`: one fill at a time, validated ids."""
-    app_id = str(data.get("app_id") or data.get("job_id") or "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", app_id):
-        return 400, {"ok": False, "error": "bad application id"}
+    """Shared by the dashboard button and `legwork fill`: one fill at a time, an explicit id kind, validated ids."""
+    kind = data.get("kind")
+    ref = str(data.get("id") or "").strip()
+    if kind == "app":
+        if not re.fullmatch(r"\d{1,12}", ref):
+            return 400, {"ok": False, "error": "bad application id"}
+    elif kind == "job":
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", ref):
+            return 400, {"ok": False, "error": "bad job id"}
+    else:
+        return 400, {"ok": False, "error": "kind must be 'app' or 'job'"}
     tab_id = data.get("tab_id")
     if tab_id in (None, ""):
         tab_id = None
@@ -1360,7 +1367,7 @@ def companion_fill(data: dict) -> tuple[int, dict]:
         return 409, {"ok": False, "error": "A form fill is already running - wait for it to finish."}
     try:
         from . import form_fill
-        res = form_fill.fill_application(app_id, tab_id=tab_id)
+        res = form_fill.fill_application(ref, kind=kind, tab_id=tab_id)
     finally:
         _FILL_LOCK.release()
     return (200 if res.get("ok") else 400), res

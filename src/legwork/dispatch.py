@@ -401,7 +401,7 @@ def _run_engine(task_id: int, job_id: str) -> None:
     """Fill the form for one Apply task via the companion, then close the task (never submits)."""
     try:
         from . import form_fill
-        res = form_fill.fill_application(job_id=job_id)
+        res = form_fill.fill_application(job_id, kind="job")
         if res.get("ok") and not res.get("no_form"):
             status_ = "ok"
             msg = (f"filled {len(res.get('filled') or [])} field(s) in your browser, "

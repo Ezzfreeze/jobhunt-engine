@@ -76,6 +76,7 @@ const tok=()=>(document.querySelector('meta[name="jh-token"]')||{}).content||'';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 function render(out,r,btn){out.replaceChildren();
  if(!r.ok){out.append(el('p',r.error||'Could not fill the form'));return}
+ if(r.host)out.append(el('p','Filling on '+r.host,'host'));
  if(r.no_form){out.append(el('p',r.message||'No form on this page yet'))}
  if((r.filled||[]).length){out.append(el('h4','Filled ('+r.filled.length+')'));const ul=el('ul');
   r.filled.forEach(f=>{const li=el('li');li.append(el('b',f.label+': '),document.createTextNode(f.value+' '),el('span','('+f.source+')','src'));ul.append(li)});out.append(ul)}
@@ -89,7 +90,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-fi
  const box=b.closest('.aq-item,.rs-item')||b.parentElement;let out=box.querySelector('.aq-fill-out');
  if(!out){out=el('div',null,'aq-fill-out');box.append(out)}
  b.disabled=true;const old=b.textContent;b.textContent='Filling…';
- try{const body={action:'companion_fill',app_id:b.dataset.fill};if(b.dataset.tab)body.tab_id=Number(b.dataset.tab);
+ try{const body={action:'companion_fill',kind:b.dataset.fillKind,id:b.dataset.fill};if(b.dataset.tab)body.tab_id=Number(b.dataset.tab);
   const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':tok()},body:JSON.stringify(body)}).then(x=>x.json());
   b.textContent=old;render(out,r,b);if(r.ok&&!r.no_form)toast('Filled - check it and press Submit yourself')}
  catch(e){b.textContent=old;toast('Could not reach the app')}finally{b.disabled=false}})})();
@@ -210,7 +211,7 @@ def _item(it: dict, extra: bool = False) -> str:
     if st == "ready" and companion_connected():
         tab = last.get("tab_id") if last else None
         tab_attr = f' data-tab="{int(tab)}"' if isinstance(tab, int) and not isinstance(tab, bool) else ""
-        btns.append(f'<button type="button" class="btn primary" data-fill="{e(jid)}"{tab_attr} '
+        btns.append(f'<button type="button" class="btn primary" data-fill="{e(jid)}" data-fill-kind="job"{tab_attr} '
                     'title="Legwork fills the form in your browser with your facts and uploads your tailored CV. '
                     'It stops before Submit.">' + ("Fill this page" if tab_attr else "Fill the form in my browser")
                     + '</button>')
@@ -248,6 +249,8 @@ def fill_result_html(res: dict | None) -> str:
     if not res or not res.get("ok"):
         return '<div class="aq-fill-out"></div>'
     out = []
+    if res.get("host"):
+        out.append(f'<p class="host">Filling on {e(res["host"])}</p>')
     if res.get("no_form"):
         out.append(f'<p>{e(res.get("message") or "")}</p>')
     filled = res.get("filled") or []
@@ -342,7 +345,7 @@ def prepared_section(c=None) -> str:
                 last = _last_fill(jid) or {}
                 tab = last.get("tab_id")
                 tab_attr = f' data-tab="{int(tab)}"' if isinstance(tab, int) and not isinstance(tab, bool) else ""
-                parts.append(f'<button type="button" class="btn" data-fill="{e(jid)}"{tab_attr} title="After you click '
+                parts.append(f'<button type="button" class="btn" data-fill="{int(app["app_id"])}" data-fill-kind="app"{tab_attr} title="After you click '
                              'Next on the form, fill the new page. Legwork stops before Submit.">'
                              + ("Fill this page" if tab_attr else "Fill the form in my browser") + '</button>')
             parts.append(f'<button type="button" class="btn primary" data-ready-action="applied" data-job="{e(jid)}">I submitted it</button>')

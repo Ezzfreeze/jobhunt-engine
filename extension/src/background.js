@@ -19,6 +19,22 @@
   const storageGet = (keys) => callbackCall(api.storage.local.get.bind(api.storage.local), keys);
   const storageSet = (values) => callbackCall(api.storage.local.set.bind(api.storage.local), values);
 
+  // The MV3 worker can be stopped between pages of a form; keep the opened-tab list in session storage.
+  const sessionStore = api.storage && api.storage.session;
+  let openedLoaded = false;
+  async function loadOpenedTabs() {
+    if (openedLoaded || !sessionStore) return;
+    openedLoaded = true;
+    try {
+      const saved = await callbackCall(sessionStore.get.bind(sessionStore), ["openedTabs"]);
+      for (const id of (saved && saved.openedTabs) || []) if (Number.isInteger(id)) state.openedTabs.add(id);
+    } catch (_) { /* session storage unavailable: in-memory only */ }
+  }
+  async function saveOpenedTabs() {
+    if (!sessionStore) return;
+    try { await callbackCall(sessionStore.set.bind(sessionStore), { openedTabs: Array.from(state.openedTabs) }); } catch (_) { }
+  }
+
   function normaliseBase(raw) {
     let url;
     try { url = new URL(raw || DEFAULT_BASE); } catch (_) { throw new Error("Enter a valid loopback URL."); }
@@ -75,14 +91,16 @@
       return { ok: true, tabs: tabs.map(({ id, title, url, active }) => ({ id, title, url, active })) };
     }
     if (action === "open_tab") {
+      await loadOpenedTabs();
       const url = new URL(String(params.url || ""));
       if (!/^https?:$/.test(url.protocol)) return { ok: false, error: "Only HTTP(S) tabs can be opened." };
       // Background by default (advert reads); the form-fill flow asks for a visible tab so the person sees it.
       const active = params.active === true;
       const tab = await callbackCall(api.tabs.create.bind(api.tabs), { url: url.href, active });
-      if (Number.isInteger(tab.id)) state.openedTabs.add(tab.id);
+      if (Number.isInteger(tab.id)) { state.openedTabs.add(tab.id); await saveOpenedTabs(); }
       return { ok: true, tab: { id: tab.id, title: tab.title || "", url: tab.url || url.href } };
     }
+    if (action === "wait_tab" || action === "close_tab") await loadOpenedTabs();
     if (action === "wait_tab") {
       const tabId = Number.isInteger(params.tab_id) ? params.tab_id : null;
       if (!Number.isInteger(tabId) || !state.openedTabs.has(tabId)) return { ok: false, error: "unknown_tab" };
@@ -102,7 +120,14 @@
       if (!Number.isInteger(tabId) || !state.openedTabs.has(tabId)) return { ok: false, error: "unknown_tab" };
       await callbackCall(api.tabs.remove.bind(api.tabs), tabId);
       state.openedTabs.delete(tabId);
+      await saveOpenedTabs();
       return { ok: true, tab_id: tabId };
+    }
+    if (["inspect_form", "fill_fields", "attach_file", "highlight_submit"].includes(action)) {
+      // Form actions only ever target a tab this extension opened for Legwork, never any other tab.
+      await loadOpenedTabs();
+      if (!Number.isInteger(params.tab_id) || !state.openedTabs.has(params.tab_id)) return { ok: false, error: "unknown_tab" };
+      return contentCommand(params.tab_id, action, params);
     }
     const tabId = Number.isInteger(params.tab_id) ? params.tab_id : (await activeTab())?.id;
     if (!Number.isInteger(tabId)) return { ok: false, error: "No target tab." };
@@ -146,6 +171,8 @@
 
   async function nativeHandshake() {
     if (!api.runtime.connectNative || !(api.runtime.getManifest().permissions || []).includes("nativeMessaging")) return false;
+    const saved = await storageGet(["token"]);
+    if (saved && saved.token) return false;   // already paired: no native handshake needed
     return new Promise(resolve => {
       let port;
       try { port = api.runtime.connectNative(NATIVE_HOST); } catch (_) { resolve(false); return; }
@@ -161,7 +188,11 @@
           resolve(true);
         } catch (_) { try { port.disconnect(); } catch (_) {} resolve(false); }
       });
-      port.onDisconnect.addListener(() => { clearTimeout(timer); resolve(false); });
+      port.onDisconnect.addListener(() => {
+        // Reading lastError marks it handled (a missing native host is normal) - no "Unchecked runtime.lastError".
+        void (api.runtime.lastError && api.runtime.lastError.message);
+        clearTimeout(timer); resolve(false);
+      });
       port.postMessage({ type: "hello" });
     });
   }

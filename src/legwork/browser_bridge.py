@@ -31,6 +31,8 @@ ALLOWED_ACTIONS = frozenset({
     "ping", "list_tabs", "open_tab", "wait_tab", "close_tab", "read_page", "inspect_form", "fill_fields", "attach_file",
     "highlight_submit",
 })
+# Form actions are bound to tabs Legwork opened (open_tab); read_page may still read a tab the person shared.
+TAB_BOUND_ACTIONS = frozenset({"inspect_form", "fill_fields", "attach_file", "highlight_submit"})
 # attach_file: only documents Legwork generated (CV / cover letter); the content script checks these again.
 ATTACH_EXTENSIONS = frozenset({".pdf", ".docx", ".doc", ".txt"})
 ATTACH_MIMES = {
@@ -306,6 +308,14 @@ def _sanitise_result(action: str, result: Any) -> Any:
     return cleaned
 
 
+def is_opened_tab(tab_id: Any) -> bool:
+    """True for a tab id the companion opened for Legwork in this session."""
+    if not isinstance(tab_id, int) or isinstance(tab_id, bool):
+        return False
+    with _lock:
+        return tab_id in _opened_tabs
+
+
 def enqueue_command(action: str, params: dict[str, Any] | None = None, timeout: float = 25.0) -> dict[str, Any]:
     """Queue an extension command and synchronously await its response."""
     params = dict(params or {})
@@ -319,6 +329,9 @@ def enqueue_command(action: str, params: dict[str, Any] | None = None, timeout: 
     validation = _validate_command(action, params)
     if not validation.get("ok"):
         return validation
+    if action in TAB_BOUND_ACTIONS and not is_opened_tab(params.get("tab_id")):
+        # form actions only ever target a tab Legwork itself opened (the extension enforces this too)
+        return {"ok": False, "error": "unknown_tab"}
     cmd_id = uuid.uuid4().hex
     pending = {"id": cmd_id, "action": action, "params": validation["params"],
                "created": time.monotonic(), "event": threading.Event(), "result": None}

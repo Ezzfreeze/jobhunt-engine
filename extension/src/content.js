@@ -18,8 +18,13 @@
     const values = [el.textContent, el.getAttribute("aria-label"), el.getAttribute("value"), el.id, el.getAttribute("name")];
     return values.some((value) => value && NEVER_SUBMIT_RE.test(value.trim()));
   };
+  const isChoice = (el) => el instanceof HTMLInputElement && ["radio", "checkbox"].includes(el.type.toLowerCase());
   function selectorFor(el) {
     if (el.id) return `#${CSS.escape(el.id)}`;
+    // Each radio/checkbox option needs its own selector, or only the first option of a group could be set.
+    if (isChoice(el) && el.getAttribute("name")) {
+      return `input[type="${el.type.toLowerCase()}"][name="${CSS.escape(el.getAttribute("name"))}"][value="${CSS.escape(el.getAttribute("value") || "on")}"]`;
+    }
     const parts = [];
     let node = el;
     while (node && node.nodeType === Node.ELEMENT_NODE && parts.length < 6) {
@@ -45,6 +50,34 @@
     if (labelledBy.length) return labelledBy.join(" ");
     return el.name || el.id || "";
   }
+  // The question a radio/checkbox option answers: its labels only say "Yes"/"No", so look at the group.
+  function groupQuestion(el) {
+    const text = (node) => (node && (node.innerText || node.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    const fieldset = el.closest("fieldset");
+    const legend = fieldset && fieldset.querySelector("legend");
+    if (text(legend)) return text(legend);
+    const group = el.closest('[role="radiogroup"], [role="group"]');
+    if (group) {
+      const ids = (group.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+        .map((id) => text(document.getElementById(id))).filter(Boolean);
+      if (ids.length) return ids.join(" ");
+      if (group.getAttribute("aria-label")) return group.getAttribute("aria-label").trim().slice(0, 300);
+    }
+    // nearest preceding text that is not another option's own label
+    let node = el;
+    for (let depth = 0; node && depth < 5; depth += 1, node = node.parentElement) {
+      for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib.matches("input, select, textarea, button")) continue;
+        if (sib.querySelector("input, select, textarea")) continue;
+        if (sib.localName === "label" && sib.htmlFor) {
+          const target = document.getElementById(sib.htmlFor);
+          if (target && isChoice(target)) continue;
+        }
+        if (text(sib)) return text(sib);
+      }
+    }
+    return "";
+  }
   function readPage() {
     const clone = document.body ? document.body.cloneNode(true) : document.documentElement.cloneNode(true);
     clone.querySelectorAll("script, style, noscript, svg, iframe, canvas, input, textarea, select, button").forEach((el) => el.remove());
@@ -57,6 +90,7 @@
       .filter((el) => (isVisible(el) || isFileInput(el)) && !isPassword(el)).map((el) => ({
       label: fieldLabel(el), tag: el.localName, type: el.type || el.localName,
       name: el.name || "", selector: selectorFor(el), required: Boolean(el.required),
+      question: isChoice(el) ? groupQuestion(el) : "",
       accept: isFileInput(el) ? (el.getAttribute("accept") || "") : "",
       options: el instanceof HTMLSelectElement ? Array.from(el.options).filter((o) => !o.disabled).map((o) => ({ label: o.text.trim(), value: o.value })) : []
     }));

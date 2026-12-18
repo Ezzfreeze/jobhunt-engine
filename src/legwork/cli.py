@@ -489,7 +489,7 @@ def cmd_fill(a):
     import urllib.request
     from . import browser_bridge
     port = int(a.port or os.environ.get("LEGWORK_PORT", "8765"))
-    body = {"app_id": str(a.app_id)}
+    body = {"kind": "job" if a.job else "app", "id": str(a.app_id)}
     if a.tab is not None:
         body["tab_id"] = int(a.tab)
     req = urllib.request.Request(f"http://127.0.0.1:{port}/cli/fill", data=_json.dumps(body).encode("utf-8"),
@@ -511,7 +511,7 @@ def cmd_fill(a):
         return 0 if res.get("ok") else 1
     if not res.get("ok"):
         return _err(res.get("error") or "could not fill the form")
-    print(f"tab {res.get('tab_id')}: {res.get('page_url') or ''}")
+    print(f"filling on {res.get('host') or '?'} (tab {res.get('tab_id')}): {res.get('page_url') or ''}")
     if res.get("no_form"):
         print(res.get("message"))
         return 0
@@ -525,7 +525,8 @@ def cmd_fill(a):
         print(f"  for you {f['label']} - {f['reason']}")
     if res.get("note"):
         print(res["note"])
-    print(f"Next page? Click Next in the form, then run: legwork fill {a.app_id} --tab {res.get('tab_id')}")
+    print(f"Next page? Click Next in the form, then run: legwork fill {a.app_id}{' --job' if a.job else ''} "
+          f"--tab {res.get('tab_id')}")
     print("Review every field and press Submit yourself - Legwork never submits.")
     return 0
 
@@ -1113,8 +1114,9 @@ def build_parser():
     p.add_argument("--haves", help="what you have, ';'-separated"); p.add_argument("--gaps", help="what you lack")
 
     p = add("fill", cmd_fill, "Fill an application form in your browser via the companion (stops before Submit)")
-    p.add_argument("app_id", help="application id, or a job id from Ready to apply")
-    p.add_argument("--tab", type=int, help="fill the current page of this tab (after you click Next)")
+    p.add_argument("app_id", help="application id (from `legwork applications`); with --job, a board job id")
+    p.add_argument("--job", action="store_true", help="the id is a board job id (a Ready to apply role)")
+    p.add_argument("--tab", type=int, help="fill the current page of a tab Legwork opened (after you click Next)")
     p.add_argument("--port", type=int, help="dashboard port (default $LEGWORK_PORT or 8765)")
     p.add_argument("--json", action="store_true", help="print the raw result")
     p = add("apply-log", cmd_apply_log, "Record an application YOU submitted")
