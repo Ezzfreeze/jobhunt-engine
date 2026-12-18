@@ -63,19 +63,19 @@
       if (ids.length) return ids.join(" ");
       if (group.getAttribute("aria-label")) return group.getAttribute("aria-label").trim().slice(0, 300);
     }
-    // nearest preceding text that is not another option's own label
-    let node = el;
-    for (let depth = 0; node && depth < 5; depth += 1, node = node.parentElement) {
-      for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
-        if (sib.matches("input, select, textarea, button")) continue;
-        if (sib.querySelector("input, select, textarea")) continue;
-        if (sib.localName === "label" && sib.htmlFor) {
-          const target = document.getElementById(sib.htmlFor);
-          if (target && isChoice(target)) continue;
-        }
-        if (text(sib)) return text(sib);
+    // Otherwise only a plain <label> (no `for`) placed right before the group's container counts; anything
+    // looser could pick up a neighbouring question, so the option is left for the person instead.
+    const name = el.getAttribute("name");
+    let container = el.parentElement;
+    if (name) {
+      const members = Array.from(document.querySelectorAll(`input[name="${CSS.escape(name)}"]`));
+      for (let depth = 0; container && depth < 6 && !members.every((m) => container.contains(m)); depth += 1) {
+        container = container.parentElement;
       }
+      if (!container || !members.every((m) => container.contains(m))) return "";
     }
+    const prev = container && container.previousElementSibling;
+    if (prev && prev.localName === "label" && !prev.htmlFor && !prev.querySelector("input, select, textarea")) return text(prev);
     return "";
   }
   function readPage() {

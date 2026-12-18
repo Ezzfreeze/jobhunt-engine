@@ -170,7 +170,7 @@ def _ans(key, text, check=False):
     return {"key": key, "question": "", "answer": text, "check": check}
 
 
-TEXT = {"label": "Summary", "tag": "textarea", "type": "textarea", "name": "summary", "selector": "#summary"}
+TEXT = {"label": "Why do you want this role?", "tag": "textarea", "type": "textarea", "name": "summary", "selector": "#summary"}
 LINE = {"label": "Achievement", "tag": "input", "type": "text", "name": "ach", "selector": "#ach"}
 COVER = {"label": "Cover letter", "tag": "textarea", "type": "textarea", "name": "cover", "selector": "#cover"}
 COVER_INPUT = {"label": "Cover letter", "tag": "input", "type": "text", "name": "cover1", "selector": "#cover1"}
@@ -446,6 +446,7 @@ def _post(server, body, token=None, origin=True):
 
 def test_fill_route_requires_same_auth_as_other_companion_actions(dashboard_server, monkeypatch):
     calls = []
+    monkeypatch.setattr(form_fill, "precheck", lambda ref, kind="app", tab_id=None: None)
     monkeypatch.setattr(form_fill, "fill_application", lambda ref, kind="app", tab_id=None: calls.append((ref, kind, tab_id))
                         or {"ok": True, "tab_id": 7, "filled": [], "left_for_you": [], "attached": [], "attach": []})
     job = {"action": "companion_fill", "kind": "job", "id": "abc"}
@@ -467,6 +468,7 @@ def test_fill_route_requires_same_auth_as_other_companion_actions(dashboard_serv
 def test_cli_fill_route_needs_companion_token_and_no_browser_origin(dashboard_server, monkeypatch):
     import urllib.error
     import urllib.request
+    monkeypatch.setattr(form_fill, "precheck", lambda ref, kind="app", tab_id=None: None)
     monkeypatch.setattr(form_fill, "fill_application", lambda ref, kind="app", tab_id=None: {"ok": True, "tab_id": 1})
 
     def post(headers):
@@ -596,7 +598,7 @@ def test_result_carries_host_and_records_url_without_query(env):
 
 def test_only_tabs_legwork_opened_can_be_filled(env):
     res = form_fill.fill_application(env.job["job_id"], kind="job", tab_id=999, provider=None, prefs=PREFS)
-    assert not res["ok"] and "only fills tabs it opened" in res["error"]
+    assert not res["ok"] and "only fills tabs it opened" in res["error"] and "restarted" in res["error"]
     assert env.fake.calls == []
 
 
@@ -657,7 +659,72 @@ def test_shared_filename_between_roles_is_not_uploaded(env):
               ("twin-role", env.job["title"] + " (second listing)" if len(env.job["title"]) >= 40 else env.job["title"],
                env.job["company"], "https://example.com/twin"))
     c.commit()
+    assert form_fill.is_own_material(pdf, env.job, "cv")      # a repost that was never prepared doesn't block
+    c.execute("INSERT INTO applications (job_id, title, company, stage) VALUES ('twin-role', 't', 'c', 'prepared')")
+    c.commit()
     assert not form_fill.is_own_material(pdf, env.job, "cv")
     env.fake.fields = [FIELDS[-1]]
     res = form_fill.fill_application(env.job["job_id"], kind="job", provider=None, prefs=PREFS)
     assert res["attached"] == [] and "attach_file" not in env.fake.actions()
+
+
+
+# ------------------------------------------------------------------ re-review: topical answers, IPv6, precheck
+def test_answer_must_be_about_the_field():
+    box = {"label": "I hold a full driving licence", "tag": "input", "type": "checkbox", "name": "dl", "selector": "#dl",
+           "question": "I hold a full driving licence"}
+    rtw = {"key": "right_to_work", "question": "Do you have the right to work in the UK?", "answer": "Yes", "check": False}
+    lic = {"key": "licence", "question": "Do you hold a full driving licence?", "answer": "Yes", "check": False}
+    assert not _check([box], [{"selector": "#dl", "value": True, "source": "answer:right_to_work"}], _facts(answers=[rtw]))[0]
+    assert _check([box], [{"selector": "#dl", "value": True, "source": "answer:licence"}], _facts(answers=[lic]))[0]
+    # text fields too
+    why = {"key": "why_role", "question": "Why do you want this role?", "answer": "I enjoy process work.", "check": False}
+    other = {"label": "Describe a time you failed", "tag": "textarea", "type": "textarea", "name": "fail", "selector": "#fail"}
+    assert not _check([other], [{"selector": "#fail", "value": "I enjoy process work.", "source": "answer:why_role"}],
+                      _facts(answers=[why]))[0]
+    # a sensitive field accepts the answer of the same category even when the wording differs
+    rtw_field = {"label": "Are you legally entitled to work here?", "tag": "select", "type": "select-one", "name": "q7",
+                 "selector": "#q7", "options": [{"label": "Yes", "value": "y"}, {"label": "No", "value": "n"}]}
+    assert form_fill.answer_is_about(rtw, rtw_field)
+    assert not form_fill.answer_is_about(rtw, box)
+
+
+@pytest.mark.parametrize("addr", ["::ffff:127.0.0.1", "::ffff:10.0.0.1", "2002:0a00:0001::1", "64:ff9b::a00:1",
+                                  "64:ff9b::7f00:1", "fe80::1", "fc00::1", "::1"])
+def test_ipv6_forms_hiding_private_ipv4_are_refused(monkeypatch, addr):
+    monkeypatch.setattr(form_fill, "_resolve_addresses", lambda host: [addr])
+    assert form_fill.destination_problem("https://jobs.example.com/apply")[1]
+
+
+def test_slow_dns_times_out(monkeypatch):
+    import socket
+    import time as _time
+    monkeypatch.setattr(form_fill, "DNS_TIMEOUT", 0.2)
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: _time.sleep(2) or [])
+    started = _time.monotonic()
+    host, problem = form_fill.destination_problem("https://slow.example.com/apply")
+    assert problem and _time.monotonic() - started < 1.5
+
+
+def test_destination_is_checked_before_the_fill_lock(env, monkeypatch):
+    from legwork import app
+    monkeypatch.setattr(form_fill, "apply_url", lambda job: "http://10.0.0.1/apply")
+    called = []
+    monkeypatch.setattr(form_fill, "fill_application", lambda *a, **k: called.append(1) or {"ok": True})
+    assert app._FILL_LOCK.acquire(blocking=False)
+    try:   # even while another fill holds the lock, a bad address is refused straight away, not "already running"
+        code, body = app.companion_fill({"kind": "job", "id": env.job["job_id"]})
+    finally:
+        app._FILL_LOCK.release()
+    assert code == 400 and "won't open" in body["error"] and called == []
+
+
+def test_extension_group_question_is_strict_and_tabs_load_first():
+    root = os.path.join(os.path.dirname(__file__), "..", "extension", "src")
+    content = open(os.path.join(root, "content.js"), encoding="utf-8").read()
+    body = content.split("function groupQuestion", 1)[1].split("function readPage", 1)[0]
+    assert "previousElementSibling" in body and '!prev.htmlFor' in body
+    assert "for (let sib" not in body           # no free walk over preceding siblings
+    bg = open(os.path.join(root, "background.js"), encoding="utf-8").read()
+    execute = bg.split("async function execute(command) {", 1)[1]
+    assert execute.lstrip().startswith("// Opened-tab list first") and "await loadOpenedTabs();" in execute[:200]

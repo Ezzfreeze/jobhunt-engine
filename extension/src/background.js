@@ -83,6 +83,8 @@
   }
 
   async function execute(command) {
+    // Opened-tab list first: a restarted worker must know its tabs before any command runs.
+    await loadOpenedTabs();
     const action = command.action;
     const params = command.params || {};
     if (action === "ping") return { ok: true, browser: api.runtime.getManifest().name, version: api.runtime.getManifest().version };

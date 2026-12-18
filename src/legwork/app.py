@@ -1363,6 +1363,10 @@ def companion_fill(data: dict) -> tuple[int, dict]:
         tab_id = None
     elif isinstance(tab_id, bool) or not isinstance(tab_id, int) or tab_id < 0:
         return 400, {"ok": False, "error": "bad tab id"}
+    from . import form_fill
+    problem = form_fill.precheck(ref, kind, tab_id)   # name lookups happen before the one-at-a-time lock
+    if problem:
+        return 400, {"ok": False, "error": problem}
     if not _FILL_LOCK.acquire(blocking=False):
         return 409, {"ok": False, "error": "A form fill is already running - wait for it to finish."}
     try:

@@ -95,9 +95,51 @@ def resolve(ref, kind: str = "app") -> tuple[dict, int | None]:
         c.close()
 
 
+DNS_TIMEOUT = 3.0
+_NAT64 = None
+
+
 def _resolve_addresses(host: str) -> list[str]:
+    """getaddrinfo with a hard timeout (it has none of its own); raises TimeoutError when it takes too long."""
     import socket
-    return [info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
+    import threading
+    box: dict = {}
+
+    def work():
+        try:
+            box["addrs"] = [info[4][0] for info in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
+        except Exception as exc:   # reported below
+            box["error"] = exc
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(DNS_TIMEOUT)
+    if t.is_alive():
+        raise TimeoutError("name lookup timed out")
+    if "error" in box:
+        raise box["error"]
+    return box.get("addrs") or []
+
+
+def _address_ok(ip) -> bool:
+    """A public unicast address. IPv6 forms that carry an IPv4 address (mapped, 6to4, NAT64, Teredo) are judged
+    by the IPv4 address inside them."""
+    import ipaddress
+    global _NAT64
+    if _NAT64 is None:
+        _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+    if ip.version == 6:
+        embedded = []
+        if ip.ipv4_mapped:
+            embedded.append(ip.ipv4_mapped)
+        if ip.sixtofour:
+            embedded.append(ip.sixtofour)
+        if ip.teredo:
+            embedded.extend(ip.teredo)
+        if ip in _NAT64:
+            embedded.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+        if any(not (v4.is_global and not v4.is_multicast) for v4 in embedded):
+            return False
+    return ip.is_global and not ip.is_multicast
 
 
 def destination_problem(url: str) -> tuple[str, str | None]:
@@ -114,7 +156,7 @@ def destination_problem(url: str) -> tuple[str, str | None]:
     if parts.username or parts.password:
         return host, "web address carries a login"
     try:
-        ipaddress.ip_address(host)
+        ipaddress.ip_address(host.strip("[]"))
         return host, "a bare IP address, not an employer's site"
     except ValueError:
         pass
@@ -131,9 +173,24 @@ def destination_problem(url: str) -> tuple[str, str | None]:
             ip = ipaddress.ip_address(str(addr).split("%", 1)[0])
         except ValueError:
             return host, "the site resolves to an unexpected address"
-        if not ip.is_global or ip.is_multicast:
+        if not _address_ok(ip):
             return host, "the site resolves to a private or local network address"
     return host, None
+
+
+def precheck(ref, kind: str = "app", tab_id=None) -> str | None:
+    """Cheap refusal before a fill is queued: unknown role, or an apply address that isn't a public site."""
+    try:
+        job, _app = resolve(ref, kind)
+    except FormFillError as exc:
+        return str(exc)
+    if tab_id is not None:
+        return None
+    url = apply_url(job)
+    if not browser_bridge._safe_url(url):
+        return "This role has no web address to open."
+    host, problem = destination_problem(url)
+    return f"Legwork won't open {host or 'this address'}: {problem}." if problem else None
 
 
 def _clean_url(url: str) -> str:
@@ -304,9 +361,18 @@ def _shares_filename(job: dict) -> bool:
     from . import cover_letter
     mine = (cover_letter._slug(job.get("company")), cover_letter._slug(job.get("title")))
     try:
-        c = _conn()
+        from . import apply_queue
+        c = apply_queue.ensure_tables(_conn())
         try:
-            rows = c.execute("SELECT job_id, company, title FROM jobs WHERE job_id!=?", (job.get("job_id"),)).fetchall()
+            # only roles that have their own generated materials or an application can have written this file;
+            # a repost that was never prepared doesn't block the upload
+            rows = c.execute(
+                "SELECT j.job_id, j.company, j.title FROM jobs j WHERE j.job_id!=? AND ("
+                " EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.job_id)"
+                " OR EXISTS (SELECT 1 FROM agent_tasks t WHERE t.job_id=j.job_id AND t.action IN ('draft_cv','cover_letter')"
+                "            AND t.status='done')"
+                " OR EXISTS (SELECT 1 FROM apply_queue q WHERE q.job_id=j.job_id AND coalesce(q.cv_path,'')!=''))",
+                (job.get("job_id"),)).fetchall()
         finally:
             c.close()
     except Exception:
@@ -490,6 +556,33 @@ def _option_backed(label: str, others: list[str], answer: str) -> bool:
     return _phrase_in(label, answer) and not any(_phrase_in(o, answer) for o in others if _norm(o) != _norm(label))
 
 
+_STOP = frozenset("""a an and are as at be been by can do does did for from have has i if in is it its me my of on or
+our please the their this to was we were what when where which who will with would you your yours about any
+current currently question answer select one yes no""".split())
+
+
+def _content_words(text: str) -> set[str]:
+    words = set()
+    for w in re.findall(r"[a-z0-9]+", str(text or "").lower()):
+        if w in _STOP or len(w) < 2:
+            continue
+        words.add(w[:-1] if len(w) > 4 and w.endswith("s") else w)
+    return words
+
+
+def answer_is_about(answer: dict, f: dict) -> bool:
+    """The drafted answer was written for this question: same sensitive category, or at least half of the
+    answer question's content words (or its key's words) appear in the field's question/label/name."""
+    field_key = sensitive_category(f)[1]
+    if field_key and field_key == answer.get("key"):
+        return True
+    wanted = _content_words(answer.get("question")) or _content_words(str(answer.get("key") or "").replace("_", " "))
+    if not wanted:
+        return False
+    have = _content_words(" ".join(str(f.get(k) or "") for k in ("question", "label", "name")))
+    return len(wanted & have) * 2 >= len(wanted)
+
+
 def validate_mapping(reply, fields: list[dict], facts: dict) -> tuple[list[dict], list[dict]]:
     """(accepted [{field, value, source}], rejected [{field, reason}]) - only what the rules allow survives.
 
@@ -525,6 +618,9 @@ def validate_mapping(reply, fields: list[dict], facts: dict) -> tuple[list[dict]
             a = answers.get(source[7:])
             if not a or a["check"] or not _norm(a["answer"]):
                 refuse(f, "the AI's source isn't one of your confirmed answers - fill this yourself")
+                continue
+            if not answer_is_about(a, f):
+                refuse(f, "the cited answer is about a different question - fill this yourself")
                 continue
             answer = a["answer"]
         elif source.startswith("profile:"):
@@ -730,8 +826,8 @@ def fill_application(ref, kind: str = "app", tab_id=None, provider="auto", *, pr
     if not isinstance(tab_id, int) or isinstance(tab_id, bool):
         return {"ok": False, "error": "bad tab id"}
     if not browser_bridge.is_opened_tab(tab_id):
-        return {"ok": False, "tab_id": tab_id, "error": "Legwork only fills tabs it opened - press Fill the form in "
-                                                        "my browser to open the application first."}
+        return {"ok": False, "tab_id": tab_id, "error": "Legwork only fills tabs it opened, and it doesn't know this "
+                "one (Legwork may have restarted) - click Fill the form in my browser to open a fresh tab."}
 
     form = _call("inspect_form", {"tab_id": tab_id})
     if not form.get("ok"):
