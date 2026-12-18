@@ -15,8 +15,35 @@ FIREFOX_ID = "companion@legwork.app"
 
 
 def executable() -> str:
-    """Use the package entry point; Windows shims are native-host launchable command files."""
-    return str(Path(shutil.which("legwork") or sys.executable).resolve())
+    """The launcher browsers start. Browsers ignore a manifest "args" key and pass their own arguments
+    (the extension origin, and on Windows --parent-window), so point at a small script that runs *this*
+    interpreter with ``-m legwork native-host`` and the same LEGWORK_HOME, not whatever `legwork` is on PATH."""
+    return str(launcher_path())
+
+
+def launcher_path() -> Path:
+    return paths.data_dir() / "native" / ("legwork-native-host.bat" if _is_windows() else "legwork-native-host.sh")
+
+
+def write_launcher() -> Path:
+    path = launcher_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    python = str(Path(sys.executable).resolve())
+    home = str(paths.home())
+    if _is_windows():
+        if Path(python).name.lower() == "pythonw.exe":
+            python = str(Path(python).with_name("python.exe"))
+        bad = set('"%^&|<>\r\n')
+        if any(ch in bad for ch in python + home):
+            raise ValueError("unsupported character in the Python or Legwork home path")
+        text = f'@echo off\r\nset "LEGWORK_HOME={home}"\r\n"{python}" -m legwork native-host\r\n'
+        path.write_text(text, encoding="utf-8", newline="")
+    else:
+        import shlex
+        text = f"#!/bin/sh\nLEGWORK_HOME={shlex.quote(home)} exec {shlex.quote(python)} -m legwork native-host\n"
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o755)
+    return path
 
 
 def bridge_url() -> str | None:
@@ -53,7 +80,7 @@ def set_bridge_url(url: str) -> None:
 def manifest() -> dict:
     ids = extension_status.extension_ids()
     return {"name": HOST_NAME, "description": "Legwork local browser bridge", "path": executable(),
-            "type": "stdio", "args": ["-m", "legwork", "native-host"],
+            "type": "stdio",
             "allowed_origins": ids["chromium_origins"], "allowed_extensions": ids["firefox_ids"]}
 
 
@@ -88,6 +115,10 @@ def _registry_paths() -> list[str]:
 def register() -> dict:
     path = manifest_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        write_launcher()
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "registered": False, "error": str(exc)}
     path.write_text(json.dumps(manifest(), indent=2), encoding="utf-8")
     if _is_windows():
         try:

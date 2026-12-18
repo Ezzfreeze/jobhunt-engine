@@ -13,7 +13,8 @@ from legwork import native_host, native_messaging
 def test_native_manifest_uses_the_interpreter_and_fixed_browser_ids(home):
     value = native_messaging.manifest()
     assert value["name"] == "app.legwork.bridge"
-    assert value["args"] == ["-m", "legwork", "native-host"]
+    assert "args" not in value            # browsers ignore it; the launcher carries the command
+    assert value["path"] == str(native_messaging.launcher_path())
     from legwork.extension_status import extension_ids
     ids = extension_ids()
     # Dev ID always allowed; packaged store IDs (Edge/Opera/Chrome) are added on top.
@@ -78,3 +79,16 @@ def test_native_host_limits_protocol_messages_and_requires_configured_loopback(h
         pass
     else:
         raise AssertionError("non-loopback bridge URL was accepted")
+
+
+def test_launcher_runs_this_interpreter_with_this_home(home, monkeypatch):
+    for windows in (True, False):
+        monkeypatch.setattr(native_messaging, "_is_windows", lambda w=windows: w)
+        path = native_messaging.write_launcher()
+        text = path.read_text(encoding="utf-8")
+        assert "-m legwork native-host" in text and str(home) in text
+        assert str(native_messaging.Path(sys.executable).resolve().parent) in text
+        if windows:
+            assert path.suffix == ".bat" and text.startswith("@echo off") and "%*" not in text
+        else:
+            assert path.suffix == ".sh" and text.startswith("#!/bin/sh")

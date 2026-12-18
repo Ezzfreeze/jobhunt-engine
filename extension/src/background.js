@@ -186,11 +186,15 @@
     }
   }
 
-  if (typeof browser === "undefined") api.runtime.onMessageExternal && api.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  // Chrome now defines `browser` too, so never gate the Chromium path on it.
+  let lastPairCode = "";
+  api.runtime.onMessageExternal && api.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
     (async () => {
       if (message?.type !== "legwork-pair-start" || !sender?.tab?.url || !/^[0-9a-f]{32}$/.test(String(message.code || "")) || !/^[0-9a-f]{64}$/.test(String(message.session || ""))) return { ok: false, error: "Unsupported external message." }
       const senderUrl = new URL(sender.tab.url);
       if (senderUrl.protocol !== "http:" || senderUrl.hostname !== "127.0.0.1" || !senderUrl.port || senderUrl.origin !== message.base) return { ok: false, error: "Pairing request must come from the Legwork page on this computer." };
+      if (lastPairCode === message.code) return { ok: true };   // same request also arrived via the page script
+      lastPairCode = message.code;
       await storageSet({ pendingPair: { code: message.code, base: message.base, at: Date.now() } });
       await callbackCall(api.tabs.create.bind(api.tabs), { url: api.runtime.getURL("pair.html"), active: true });
       return { ok: true };
@@ -221,9 +225,11 @@
         state.enabled = true; if (!state.timer) state.timer = setInterval(pollOnce, POLL_INTERVAL_MS); pollOnce();
         return { ok: true };
       }
-      if (message?.type === "legwork-pair-start" && typeof browser !== "undefined" && sender?.tab?.url && /^[0-9a-f]{32}$/.test(String(message.code || "")) && /^[0-9a-f]{64}$/.test(String(message.session || ""))) {
+      if (message?.type === "legwork-pair-start" && sender?.tab?.url && /^[0-9a-f]{32}$/.test(String(message.code || "")) && /^[0-9a-f]{64}$/.test(String(message.session || ""))) {
         const senderUrl = new URL(sender.tab.url);
         if (senderUrl.protocol !== "http:" || senderUrl.hostname !== "127.0.0.1" || !senderUrl.port || senderUrl.origin !== message.base) return { ok: false, error: "Pairing request must come from the Legwork page on this computer." };
+        if (lastPairCode === message.code) return { ok: true };
+        lastPairCode = message.code;
         await storageSet({ pendingPair: { code: message.code, base: message.base, at: Date.now() } });
         const url = api.runtime.getURL("pair.html");
         await callbackCall(api.tabs.create.bind(api.tabs), { url, active: true });
