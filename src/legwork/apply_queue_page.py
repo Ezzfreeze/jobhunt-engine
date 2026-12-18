@@ -70,7 +70,7 @@ CSS = """
 .btn.queuebtn.on svg{fill:currentColor}
 """
 
-JS = r"""
+FILL_JS = r"""
 (()=>{if(window.__lwFill)return;window.__lwFill=1;
 const tok=()=>(document.querySelector('meta[name="jh-token"]')||{}).content||'';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -93,6 +93,9 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-fi
   const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Legwork-Token':tok()},body:JSON.stringify(body)}).then(x=>x.json());
   b.textContent=old;render(out,r,b);if(r.ok&&!r.no_form)toast('Filled - check it and press Submit yourself')}
  catch(e){b.textContent=old;toast('Could not reach the app')}finally{b.disabled=false}})})();
+"""
+
+JS = r"""
 (()=>{const host=document.getElementById('aq-ready');if(!host)return;
 const post=(data)=>fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
 let timer=null;
@@ -366,14 +369,19 @@ def live_fragment(c=None) -> str:
             f'<div class="jh-box">{frag}</div></div>')
 
 
+def _fill_script() -> str:
+    """The fill button's script reads the page token, so it ships only while the companion is connected."""
+    return f"<script>{FILL_JS}</script>" if companion_connected() else ""
+
+
 def queue_section(c=None) -> str:
     """Just the apply queue (compact rows) plus the page script; Today shows it below Top matches."""
-    return f'{live_fragment(c=c)}<script>{JS}</script>'
+    return f'{live_fragment(c=c)}<script>{JS}</script>{_fill_script()}'
 
 
 def section(c=None) -> str:
     """The apply queue and prepared-forms blocks for Today."""
-    return f'<style>{CSS}</style>{prepared_section(c=c)}{live_fragment(c=c)}<script>{JS}</script>'
+    return f'<style>{CSS}</style>{prepared_section(c=c)}{live_fragment(c=c)}<script>{JS}</script>{_fill_script()}'
 
 
 def render_queueslot(jid: str, state: str | None) -> str:
