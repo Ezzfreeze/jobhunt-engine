@@ -439,6 +439,29 @@ def read_all_now(log=lambda *a, **k: None) -> dict:
     return {"ok": True, "browser_backlog": backlog, "browser_queued": queued, "read": res}
 
 
+def _sweep_file():
+    from . import paths
+    return paths.data_dir() / "browser_sweep.json"
+
+
+def _note_sweep_backlog(n: int) -> None:
+    try:
+        _sweep_file().write_text(json.dumps({"backlog": int(n), "at": dt.datetime.now().isoformat()}), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def sweep_backlog_at_queue() -> int | None:
+    """Browser backlog recorded when the current sweep was queued (None if unknown)."""
+    try:
+        return int(json.loads(_sweep_file().read_text(encoding="utf-8"))["backlog"])
+    except Exception:
+        return None
+
+
+DRAIN_SWEEP_CEILING = 10   # hard cap on AI browser sweeps per day, even while draining
+
+
 def queue_browser_reads(n: int, prefs=None) -> bool:
     """Hand blocked adverts to the person's AI in their own browser (Claude in Chrome).
     Up to review.browser_sweeps_per_day times a day, and only once the previous sweep has finished
@@ -453,9 +476,17 @@ def queue_browser_reads(n: int, prefs=None) -> bool:
         ac = automation.conn()
         if ac.execute("SELECT 1 FROM agent_tasks WHERE action='sweep:browser_read' AND status IN ('queued','doing')").fetchone():
             return False
-        if not draining() and browser_sweeps_today(ac) >= max(1, int(rc["browser_sweeps_per_day"])):
-            return False
+        per_day = max(1, int(rc["browser_sweeps_per_day"]))
+        if browser_sweeps_today(ac) >= (max(per_day, DRAIN_SWEEP_CEILING) if draining() else per_day):
+            return False          # even 'Read all unread' has a hard daily ceiling
+        try:
+            from . import browser_bridge
+            if browser_bridge.status().get("connected"):
+                return False      # the paired browser companion reads these in the advert reader itself
+        except Exception:
+            pass
         automation.trigger("browser_read")
+        _note_sweep_backlog(n)
         return True
     except Exception:
         return False

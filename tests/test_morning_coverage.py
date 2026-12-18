@@ -96,8 +96,9 @@ def test_finishing_a_browser_sweep_queues_the_next_while_a_backlog_remains(demo,
     monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * 30)
     assert advert_read.queue_browser_reads(30) is True
     tid = automation.conn().execute("SELECT task_id FROM agent_tasks WHERE action='sweep:browser_read'").fetchone()[0]
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * 5)
     dispatch.finish(tid, "ok", "read 25")
-    assert len(calls) == 2                                     # finishing handed the rest over straight away
+    assert len(calls) == 2                                     # it made progress: hand the rest over straight away
     monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [])
     tid2 = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
     dispatch.finish(tid2, "ok", "read 5")
@@ -266,9 +267,12 @@ def test_read_all_now_ignores_the_daily_sweep_limit_until_the_backlog_is_empty(d
     assert advert_read.queue_browser_reads(80, p) is False      # limit reached
     out = advert_read.read_all_now()
     assert out["browser_queued"] is True and advert_read.draining()   # the person asked: limit lifted
-    for _ in range(3):                                          # sweeps chain back to back
+    left = [80]
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * left[0])
+    for _ in range(3):                                          # sweeps that make progress chain back to back
+        left[0] -= 20
         tid = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
-        dispatch.finish(tid, "ok", "read 25")
+        dispatch.finish(tid, "ok", "read 20")
     assert len(calls) == 5
     monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [])
     tid = automation.conn().execute("SELECT max(task_id) FROM agent_tasks").fetchone()[0]
@@ -280,3 +284,35 @@ def test_today_card_offers_read_all_only_when_something_is_unread(monkeypatch):
     from legwork import studio
     assert "data-read-all" in studio._read_all_btn({"unread": 12}) and "(12)" in studio._read_all_btn({"unread": 12})
     assert studio._read_all_btn({"unread": 0}) == ""
+
+
+def test_a_sweep_that_read_nothing_is_not_relaunched(demo, monkeypatch):
+    # 17 Dec 2026: every sweep hit Indeed's verification wall, finished "ok", and was relaunched ~110 times.
+    calls = _fake_trigger(monkeypatch)
+    monkeypatch.setattr(dispatch, "kick_async", lambda: None)
+    monkeypatch.setattr(advert_read, "needs_browser_list", lambda limit=None, prefs=None: [{"job_id": "x"}] * 30)
+    advert_read._drain_file().write_text('{"day": "%s"}' % advert_read.dt.date.today().isoformat(), encoding="utf-8")
+    assert advert_read.queue_browser_reads(30) is True
+    tid = automation.conn().execute("SELECT task_id FROM agent_tasks WHERE action='sweep:browser_read'").fetchone()[0]
+    dispatch.finish(tid, "ok", "stopped: Indeed verification check")
+    assert len(calls) == 1 and not advert_read.draining()
+    note = automation.conn().execute("SELECT note FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+    assert "read nothing" in note
+
+
+def test_draining_still_has_a_hard_daily_ceiling(demo, monkeypatch):
+    calls = _fake_trigger(monkeypatch)
+    advert_read._drain_file().write_text('{"day": "%s"}' % advert_read.dt.date.today().isoformat(), encoding="utf-8")
+    p = _prefs(browser_sweeps_per_day=1)
+    for _ in range(advert_read.DRAIN_SWEEP_CEILING):
+        assert advert_read.queue_browser_reads(40, p) is True
+        _finish_sweep()
+    assert advert_read.queue_browser_reads(40, p) is False
+    assert len(calls) == advert_read.DRAIN_SWEEP_CEILING
+
+
+def test_no_ai_browser_sweep_while_the_companion_is_connected(demo, monkeypatch):
+    from legwork import browser_bridge
+    calls = _fake_trigger(monkeypatch)
+    monkeypatch.setattr(browser_bridge, "status", lambda *a, **k: {"connected": True})
+    assert advert_read.queue_browser_reads(40, _prefs()) is False and not calls
