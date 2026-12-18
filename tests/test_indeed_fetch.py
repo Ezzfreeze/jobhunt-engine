@@ -262,7 +262,7 @@ def demo(tmp_path, monkeypatch):
     from legwork import demo as demo_mod
     h = tmp_path / "home"
     old = os.environ.get("LEGWORK_HOME")
-    demo_mod.build(h)
+    demo_mod.build(h, seed_reads=False)
     if old is None:
         os.environ.pop("LEGWORK_HOME", None)
     else:

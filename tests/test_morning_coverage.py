@@ -14,7 +14,7 @@ def _demo_template(tmp_path_factory):
     from legwork import demo
     h = tmp_path_factory.mktemp("morning-demo")
     old = os.environ.get("LEGWORK_HOME")
-    demo.build(h)
+    demo.build(h, seed_reads=False)
     if old is None:
         os.environ.pop("LEGWORK_HOME", None)
     else:

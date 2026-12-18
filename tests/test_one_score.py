@@ -1,3 +1,4 @@
+from legwork import score as scoremod
 from legwork import jobs_page, score, tools
 
 
@@ -84,4 +85,5 @@ def test_mcp_and_cli_board_summaries_headline_likelihood(in_demo):
     rows = tools.list_board(50)
     assert rows
     assert all("likelihood_label" in row and "ranking_factors" in row for row in rows)
-    assert [row["likelihood"] for row in rows] == sorted((row["likelihood"] for row in rows), reverse=True)
+    # Banded ranking (read-strong, then unread estimates, then read-weak), not a plain sort on the number.
+    assert rows == scoremod.sort_by_likelihood(rows)
