@@ -307,7 +307,7 @@ def pairing_page(base: str) -> str:
             '<a href="/automations#browser-companion">Return to Automations</a></section>'
             '<script>(()=>{const session=' + session_json + ',code=' + code_json + ',base=' + base_json + ';'
             'try{if(window.chrome?.runtime?.sendMessage)chrome.runtime.sendMessage("gelaolbbjlbojnikfoakapmnddngfgif",{type:"legwork-pair-start",session,code,base},()=>{});}catch(e){}'
-            'if(window.browser?.runtime?.id)window.postMessage({type:"legwork-pair-start",session,code,base},location.origin);let n=0;'
+            'window.postMessage({type:"legwork-pair-start",session,code,base},location.origin);let n=0;'
             'const timer=setInterval(async()=>{n++;const r=await fetch("/welcome/pair-status?session="+encodeURIComponent(session),{cache:"no-store"}).then(x=>x.json()).catch(()=>({}));'
             'if(r.paired){clearInterval(timer);document.getElementById("pair-state").textContent="Connected. You can return to your AI assistant."}'
             'else if(n>120){clearInterval(timer);document.getElementById("pair-state").textContent="No connection yet. Check that the browser companion is installed and try again."}},1000)})();</script>')

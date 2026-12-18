@@ -323,3 +323,23 @@ def test_action_companion_operations_with_page_token(home, dashboard_server):
     assert status == 200 and body.get("ok") is True
     status, body = post({"action": "companion_pause", "paused": True})
     assert status == 200 and body == {"ok": True, "paused": True}
+
+
+def test_chromium_pairing_listener_is_not_gated_on_browser_namespace():
+    # Chrome now defines `browser` as well; gating on it left Chrome with no pairing listener.
+    from pathlib import Path
+    background = (Path(__file__).resolve().parents[1] / "extension" / "src" / "background.js").read_text(encoding="utf-8")
+    assert 'if (typeof browser === "undefined") api.runtime.onMessageExternal' not in background
+    assert 'legwork-pair-start" && typeof browser' not in background
+    assert background.count("lastPairCode === message.code") == 2   # both routes de-duplicated
+
+
+def test_every_pairing_page_sends_the_code_the_extension_requires():
+    # pair-content.js drops any legwork-pair-start message without a 32-hex code.
+    import re
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[1] / "src" / "legwork"
+    for name in ("automations_page.py", "welcome_page.py"):
+        text = (src / name).read_text(encoding="utf-8")
+        for call in re.findall(r"postMessage\(\{type:['\"]legwork-pair-start['\"][^}]*\}", text):
+            assert "code" in call, (name, call)
