@@ -277,7 +277,7 @@
       if (message?.type === "legwork-send-tab") return sendTabToBridge(await activeTab());
       if (message?.type === "legwork-popup-state") {
         const cfg = await settings();
-        return { enabled: state.enabled, paused: state.paused, lastHeartbeat: state.lastHeartbeat, bridgeUrl: cfg.base, token: cfg.token };
+        return { enabled: state.enabled, paused: state.paused, lastHeartbeat: state.lastHeartbeat, bridgeUrl: cfg.base, hasToken: !!cfg.token };   // never hand the token to the popup
       }
       return { ok: false, error: "Unknown message." };
     })().then(sendResponse).catch((error) => sendResponse({ ok: false, error: String(error.message || error) }));
