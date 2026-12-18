@@ -200,7 +200,8 @@ def test_linkedin_guest_stops_on_429_and_honours_per_run_cap():
         raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
 
     http = advert_read._Http(pause=0, opener=blocked)
-    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 61}, http, sleep=lambda _: None,
+    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 61, "linkedin_guest_cooldown_s": 0}, http,
+                                      sleep=lambda _: None,
                                       uniform=lambda *_: 3.0, log=lambda *_: None)
     first = guest.fetch({"url": "https://www.linkedin.com/jobs/view/123"})
     second = guest.fetch({"url": "https://www.linkedin.com/jobs/view/456"})
@@ -217,6 +218,79 @@ def test_linkedin_guest_stops_on_429_and_honours_per_run_cap():
     assert capped.count == 1
     assert advert_read.LinkedInGuest({"linkedin_guest_max": 0}, ok_http).stopped
     assert advert_read.LinkedInGuest({"linkedin_guest_max": 500}, ok_http).limit == 60
+
+
+def test_linkedin_guest_pauses_on_first_429_then_retries_once_and_stops_on_second(monkeypatch):
+    import urllib.error
+
+    calls, slept, replies = [], [], [429, 200, 429]
+    html = '<div class="show-more-less-html__markup">' + "A detailed job advert. " * 30 + "</div>"
+
+    def opener(req, timeout):
+        calls.append(req.full_url)
+        code = replies.pop(0)
+        if code == 429:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
+        return _Resp(html)
+
+    clock = [1000.0]
+    monkeypatch.setattr(advert_read.time, "monotonic", lambda: clock[0])
+    guest = advert_read.LinkedInGuest({"linkedin_guest_max": 60, "linkedin_guest_cooldown_s": 600},
+                                      advert_read._Http(pause=0, opener=opener),
+                                      sleep=slept.append, uniform=lambda *_: 3.0, log=lambda *_: None)
+    first = guest.fetch({"url": "https://www.linkedin.com/jobs/view/1"})
+    while_paused = guest.fetch({"url": "https://www.linkedin.com/jobs/view/2"})
+    assert first.note == while_paused.note == "rate-limited"
+    assert guest.paused and not guest.stopped and len(calls) == 1   # no request while paused
+
+    clock[0] += 200
+    guest.resume()
+    assert slept[-1] == 400 and not guest.paused                    # waits only the rest of the cool-down
+    assert guest.fetch({"url": "https://www.linkedin.com/jobs/view/2"}).status == "ok"
+    again = guest.fetch({"url": "https://www.linkedin.com/jobs/view/3"})
+    assert again.note == "HTTP 429" and guest.stopped               # second rate limit ends guest reads for the run
+
+
+def test_rate_limited_linkedin_adverts_are_retried_after_other_reads(demo, monkeypatch):
+    from legwork import browser_bridge
+
+    c = _c()
+    p = _prefs(min_chars=50)
+    job = advert_read.candidates(c, p)[0]
+    c.execute("UPDATE jobs SET url=?, description='' WHERE job_id=?",
+              ("https://www.linkedin.com/jobs/view/4493672563", job["job_id"]))
+    c.commit()
+
+    class FakeGuest:
+        def __init__(self, *a, **k):
+            self.paused, self.stopped, self.resumed = False, False, 0
+        def resume(self):
+            self.resumed += 1
+            self.paused = False
+
+    guests = []
+    monkeypatch.setattr(advert_read, "LinkedInGuest", lambda *a, **k: guests.append(FakeGuest()) or guests[-1])
+    monkeypatch.setattr(browser_bridge, "status", lambda *_a, **_k: {"connected": False})
+    text = "This role requires careful reporting, stakeholder engagement and process mapping. " * 12
+    fetches = []
+
+    def fetch(j, rc, http, linkedin_guest=None, indeed_api=None):
+        fetches.append(j["job_id"])
+        if not linkedin_guest.resumed:
+            linkedin_guest.paused = True
+            return advert_read.Fetched(origin="linkedin-guest", status="needs_browser", note="rate-limited")
+        return advert_read.Fetched(text=text, origin="linkedin-guest", status="ok", note="source=linkedin-guest")
+
+    monkeypatch.setattr(advert_read, "fetch_advert", fetch)
+    fake = ai_runner.FakeProvider(fn=lambda prompt: {
+        "likelihood": 55, "haves": ["process mapping"], "gaps": [], "reason": "grounded"})
+    monkeypatch.setattr(advert_read, "pick_provider", lambda name=None, rc=None: ("fake", fake))
+
+    result = advert_read.run(job_id=job["job_id"], prefs=p, log=lambda *_: None)
+    assert fetches == [job["job_id"], job["job_id"]] and guests[0].resumed == 1
+    assert result["read"] == 1
+    saved = c.execute("SELECT status FROM adverts WHERE job_id=?", (job["job_id"],)).fetchone()
+    assert saved["status"] == "ok"
 
 
 def test_browser_companion_read_uses_open_wait_read_close_and_checks_challenge():
@@ -299,6 +373,65 @@ def test_companion_reader_feeds_browser_text_through_configured_ai(demo, monkeyp
     assert "via browser companion" in reason
     assert saved["origin"] == "browser-companion" and saved["note"] == "via browser companion"
     assert calls == ["open_tab", "wait_tab", "read_page", "close_tab"]
+
+
+def test_linkedin_reads_in_paired_browser_before_guest_endpoint(demo, monkeypatch):
+    from legwork import browser_bridge
+
+    c = _c()
+    p = _prefs(min_chars=50, browser_companion_max=1)
+    job = advert_read.candidates(c, p)[0]
+    c.execute("UPDATE jobs SET url=?, description='' WHERE job_id=?",
+              ("https://www.linkedin.com/jobs/view/4493672563", job["job_id"]))
+    c.commit()
+    guest_calls = []
+    monkeypatch.setattr(advert_read, "fetch_advert", lambda j, *_a, **_k: guest_calls.append(j.get("url")) or
+                        advert_read.Fetched(origin="linkedin-guest", status="needs_browser", note="HTTP 429"))
+    monkeypatch.setattr(browser_bridge, "status", lambda *_a, **_k: {"connected": True, "paused": False})
+    text = "This role requires careful reporting, stakeholder engagement and process mapping. " * 12
+    calls = []
+
+    def command(action, params=None, timeout=25):
+        calls.append(action)
+        if action == "open_tab":
+            return {"ok": True, "tab": {"id": 7}}
+        if action == "read_page":
+            return {"ok": True, "text": text}
+        return {"ok": True}
+
+    monkeypatch.setattr(browser_bridge, "enqueue_command", command)
+    fake = ai_runner.FakeProvider(fn=lambda prompt: {
+        "likelihood": 55, "haves": ["process mapping"], "gaps": [], "reason": "grounded"})
+    monkeypatch.setattr(advert_read, "pick_provider", lambda name=None, rc=None: ("fake", fake))
+
+    advert_read.run(job_id=job["job_id"], prefs=p, log=lambda *_: None)
+    saved = c.execute("SELECT origin FROM adverts WHERE job_id=?", (job["job_id"],)).fetchone()
+    assert saved["origin"] == "browser-companion"
+    assert guest_calls == []   # the guest endpoint is not touched when the signed-in browser read works
+    assert calls == ["open_tab", "wait_tab", "read_page", "close_tab"]
+
+
+def test_linkedin_falls_back_to_guest_once_when_browser_read_fails(demo, monkeypatch):
+    from legwork import browser_bridge
+
+    c = _c()
+    p = _prefs(min_chars=50, browser_companion_max=5)
+    job = advert_read.candidates(c, p)[0]
+    c.execute("UPDATE jobs SET url=?, description='' WHERE job_id=?",
+              ("https://www.linkedin.com/jobs/view/4493672563", job["job_id"]))
+    c.commit()
+    guest_calls = []
+    monkeypatch.setattr(advert_read, "fetch_advert", lambda *_a, **_k: guest_calls.append(1) or
+                        advert_read.Fetched(origin="linkedin-guest", status="needs_browser", note="HTTP 429"))
+    monkeypatch.setattr(browser_bridge, "status", lambda *_a, **_k: {"connected": True, "paused": False})
+    opened = []
+    monkeypatch.setattr(browser_bridge, "enqueue_command", lambda action, params=None, timeout=25:
+                        opened.append(action) or {"ok": False})
+    monkeypatch.setattr(advert_read, "pick_provider", lambda name=None, rc=None: ("fake", ai_runner.FakeProvider()))
+
+    advert_read.run(job_id=job["job_id"], prefs=p, log=lambda *_: None)
+    assert guest_calls == [1]
+    assert opened.count("open_tab") == 1   # the browser is not asked twice for the same advert
 
 
 def test_fetch_classifies_closed_phrases_and_ignores_similar_jobs():
