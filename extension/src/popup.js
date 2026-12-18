@@ -6,77 +6,94 @@ const send = (message) => typeof browser !== "undefined"
     if (error) reject(new Error(error.message)); else resolve(response);
   }));
 const $ = (id) => document.getElementById(id);
-const form = $("connection-form");
-const urlInput = $("bridge-url");
-const tokenInput = $("token");
-const DEFAULT_BRIDGE_URL = "";
-const note = $("note");
+const DEFAULT_BASE = "http://127.0.0.1:8765";
+let base = DEFAULT_BASE;
+let paused = false;
 
-function showMessage(text, isError = false) {
-  note.textContent = text;
-  note.classList.toggle("error", isError);
+function note(text, isError = false) {
+  $("note").textContent = text || "";
+  $("note").classList.toggle("error", isError);
 }
-function setStatus(status, connected = true) {
+
+function render({ connected, paused: isPaused, model, hasToken }) {
+  paused = !!isPaused;
   const dot = $("status-dot");
-  dot.className = "status-dot" + (status.paused ? " paused" : connected ? " connected" : "");
-  $("connection-label").textContent = status.paused ? "Connection paused" : connected ? "Connected to Legwork" : "Not connected";
-  const model = status.active_model || status.activeModel || status.model || "Legwork AI model";
-  $("model-label").textContent = connected ? `Active model: ${model}` : "Connect to your local Legwork bridge.";
-  $("pause-button").textContent = status.paused ? "Resume" : "Pause";
-}
-async function refreshStatus() {
-  const state = await send({ type: "legwork-popup-state" });
-  if (state?.ok === false && state.error) throw new Error(state.error);
-  urlInput.value = state.bridgeUrl || DEFAULT_BRIDGE_URL;
-  tokenInput.value = "";
-  tokenInput.readOnly = false;
-  $("pause-button").disabled = !state.enabled;
-  $("pause-button").textContent = state.paused ? "Resume" : "Pause";
-  try {
-    const status = state.token ? await send({ type: "legwork-test" }) : { connected: false };
-    const connected = status?.ok !== false && status?.connected === true;
-    setStatus({ ...status, paused: state.paused }, connected);
-    if (!connected && state.token) showMessage("Token saved — waiting for the first heartbeat.");
-  } catch (_) {
-    setStatus({ paused: state.paused }, false);
+  dot.className = "status-dot" + (connected ? (paused ? " paused" : " connected") : "");
+  if (connected && paused) {
+    $("connection-label").textContent = "Paused";
+    $("status-detail").textContent = "Legwork won't use this browser until you resume.";
+  } else if (connected) {
+    $("connection-label").textContent = "Connected to Legwork";
+    $("status-detail").textContent = model
+      ? `Reads adverts and fills forms in this browser using ${model}.`
+      : "Reads adverts and fills forms in this browser.";
+  } else {
+    $("connection-label").textContent = "Not connected";
+    $("status-detail").textContent = hasToken
+      ? "Legwork isn't responding. Is the Legwork app running on this computer?"
+      : "Connect this browser to the Legwork app on this computer.";
   }
+  $("pause-button").textContent = paused ? "Resume" : "Pause";
+  $("connected-actions").hidden = !connected;
+  $("disconnected-actions").hidden = connected;
 }
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  showMessage("Connecting to your local Legwork bridge…");
-  try {
-    const status = await send({ type: "legwork-connect", bridgeUrl: urlInput.value.trim(), token: tokenInput.value.trim() });
-    if (status?.ok === false && status.error) throw new Error(status.error);
-    const connected = status?.connected === true;
-    setStatus(status || {}, connected);
-    showMessage(connected ? "Connected. Legwork will never submit an application." : "Token saved — waiting for the first heartbeat.");
-  } catch (error) { showMessage(error.message || "Could not connect.", true); return; }
-  refreshStatus().catch(() => {});
-});
-$("test-button").addEventListener("click", async () => {
-  showMessage("Testing the local bridge…");
-  try {
-    const status = await send({ type: "legwork-test" });
-    if (status?.ok === false && status.error) throw new Error(status.error);
-    const connected = status?.ok !== false && status?.connected === true;
-    setStatus(status || {}, connected);
-    showMessage(connected ? "Bridge connection verified." : "Token is valid — waiting for the first heartbeat.");
-  } catch (error) { showMessage(error.message || "Bridge test failed.", true); setStatus({}, false); }
-});
+
+async function refresh() {
+  const state = await send({ type: "legwork-popup-state" });
+  base = (state && state.bridgeUrl) || DEFAULT_BASE;
+  $("bridge-url").value = state && state.bridgeUrl ? state.bridgeUrl : "";
+  let status = { connected: false };
+  if (state && state.hasToken) {
+    try { status = await send({ type: "legwork-test" }) || status; } catch (_) { /* shown as not connected */ }
+  }
+  const connected = status.ok !== false && status.connected === true;
+  render({ connected, paused: state && state.paused, model: status.active_model, hasToken: state && state.hasToken });
+}
+
+function openLegwork(path) {
+  api.tabs.create({ url: base + path, active: true });
+  window.close();
+}
+
+$("connect-button").addEventListener("click", () => openLegwork("/connect-browser"));
+$("open-button").addEventListener("click", () => openLegwork("/"));
+
 $("pause-button").addEventListener("click", async () => {
   try {
-    const paused = $("pause-button").textContent !== "Resume";
-    const response = await send({ type: paused ? "legwork-pause" : "legwork-resume" });
-    const status = await send({ type: "legwork-test" });
-    setStatus({ paused: response.paused, ...status }, status?.ok !== false && status?.connected === true);
-    showMessage(paused ? "Bridge polling paused." : "Bridge polling resumed.");
-  } catch (error) { showMessage(error.message || "Could not change bridge state.", true); }
+    const response = await send({ type: paused ? "legwork-resume" : "legwork-pause" });
+    note(response && response.paused ? "Paused." : "Resumed.");
+    await refresh();
+  } catch (error) { note(error.message || "Couldn't change that.", true); }
 });
+
 $("send-tab-button").addEventListener("click", async () => {
   try {
     const response = await send({ type: "legwork-send-tab" });
-    if (response?.ok === false) throw new Error(response.error || "Could not send this tab.");
-    showMessage("Current tab sent to Legwork.");
-  } catch (error) { showMessage(error.message || "Could not send this tab.", true); }
+    if (response && response.ok === false) throw new Error(response.error || "Couldn't send this page.");
+    note("Sent to Legwork.");
+  } catch (error) { note(error.message || "Couldn't send this page.", true); }
 });
-refreshStatus().catch((error) => showMessage(error.message || "Bridge is not connected.", true));
+
+$("connection-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  note("Connecting…");
+  try {
+    const status = await send({ type: "legwork-connect", bridgeUrl: $("bridge-url").value.trim(), token: $("token").value.trim() });
+    if (status && status.ok === false && status.error) throw new Error(status.error);
+    $("token").value = "";
+    note(status && status.connected ? "Connected." : "Saved. Waiting for Legwork to answer…");
+    await refresh();
+  } catch (error) { note(error.message || "Couldn't connect.", true); }
+});
+
+$("test-button").addEventListener("click", async () => {
+  note("Checking…");
+  try {
+    const status = await send({ type: "legwork-test" });
+    if (status && status.ok === false && status.error) throw new Error(status.error);
+    note(status && status.connected ? "Legwork answered. All good." : "Legwork answered but the browser isn't connected yet.");
+    await refresh();
+  } catch (error) { note(error.message || "Legwork didn't answer.", true); }
+});
+
+refresh().catch(() => render({ connected: false }));

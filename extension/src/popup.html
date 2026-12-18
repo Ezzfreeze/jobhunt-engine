@@ -3,34 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Legwork Companion</title>
+  <title>Legwork</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main class="panel">
     <header class="brand">
-      <img src="icons/icon-48.png" alt="" width="32" height="32">
-      <div><p class="eyebrow">LEGWORK STUDIO</p><h1>Browser Companion</h1></div>
+      <img src="icons/icon-48.png" alt="" width="28" height="28">
+      <div><h1>Legwork</h1><p class="sub">Browser companion</p></div>
     </header>
+
     <section class="status-card" aria-live="polite">
       <span class="status-dot" id="status-dot"></span>
-      <div><strong id="connection-label">Not connected</strong><p id="model-label">Connect to your local Legwork bridge.</p></div>
-    </section>
-    <form id="connection-form">
-      <label for="bridge-url">Local bridge URL</label>
-      <input id="bridge-url" name="bridgeUrl" type="url" value="" placeholder="The address Legwork shows, e.g. http://127.0.0.1:PORT" spellcheck="false" autocomplete="url">
-      <label for="token">Bridge token</label>
-      <input id="token" name="token" type="password" autocomplete="off" placeholder="Paste the token from Legwork">
-      <div class="button-row">
-        <button class="primary" type="submit">Connect</button>
-        <button class="secondary" type="button" id="test-button">Test</button>
+      <div>
+        <strong id="connection-label">Checking…</strong>
+        <p id="status-detail"></p>
       </div>
-    </form>
-    <div class="button-row controls">
-      <button class="secondary" type="button" id="pause-button">Pause</button>
-      <button class="primary" type="button" id="send-tab-button">Send current tab to Legwork</button>
+    </section>
+
+    <div id="disconnected-actions" hidden>
+      <button class="primary wide" type="button" id="connect-button">Connect to Legwork</button>
+      <p class="hint">Opens Legwork on this computer. Click <b>Connect</b> in the tab that appears.</p>
     </div>
-    <p class="note" id="note" role="status">Legwork fills fields for you. You review everything and submit yourself.</p>
+
+    <div id="connected-actions" hidden>
+      <div class="button-row">
+        <button class="secondary" type="button" id="pause-button">Pause</button>
+        <button class="secondary grow" type="button" id="open-button">Open Legwork</button>
+      </div>
+      <button class="link" type="button" id="send-tab-button">Send this page to Legwork</button>
+    </div>
+
+    <p class="note" id="note" role="status"></p>
+    <p class="promise">Legwork never presses Submit. You check and submit every application yourself.</p>
+
+    <details class="advanced">
+      <summary>Advanced: connect manually</summary>
+      <p class="hint">Only needed if <b>Connect to Legwork</b> doesn't work, for example when Legwork runs on a different port. Copy the address and token from Legwork's Automations page.</p>
+      <form id="connection-form">
+        <label for="bridge-url">Legwork address</label>
+        <input id="bridge-url" name="bridgeUrl" type="url" placeholder="http://127.0.0.1:8765" spellcheck="false" autocomplete="off">
+        <label for="token">Token</label>
+        <input id="token" name="token" type="password" autocomplete="off" placeholder="Paste the token from Legwork">
+        <div class="button-row">
+          <button class="primary grow" type="submit">Save and connect</button>
+          <button class="secondary" type="button" id="test-button">Test</button>
+        </div>
+      </form>
+    </details>
   </main>
   <script src="popup.js"></script>
 </body>

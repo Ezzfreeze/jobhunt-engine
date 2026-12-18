@@ -355,3 +355,15 @@ def test_native_disconnect_reads_last_error_and_handshake_skipped_when_paired():
     assert "const err = api.runtime.lastError;" in background
     for name in ("popup.js", "pair.js"):
         assert "api.runtime.lastError" in (EXTENSION / "src" / name).read_text(encoding="utf-8")
+
+
+def test_popup_keeps_connection_details_out_of_the_main_view():
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[1] / "extension" / "src"
+    html = (src / "popup.html").read_text(encoding="utf-8")
+    background = (src / "background.js").read_text(encoding="utf-8")
+    main, _, advanced = html.partition('<details class="advanced">')
+    assert "bridge-url" not in main and 'id="token"' not in main      # manual setup only under Advanced
+    assert "bridge-url" in advanced and 'id="token"' in advanced
+    assert 'id="connect-button"' in main
+    assert "token: cfg.token" not in background and "hasToken: !!cfg.token" in background
